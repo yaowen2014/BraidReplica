@@ -24,6 +24,7 @@ public sealed class KC002EnemyPatrol : MonoBehaviour, IRewindable
     private Collider2D bodyCollider;
     private SpriteRenderer spriteRenderer;
     private Vector3 spawnPosition;
+    private bool rewindEndSimulatedState;
 
     public bool IsDead { get; private set; }
 
@@ -33,6 +34,7 @@ public sealed class KC002EnemyPatrol : MonoBehaviour, IRewindable
         bodyCollider = GetComponent<Collider2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
         spawnPosition = transform.position;
+        rewindEndSimulatedState = body.simulated;
         EnsureBuffer();
     }
 
@@ -128,7 +130,8 @@ public sealed class KC002EnemyPatrol : MonoBehaviour, IRewindable
         body.linearVelocity = snapshot.LinearVelocity;
         body.angularVelocity = snapshot.AngularVelocity;
         IsDead = snapshot.IsDead;
-        body.simulated = snapshot.Simulated;
+        rewindEndSimulatedState = snapshot.Simulated;
+        body.simulated = false;
 
         if (bodyCollider != null)
         {
@@ -150,7 +153,7 @@ public sealed class KC002EnemyPatrol : MonoBehaviour, IRewindable
 
     public void OnRewindEnd()
     {
-        body.simulated = !IsDead;
+        body.simulated = rewindEndSimulatedState && !IsDead;
     }
 
     private void EnsureBuffer()

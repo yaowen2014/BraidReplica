@@ -15,10 +15,12 @@ public sealed class RewindableRigidbody2D : MonoBehaviour, IRewindable
 
     private Rigidbody2D body;
     private RewindBuffer<Snapshot> buffer;
+    private bool rewindEndSimulatedState;
 
     private void Awake()
     {
         body = GetComponent<Rigidbody2D>();
+        rewindEndSimulatedState = body.simulated;
         EnsureBuffer();
     }
 
@@ -43,12 +45,17 @@ public sealed class RewindableRigidbody2D : MonoBehaviour, IRewindable
     public void CaptureSnapshot()
     {
         EnsureBuffer();
+        if (buffer == null)
+        {
+            return;
+        }
+
         buffer.Push(CreateSnapshot());
     }
 
     public void StepBackward()
     {
-        if (!buffer.TryPop(out var snapshot))
+        if (buffer == null || !buffer.TryPop(out var snapshot))
         {
             return;
         }
@@ -70,7 +77,7 @@ public sealed class RewindableRigidbody2D : MonoBehaviour, IRewindable
             return;
         }
 
-        body.simulated = true;
+        body.simulated = rewindEndSimulatedState;
     }
 
     private Snapshot CreateSnapshot()
@@ -96,7 +103,8 @@ public sealed class RewindableRigidbody2D : MonoBehaviour, IRewindable
         transform.SetPositionAndRotation(snapshot.Position, snapshot.Rotation);
         body.linearVelocity = snapshot.LinearVelocity;
         body.angularVelocity = snapshot.AngularVelocity;
-        body.simulated = snapshot.Simulated;
+        rewindEndSimulatedState = snapshot.Simulated;
+        body.simulated = false;
     }
 
     private void EnsureBuffer()
