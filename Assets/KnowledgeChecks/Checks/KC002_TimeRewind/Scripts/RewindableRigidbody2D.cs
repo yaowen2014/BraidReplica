@@ -1,0 +1,115 @@
+using UnityEngine;
+
+[RequireComponent(typeof(Rigidbody2D))]
+public sealed class RewindableRigidbody2D : MonoBehaviour, IRewindable
+{
+    private struct Snapshot
+    {
+        public Vector3 Position;
+        public Quaternion Rotation;
+        public Vector2 LinearVelocity;
+        public float AngularVelocity;
+        public bool Simulated;
+        public bool Active;
+    }
+
+    private Rigidbody2D body;
+    private RewindBuffer<Snapshot> buffer;
+
+    private void Awake()
+    {
+        body = GetComponent<Rigidbody2D>();
+        EnsureBuffer();
+    }
+
+    private void OnEnable()
+    {
+        var manager = TimeRewindManager.Instance;
+        if (manager != null)
+        {
+            manager.Register(this);
+            EnsureBuffer();
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (TimeRewindManager.Instance != null)
+        {
+            TimeRewindManager.Instance.Unregister(this);
+        }
+    }
+
+    public void CaptureSnapshot()
+    {
+        EnsureBuffer();
+        buffer.Push(CreateSnapshot());
+    }
+
+    public void StepBackward()
+    {
+        if (!buffer.TryPop(out var snapshot))
+        {
+            return;
+        }
+
+        ApplySnapshot(snapshot);
+    }
+
+    public void OnRewindStart()
+    {
+        body.linearVelocity = Vector2.zero;
+        body.angularVelocity = 0f;
+        body.simulated = false;
+    }
+
+    public void OnRewindEnd()
+    {
+        if (!gameObject.activeInHierarchy)
+        {
+            return;
+        }
+
+        body.simulated = true;
+    }
+
+    private Snapshot CreateSnapshot()
+    {
+        return new Snapshot
+        {
+            Position = transform.position,
+            Rotation = transform.rotation,
+            LinearVelocity = body.linearVelocity,
+            AngularVelocity = body.angularVelocity,
+            Simulated = body.simulated,
+            Active = gameObject.activeSelf
+        };
+    }
+
+    private void ApplySnapshot(in Snapshot snapshot)
+    {
+        if (gameObject.activeSelf != snapshot.Active)
+        {
+            gameObject.SetActive(snapshot.Active);
+        }
+
+        transform.SetPositionAndRotation(snapshot.Position, snapshot.Rotation);
+        body.linearVelocity = snapshot.LinearVelocity;
+        body.angularVelocity = snapshot.AngularVelocity;
+        body.simulated = snapshot.Simulated;
+    }
+
+    private void EnsureBuffer()
+    {
+        if (buffer != null)
+        {
+            return;
+        }
+
+        var manager = TimeRewindManager.Instance;
+        if (manager != null)
+        {
+            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+        }
+    }
+}
