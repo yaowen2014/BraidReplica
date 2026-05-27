@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using System.Collections.Generic;
 
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D), typeof(RewindableRigidbody2D))]
 public sealed class PlayerController : MonoBehaviour, IRewindable
@@ -15,24 +16,34 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField] private float jumpVelocity = 9.5f;
     [SerializeField] private float stompBounceVelocity = 6.5f;
     [SerializeField] private float groundCheckDistance = 0.12f;
+    [SerializeField] private bool enableClimbDebug;
     [SerializeField] private Color groundedColor = new(0.25f, 0.7f, 1f);
     [SerializeField] private Color airborneColor = new(0.55f, 0.9f, 1f);
+    [SerializeField] private Color climbingColor = new(0.9f, 0.95f, 0.55f);
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
+    private readonly List<ClimbableZone> overlappingClimbZones = new();
 
     private Rigidbody2D body;
     private Collider2D bodyCollider;
     private SpriteRenderer spriteRenderer;
     private RewindBuffer<Snapshot> buffer;
     private float horizontalInput;
+    private float verticalInput;
     private bool jumpQueued;
     private bool isDead;
+    private bool isClimbing;
+    private bool detachFromClimbQueued;
+    private int detachDirection;
+    private float defaultGravityScale;
+    private ClimbableZone activeClimbZone;
 
     private void Awake()
     {
         body = GetComponent<Rigidbody2D>();
         bodyCollider = GetComponent<Collider2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+        defaultGravityScale = body.gravityScale;
         EnsureBuffer();
     }
 
@@ -60,12 +71,14 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         if ((manager != null && manager.IsRewindingFor(this)) || isDead)
         {
             horizontalInput = 0f;
+            verticalInput = 0f;
             jumpQueued = false;
             return;
         }
 
         var keyboard = Keyboard.current;
         horizontalInput = 0f;
+        verticalInput = 0f;
 
         if (keyboard == null)
         {
@@ -82,10 +95,22 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             horizontalInput += 1f;
         }
 
+        if (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed)
+        {
+            verticalInput += 1f;
+        }
+
+        if (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed)
+        {
+            verticalInput -= 1f;
+        }
+
         if (keyboard.spaceKey.wasPressedThisFrame)
         {
             jumpQueued = true;
         }
+
+        UpdateClimbState();
     }
 
     private void FixedUpdate()
@@ -93,6 +118,34 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if ((manager != null && manager.IsRewindingFor(this)) || isDead)
         {
+            return;
+        }
+
+        if (detachFromClimbQueued)
+        {
+            ApplyQueuedClimbDetach();
+            UpdateVisuals();
+            return;
+        }
+
+        if (isClimbing && activeClimbZone != null)
+        {
+            var boundaryDetachDirection = activeClimbZone.GetBoundaryDetachDirection(bodyCollider.bounds);
+            if (boundaryDetachDirection != 0)
+            {
+                QueueClimbDetach(boundaryDetachDirection);
+                ApplyQueuedClimbDetach();
+                UpdateVisuals();
+                return;
+            }
+        }
+
+        if (isClimbing && activeClimbZone != null)
+        {
+            body.gravityScale = 0f;
+            body.linearVelocity = activeClimbZone.GetClimbVelocity(horizontalInput, verticalInput);
+            jumpQueued = false;
+            UpdateVisuals();
             return;
         }
 
@@ -107,11 +160,225 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         body.linearVelocity = velocity;
         jumpQueued = false;
+        body.gravityScale = defaultGravityScale;
 
-        if (spriteRenderer != null)
+        UpdateVisuals(grounded);
+    }
+
+    public void RegisterClimbZone(ClimbableZone zone)
+    {
+        if (zone == null || overlappingClimbZones.Contains(zone))
         {
-            spriteRenderer.color = grounded ? groundedColor : airborneColor;
+            return;
         }
+
+        overlappingClimbZones.Add(zone);
+        if (activeClimbZone == null)
+        {
+            activeClimbZone = zone;
+        }
+
+        LogClimbDebug(
+            $"RegisterClimbZone zone={zone.name} count={overlappingClimbZones.Count} " +
+            $"active={GetZoneName(activeClimbZone)} " +
+            $"playerPos={transform.position} playerBounds={bodyCollider.bounds}");
+    }
+
+    public void UnregisterClimbZone(ClimbableZone zone)
+    {
+        if (zone == null)
+        {
+            return;
+        }
+
+        overlappingClimbZones.Remove(zone);
+
+        if (activeClimbZone == zone)
+        {
+            activeClimbZone = ResolvePreferredClimbZone();
+            if (isClimbing && activeClimbZone == null)
+            {
+                StopClimbing();
+            }
+        }
+
+        LogClimbDebug(
+            $"UnregisterClimbZone zone={zone.name} count={overlappingClimbZones.Count} " +
+            $"active={GetZoneName(activeClimbZone)} " +
+            $"playerPos={transform.position} playerBounds={bodyCollider.bounds}");
+    }
+
+    public bool IsClimbing => isClimbing;
+    public bool EnableClimbDebug => enableClimbDebug;
+
+    private void UpdateClimbState()
+    {
+        activeClimbZone = ResolvePreferredClimbZone();
+        var hasClimbIntent = Mathf.Abs(verticalInput) > 0.01f || Mathf.Abs(horizontalInput) > 0.01f || jumpQueued;
+        if (hasClimbIntent)
+        {
+            var shouldAttach = activeClimbZone != null && activeClimbZone.ShouldAutoAttach(horizontalInput, verticalInput);
+            LogClimbDebug(
+                $"UpdateClimbState h={horizontalInput:F2} v={verticalInput:F2} jump={jumpQueued} " +
+                $"active={GetZoneName(activeClimbZone)} " +
+                $"isClimbing={isClimbing} shouldAttach={shouldAttach} playerBounds={bodyCollider.bounds}");
+        }
+
+        if (isClimbing)
+        {
+            if (activeClimbZone == null)
+            {
+                LogClimbDebug("UpdateClimbState stopping climb because active zone resolved to null.");
+                StopClimbing();
+                return;
+            }
+
+            if (jumpQueued)
+            {
+                LogClimbDebug($"UpdateClimbState jump while climbing in zone={GetZoneName(activeClimbZone)}.");
+                jumpQueued = false;
+                QueueClimbDetach(0);
+                return;
+            }
+
+            if (activeClimbZone.ShouldDetachFromHorizontalInput(horizontalInput))
+            {
+                LogClimbDebug(
+                    $"UpdateClimbState horizontal detach requested by zone={GetZoneName(activeClimbZone)} h={horizontalInput:F2}.");
+                QueueClimbDetach(horizontalInput < 0f ? -1 : 1);
+                return;
+            }
+
+            return;
+        }
+
+        if (activeClimbZone != null && activeClimbZone.ShouldAutoAttach(horizontalInput, verticalInput))
+        {
+            BeginClimbing(activeClimbZone);
+        }
+    }
+
+    private void BeginClimbing(ClimbableZone zone)
+    {
+        activeClimbZone = zone;
+        isClimbing = true;
+        detachFromClimbQueued = false;
+        detachDirection = 0;
+        jumpQueued = false;
+        body.gravityScale = 0f;
+        body.linearVelocity = Vector2.zero;
+        LogClimbDebug(
+            $"BeginClimbing zone={GetZoneName(zone)} playerPos={transform.position} " +
+            $"zoneBounds={GetZoneBounds(zone)} playerBounds={bodyCollider.bounds}");
+    }
+
+    private void StopClimbing()
+    {
+        LogClimbDebug(
+            $"StopClimbing active={GetZoneName(activeClimbZone)} playerPos={transform.position}");
+        isClimbing = false;
+        body.gravityScale = defaultGravityScale;
+    }
+
+    private void QueueClimbDetach(int direction)
+    {
+        detachFromClimbQueued = true;
+        detachDirection = Mathf.Clamp(direction, -1, 1);
+        LogClimbDebug(
+            $"QueueClimbDetach direction={detachDirection} active={GetZoneName(activeClimbZone)} playerPos={transform.position}");
+    }
+
+    private void ApplyQueuedClimbDetach()
+    {
+        detachFromClimbQueued = false;
+
+        var zone = activeClimbZone;
+        if (zone == null)
+        {
+            LogClimbDebug("ApplyQueuedClimbDetach called with null active zone.");
+            StopClimbing();
+            return;
+        }
+
+        StopClimbing();
+        activeClimbZone = null;
+
+        var velocity = body.linearVelocity;
+        velocity.x = detachDirection * zone.DetachHorizontalSpeed;
+        velocity.y = 0f;
+        body.linearVelocity = velocity;
+        LogClimbDebug(
+            $"ApplyQueuedClimbDetach zone={zone.name} direction={detachDirection} velocity={velocity} " +
+            $"playerPos={transform.position} zoneBounds={GetZoneBounds(zone)}");
+        detachDirection = 0;
+    }
+
+    private ClimbableZone ResolvePreferredClimbZone()
+    {
+        for (var i = overlappingClimbZones.Count - 1; i >= 0; i--)
+        {
+            var zone = overlappingClimbZones[i];
+            if (zone == null || !IsOverlappingZone(zone))
+            {
+                LogClimbDebug(
+                    $"ResolvePreferredClimbZone removing zone={GetZoneName(zone)} " +
+                    $"isOverlapping={(zone != null && IsOverlappingZone(zone))} playerBounds={bodyCollider.bounds}");
+                overlappingClimbZones.RemoveAt(i);
+                continue;
+            }
+
+            return zone;
+        }
+
+        return null;
+    }
+
+    private bool IsOverlappingZone(ClimbableZone zone)
+    {
+        if (zone == null || bodyCollider == null)
+        {
+            return false;
+        }
+
+        var zoneCollider = zone.GetComponent<Collider2D>();
+        return zoneCollider != null && bodyCollider.bounds.Intersects(zoneCollider.bounds);
+    }
+
+    private void LogClimbDebug(string message)
+    {
+        if (!enableClimbDebug)
+        {
+            return;
+        }
+
+        Debug.Log($"[ClimbDebug][Player:{name}] {message}", this);
+    }
+
+    private static string GetZoneName(ClimbableZone zone)
+    {
+        return zone != null ? zone.name : "(none)";
+    }
+
+    private static string GetZoneBounds(ClimbableZone zone)
+    {
+        var collider = zone != null ? zone.GetComponent<Collider2D>() : null;
+        return collider != null ? collider.bounds.ToString() : "(no collider)";
+    }
+
+    private void UpdateVisuals(bool grounded = false)
+    {
+        if (spriteRenderer == null)
+        {
+            return;
+        }
+
+        if (isClimbing)
+        {
+            spriteRenderer.color = climbingColor;
+            return;
+        }
+
+        spriteRenderer.color = grounded ? groundedColor : airborneColor;
     }
 
     private void OnCollisionEnter2D(Collision2D collision)
@@ -192,7 +459,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     public void OnRewindStart()
     {
         horizontalInput = 0f;
+        verticalInput = 0f;
         jumpQueued = false;
+        detachFromClimbQueued = false;
     }
 
     public void OnRewindEnd()
