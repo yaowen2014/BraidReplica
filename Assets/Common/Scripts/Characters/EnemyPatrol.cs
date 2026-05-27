@@ -3,12 +3,19 @@ using UnityEngine;
 [RequireComponent(typeof(Collider2D), typeof(Rigidbody2D))]
 public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 {
+    public enum HorizontalDirection
+    {
+        Left = -1,
+        Right = 1
+    }
+
     private struct Snapshot
     {
         public Vector3 Position;
         public Quaternion Rotation;
         public Vector2 LinearVelocity;
         public float AngularVelocity;
+        public HorizontalDirection FacingDirection;
         public bool IsDead;
         public bool Simulated;
         public bool ColliderEnabled;
@@ -18,23 +25,28 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     [SerializeField] private float moveSpeed = 2.5f;
     [SerializeField] private float leftBoundary = -9f;
     [SerializeField] private float rightResetX = 9f;
+    [SerializeField] private bool wrapAtBoundary = true;
+    [SerializeField] private float groundCheckDistance = 0.12f;
+    [SerializeField] private float obstacleCheckDistance = 0.08f;
+    [SerializeField] private HorizontalDirection facingDirection = HorizontalDirection.Left;
 
+    private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
+    private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[4];
     private RewindBuffer<Snapshot> buffer;
     private Rigidbody2D body;
     private Collider2D bodyCollider;
     private SpriteRenderer spriteRenderer;
     private Vector3 spawnPosition;
     private bool rewindEndSimulatedState;
+    private bool referencesInitialized;
 
     public bool IsDead { get; private set; }
+    public HorizontalDirection FacingDirection => facingDirection;
 
     private void Awake()
     {
-        body = GetComponent<Rigidbody2D>();
-        bodyCollider = GetComponent<Collider2D>();
-        spriteRenderer = GetComponent<SpriteRenderer>();
-        spawnPosition = transform.position;
-        rewindEndSimulatedState = body.simulated;
+        EnsureReferences();
+        ApplyFacingVisual();
         EnsureBuffer();
     }
 
@@ -58,24 +70,63 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
     private void FixedUpdate()
     {
+        EnsureReferences();
         var manager = TimeRewindManager.Instance;
         if ((manager != null && manager.IsRewindingFor(this)) || IsDead)
         {
             return;
         }
 
-        if (transform.position.x < leftBoundary)
+        if (wrapAtBoundary && facingDirection == HorizontalDirection.Left && transform.position.x < leftBoundary)
         {
             ResetToRightBoundary();
         }
 
         var velocity = body.linearVelocity;
-        velocity.x = -moveSpeed;
+        if (IsGrounded())
+        {
+            if (IsBlockedAhead())
+            {
+                SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
+            }
+
+            velocity.x = moveSpeed * GetFacingSign();
+        }
+
         body.linearVelocity = velocity;
+    }
+
+    public void SetFacingDirection(Vector2 direction)
+    {
+        EnsureReferences();
+        if (direction.x > 0.001f)
+        {
+            facingDirection = HorizontalDirection.Right;
+        }
+        else if (direction.x < -0.001f)
+        {
+            facingDirection = HorizontalDirection.Left;
+        }
+
+        ApplyFacingVisual();
+    }
+
+    public void Launch(Vector2 direction, float initialSpeed)
+    {
+        EnsureReferences();
+        var launchDirection = direction.sqrMagnitude > 0.0001f
+            ? direction.normalized
+            : new Vector2(GetFacingSign(), 0f);
+
+        SetFacingDirection(launchDirection);
+
+        body.linearVelocity = launchDirection * initialSpeed;
+        body.angularVelocity = 0f;
     }
 
     public void Die()
     {
+        EnsureReferences();
         if (IsDead)
         {
             return;
@@ -99,6 +150,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
     public void CaptureSnapshot()
     {
+        EnsureReferences();
         EnsureBuffer();
         if (buffer == null)
         {
@@ -111,6 +163,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             Rotation = transform.rotation,
             LinearVelocity = body.linearVelocity,
             AngularVelocity = body.angularVelocity,
+            FacingDirection = facingDirection,
             IsDead = IsDead,
             Simulated = body.simulated,
             ColliderEnabled = bodyCollider != null && bodyCollider.enabled,
@@ -120,6 +173,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
     public void StepBackward()
     {
+        EnsureReferences();
         if (buffer == null || !buffer.TryPop(out var snapshot))
         {
             return;
@@ -129,9 +183,11 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         transform.rotation = snapshot.Rotation;
         body.linearVelocity = snapshot.LinearVelocity;
         body.angularVelocity = snapshot.AngularVelocity;
+        facingDirection = snapshot.FacingDirection;
         IsDead = snapshot.IsDead;
         rewindEndSimulatedState = snapshot.Simulated;
         body.simulated = false;
+        ApplyFacingVisual();
 
         if (bodyCollider != null)
         {
@@ -146,6 +202,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        EnsureReferences();
         body.linearVelocity = Vector2.zero;
         body.angularVelocity = 0f;
         body.simulated = false;
@@ -153,6 +210,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
     public void OnRewindEnd()
     {
+        EnsureReferences();
         body.simulated = rewindEndSimulatedState && !IsDead;
     }
 
@@ -173,7 +231,117 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     private void ResetToRightBoundary()
     {
         transform.position = new Vector3(rightResetX, spawnPosition.y, spawnPosition.z);
-        body.linearVelocity = new Vector2(-moveSpeed, 0f);
+        body.linearVelocity = new Vector2(moveSpeed * GetFacingSign(), 0f);
         body.angularVelocity = 0f;
+    }
+
+    private bool IsGrounded()
+    {
+        EnsureReferences();
+        if (bodyCollider == null)
+        {
+            return false;
+        }
+
+        var filter = new ContactFilter2D
+        {
+            useTriggers = false
+        };
+
+        var hitCount = bodyCollider.Cast(Vector2.down, filter, groundHits, groundCheckDistance);
+        for (var i = 0; i < hitCount; i++)
+        {
+            if (groundHits[i].normal.y > 0.2f)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsBlockedAhead()
+    {
+        if (bodyCollider == null)
+        {
+            return false;
+        }
+
+        var filter = new ContactFilter2D
+        {
+            useTriggers = false
+        };
+
+        var hitCount = bodyCollider.Cast(new Vector2(GetFacingSign(), 0f), filter, obstacleHits, obstacleCheckDistance);
+        for (var i = 0; i < hitCount; i++)
+        {
+            var hit = obstacleHits[i];
+            var hitCollider = hit.collider;
+            if (hitCollider == null)
+            {
+                continue;
+            }
+
+            if (hitCollider.GetComponent<PlayerController>() != null)
+            {
+                continue;
+            }
+
+            if (hitCollider.GetComponent<EnemyPatrol>() != null)
+            {
+                continue;
+            }
+
+            if (Mathf.Abs(hit.normal.x) > 0.2f)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private int GetFacingSign()
+    {
+        return facingDirection == HorizontalDirection.Right ? 1 : -1;
+    }
+
+    private void ApplyFacingVisual()
+    {
+        if (spriteRenderer != null)
+        {
+            spriteRenderer.flipX = facingDirection == HorizontalDirection.Right;
+        }
+    }
+
+    private void EnsureReferences()
+    {
+        if (referencesInitialized)
+        {
+            return;
+        }
+
+        if (body == null)
+        {
+            body = GetComponent<Rigidbody2D>();
+        }
+
+        if (bodyCollider == null)
+        {
+            bodyCollider = GetComponent<Collider2D>();
+        }
+
+        if (spriteRenderer == null)
+        {
+            spriteRenderer = GetComponent<SpriteRenderer>();
+        }
+
+        spawnPosition = transform.position;
+        if (body != null)
+        {
+            rewindEndSimulatedState = body.simulated;
+        }
+
+        referencesInitialized = true;
     }
 }

@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 2331903219355548923}
   - component: {fileID: 4817771310626698873}
   - component: {fileID: 9100768608175974082}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: Enemy
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -182,3 +182,6 @@ MonoBehaviour:
   moveSpeed: 2.5
   leftBoundary: -9
   rightResetX: 9
+  wrapAtBoundary: 1
+  groundCheckDistance: 0.12
+  facingDirection: -1
