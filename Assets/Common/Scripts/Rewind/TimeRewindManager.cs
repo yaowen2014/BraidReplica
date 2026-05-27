@@ -15,6 +15,8 @@ public sealed class TimeRewindManager : MonoBehaviour
     [SerializeField, Min(1f)] private float rewindDurationSeconds = 10f;
     [SerializeField] private Key rewindKey = Key.LeftShift;
     [SerializeField] private Key alternateRewindKey = Key.RightShift;
+    [SerializeField, Min(0.01f)] private float overlayFadeInDuration = 0.2f;
+    [SerializeField, Min(0.01f)] private float overlayFadeOutDuration = 0.2f;
 
     private readonly List<IRewindable> rewindables = new();
 
@@ -311,7 +313,10 @@ public sealed class TimeRewindManager : MonoBehaviour
             return;
         }
 
-        overlayCanvasGroup.alpha = isRewinding ? 1f : 0f;
+        var targetAlpha = isRewinding ? 1f : 0f;
+        var fadeDuration = isRewinding ? overlayFadeInDuration : overlayFadeOutDuration;
+        var fadeStep = fadeDuration > 0.0001f ? Time.unscaledDeltaTime / fadeDuration : 1f;
+        overlayCanvasGroup.alpha = Mathf.MoveTowards(overlayCanvasGroup.alpha, targetAlpha, fadeStep);
         overlayText.text = $"x {currentTimeSpeed}";
     }
 
