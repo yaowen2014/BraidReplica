@@ -38,6 +38,11 @@ public sealed class RewindableTransform : MonoBehaviour, IRewindable
     public void CaptureSnapshot()
     {
         EnsureBuffer();
+        if (buffer == null)
+        {
+            return;
+        }
+
         buffer.Push(new Snapshot
         {
             Position = transform.position,
@@ -49,18 +54,22 @@ public sealed class RewindableTransform : MonoBehaviour, IRewindable
 
     public void StepBackward()
     {
-        if (!buffer.TryPop(out var snapshot))
+        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
         {
             return;
         }
 
-        if (gameObject.activeSelf != snapshot.Active)
+        ApplySnapshot(snapshot);
+    }
+
+    public void StepForward()
+    {
+        if (buffer == null || !buffer.TryStepForward(out var snapshot))
         {
-            gameObject.SetActive(snapshot.Active);
+            return;
         }
 
-        transform.SetPositionAndRotation(snapshot.Position, snapshot.Rotation);
-        transform.localScale = snapshot.Scale;
+        ApplySnapshot(snapshot);
     }
 
     public void OnRewindStart()
@@ -69,6 +78,17 @@ public sealed class RewindableTransform : MonoBehaviour, IRewindable
 
     public void OnRewindEnd()
     {
+    }
+
+    private void ApplySnapshot(in Snapshot snapshot)
+    {
+        if (gameObject.activeSelf != snapshot.Active)
+        {
+            gameObject.SetActive(snapshot.Active);
+        }
+
+        transform.SetPositionAndRotation(snapshot.Position, snapshot.Rotation);
+        transform.localScale = snapshot.Scale;
     }
 
     private void EnsureBuffer()

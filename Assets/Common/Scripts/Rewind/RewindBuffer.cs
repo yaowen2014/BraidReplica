@@ -1,10 +1,11 @@
 using System;
+using System.Collections.Generic;
 
 public sealed class RewindBuffer<T>
 {
-    private readonly T[] items;
-    private int count;
-    private int nextWriteIndex;
+    private readonly int capacity;
+    private readonly List<T> items;
+    private int currentIndex = -1;
 
     public RewindBuffer(int capacity)
     {
@@ -13,40 +14,61 @@ public sealed class RewindBuffer<T>
             throw new ArgumentOutOfRangeException(nameof(capacity));
         }
 
-        items = new T[capacity];
+        this.capacity = capacity;
+        items = new List<T>(capacity);
     }
 
-    public int Count => count;
-    public int Capacity => items.Length;
+    public int Count => items.Count;
+    public int Capacity => capacity;
+    public int CurrentIndex => currentIndex;
+    public bool CanStepBackward => currentIndex > 0;
+    public bool CanStepForward => currentIndex >= 0 && currentIndex < items.Count - 1;
 
     public void Clear()
     {
-        count = 0;
-        nextWriteIndex = 0;
+        items.Clear();
+        currentIndex = -1;
     }
 
     public void Push(in T item)
     {
-        items[nextWriteIndex] = item;
-        nextWriteIndex = (nextWriteIndex + 1) % items.Length;
-
-        if (count < items.Length)
+        if (CanStepForward)
         {
-            count++;
+            items.RemoveRange(currentIndex + 1, items.Count - currentIndex - 1);
         }
+
+        items.Add(item);
+        if (items.Count > capacity)
+        {
+            items.RemoveAt(0);
+        }
+
+        currentIndex = items.Count - 1;
     }
 
-    public bool TryPop(out T item)
+    public bool TryStepBackward(out T item)
     {
-        if (count == 0)
+        if (!CanStepBackward)
         {
             item = default;
             return false;
         }
 
-        nextWriteIndex = (nextWriteIndex - 1 + items.Length) % items.Length;
-        item = items[nextWriteIndex];
-        count--;
+        currentIndex--;
+        item = items[currentIndex];
+        return true;
+    }
+
+    public bool TryStepForward(out T item)
+    {
+        if (!CanStepForward)
+        {
+            item = default;
+            return false;
+        }
+
+        currentIndex++;
+        item = items[currentIndex];
         return true;
     }
 }

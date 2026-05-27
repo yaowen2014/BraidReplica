@@ -73,20 +73,30 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
         buffer.Push(new Snapshot
         {
             SpawnTimer = spawnTimer,
-            SpawnedEnemyCount = spawnedEnemies.Count
+            SpawnedEnemyCount = GetPresentEnemyCount()
         });
     }
 
     public void StepBackward()
     {
         CleanupSpawnedEnemies();
-        if (buffer == null || !buffer.TryPop(out var snapshot))
+        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
         {
             return;
         }
 
-        spawnTimer = snapshot.SpawnTimer;
-        TrimSpawnedEnemies(snapshot.SpawnedEnemyCount);
+        ApplySnapshot(snapshot);
+    }
+
+    public void StepForward()
+    {
+        CleanupSpawnedEnemies();
+        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        {
+            return;
+        }
+
+        ApplySnapshot(snapshot);
     }
 
     public void OnRewindStart()
@@ -95,6 +105,13 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
 
     public void OnRewindEnd()
     {
+        DiscardHiddenFutureEnemies();
+    }
+
+    private void ApplySnapshot(in Snapshot snapshot)
+    {
+        spawnTimer = snapshot.SpawnTimer;
+        SyncSpawnedEnemyPresence(snapshot.SpawnedEnemyCount);
     }
 
     private void OnValidate()
@@ -108,6 +125,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
     private void SpawnEnemy()
     {
         CleanupSpawnedEnemies();
+        DiscardHiddenFutureEnemies();
         var instance = Instantiate(enemyPrefab, muzzleTransform.position, Quaternion.identity);
         instance.name = enemyPrefab.name;
         instance.SetFacingDirection(muzzleTransform.right);
@@ -146,25 +164,59 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
         EnsureBuffer();
     }
 
-    private void TrimSpawnedEnemies(int targetCount)
+    private int GetPresentEnemyCount()
+    {
+        var presentCount = 0;
+        for (var i = 0; i < spawnedEnemies.Count; i++)
+        {
+            var enemy = spawnedEnemies[i];
+            if (enemy != null && enemy.IsPresentInTimeline)
+            {
+                presentCount++;
+            }
+        }
+
+        return presentCount;
+    }
+
+    private void SyncSpawnedEnemyPresence(int targetCount)
     {
         CleanupSpawnedEnemies();
-        while (spawnedEnemies.Count > targetCount)
+        for (var i = 0; i < spawnedEnemies.Count; i++)
         {
-            var lastIndex = spawnedEnemies.Count - 1;
-            var enemy = spawnedEnemies[lastIndex];
-            spawnedEnemies.RemoveAt(lastIndex);
-
+            var enemy = spawnedEnemies[i];
             if (enemy != null)
             {
-                if (Application.isPlaying)
-                {
-                    Destroy(enemy.gameObject);
-                }
-                else
-                {
-                    DestroyImmediate(enemy.gameObject);
-                }
+                enemy.SetTimelinePresence(i < targetCount);
+            }
+        }
+    }
+
+    private void DiscardHiddenFutureEnemies()
+    {
+        CleanupSpawnedEnemies();
+        for (var i = spawnedEnemies.Count - 1; i >= 0; i--)
+        {
+            var enemy = spawnedEnemies[i];
+            if (enemy == null)
+            {
+                spawnedEnemies.RemoveAt(i);
+                continue;
+            }
+
+            if (enemy.IsPresentInTimeline)
+            {
+                break;
+            }
+
+            spawnedEnemies.RemoveAt(i);
+            if (Application.isPlaying)
+            {
+                Destroy(enemy.gameObject);
+            }
+            else
+            {
+                DestroyImmediate(enemy.gameObject);
             }
         }
     }

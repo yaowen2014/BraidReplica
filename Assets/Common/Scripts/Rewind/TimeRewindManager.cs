@@ -1,20 +1,36 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 [DefaultExecutionOrder(-1000)]
 public sealed class TimeRewindManager : MonoBehaviour
 {
+    private const int MinTimeSpeed = -2;
+    private const int MaxTimeSpeed = 2;
+    private const int DefaultTimeSpeed = -1;
+    private const Key IncreaseTimeSpeedKey = Key.W;
+    private const Key DecreaseTimeSpeedKey = Key.S;
+
     [SerializeField, Min(1f)] private float rewindDurationSeconds = 10f;
     [SerializeField] private Key rewindKey = Key.LeftShift;
     [SerializeField] private Key alternateRewindKey = Key.RightShift;
 
     private readonly List<IRewindable> rewindables = new();
+
+    private CanvasGroup overlayCanvasGroup;
+    private Image overlayImage;
+    private Text overlayText;
     private bool isRewinding;
+    private int currentTimeSpeed;
+    private int timelineFrameCount;
+    private int currentTimelineFrameIndex = -1;
 
     public static TimeRewindManager Instance { get; private set; }
 
     public bool IsRewinding => isRewinding;
+    public bool IsTimeControlActive => isRewinding;
+    public int CurrentTimeSpeed => currentTimeSpeed;
     public int BufferCapacity => Mathf.Max(1, Mathf.CeilToInt(rewindDurationSeconds / Time.fixedDeltaTime));
     public bool IsRewindingFor(Component component) => isRewinding && !ShouldIgnore(component);
 
@@ -27,6 +43,8 @@ public sealed class TimeRewindManager : MonoBehaviour
         }
 
         Instance = this;
+        EnsureOverlayUI();
+        UpdateOverlayVisuals();
     }
 
     private void OnDestroy()
@@ -54,11 +72,19 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     private void Update()
     {
+        EnsureOverlayUI();
+
         var keyboard = Keyboard.current;
         var shouldRewind = keyboard != null &&
             ((keyboard[rewindKey]?.isPressed ?? false) || (keyboard[alternateRewindKey]?.isPressed ?? false));
 
         SetRewinding(shouldRewind);
+        if (isRewinding && keyboard != null)
+        {
+            HandleTimeSpeedInput(keyboard);
+        }
+
+        UpdateOverlayVisuals();
     }
 
     public void SetRewinding(bool shouldRewind)
@@ -69,6 +95,7 @@ public sealed class TimeRewindManager : MonoBehaviour
         }
 
         isRewinding = shouldRewind;
+        currentTimeSpeed = isRewinding ? DefaultTimeSpeed : 0;
 
         for (var i = 0; i < rewindables.Count; i++)
         {
@@ -86,10 +113,23 @@ public sealed class TimeRewindManager : MonoBehaviour
                 rewindables[i].OnRewindEnd();
             }
         }
+
+        UpdateOverlayVisuals();
     }
 
     private void FixedUpdate()
     {
+        if (isRewinding)
+        {
+            ApplyTimeControlStep();
+            return;
+        }
+
+        if (currentTimelineFrameIndex < timelineFrameCount - 1)
+        {
+            timelineFrameCount = currentTimelineFrameIndex + 1;
+        }
+
         for (var i = 0; i < rewindables.Count; i++)
         {
             if (ShouldIgnore(rewindables[i]))
@@ -97,15 +137,197 @@ public sealed class TimeRewindManager : MonoBehaviour
                 continue;
             }
 
-            if (isRewinding)
-            {
-                rewindables[i].StepBackward();
-            }
-            else
-            {
-                rewindables[i].CaptureSnapshot();
-            }
+            rewindables[i].CaptureSnapshot();
         }
+
+        timelineFrameCount = Mathf.Min(BufferCapacity, timelineFrameCount + 1);
+        currentTimelineFrameIndex = timelineFrameCount - 1;
+    }
+
+    private void ApplyTimeControlStep()
+    {
+        if (currentTimeSpeed == 0)
+        {
+            return;
+        }
+
+        var steps = Mathf.Abs(currentTimeSpeed);
+        var direction = currentTimeSpeed < 0 ? -1 : 1;
+        for (var stepIndex = 0; stepIndex < steps; stepIndex++)
+        {
+            if (direction < 0)
+            {
+                if (currentTimelineFrameIndex <= 0)
+                {
+                    currentTimeSpeed = 0;
+                    break;
+                }
+
+                for (var i = 0; i < rewindables.Count; i++)
+                {
+                    if (ShouldIgnore(rewindables[i]))
+                    {
+                        continue;
+                    }
+
+                    rewindables[i].StepBackward();
+                }
+
+                currentTimelineFrameIndex--;
+                continue;
+            }
+
+            if (currentTimelineFrameIndex >= timelineFrameCount - 1)
+            {
+                currentTimeSpeed = 0;
+                break;
+            }
+
+            for (var i = 0; i < rewindables.Count; i++)
+            {
+                if (ShouldIgnore(rewindables[i]))
+                {
+                    continue;
+                }
+
+                rewindables[i].StepForward();
+            }
+
+            currentTimelineFrameIndex++;
+        }
+    }
+
+    private void HandleTimeSpeedInput(Keyboard keyboard)
+    {
+        if (keyboard[IncreaseTimeSpeedKey]?.wasPressedThisFrame ?? false)
+        {
+            SetTimeSpeed(currentTimeSpeed + 1);
+        }
+
+        if (keyboard[DecreaseTimeSpeedKey]?.wasPressedThisFrame ?? false)
+        {
+            SetTimeSpeed(currentTimeSpeed - 1);
+        }
+    }
+
+    private void SetTimeSpeed(int requestedSpeed)
+    {
+        requestedSpeed = Mathf.Clamp(requestedSpeed, MinTimeSpeed, MaxTimeSpeed);
+        if (requestedSpeed > 0 && !HasFutureFrames())
+        {
+            requestedSpeed = 0;
+        }
+
+        currentTimeSpeed = requestedSpeed;
+    }
+
+    private bool HasFutureFrames()
+    {
+        return currentTimelineFrameIndex >= 0 && currentTimelineFrameIndex < timelineFrameCount - 1;
+    }
+
+    private void EnsureOverlayUI()
+    {
+        if (overlayCanvasGroup != null && overlayImage != null && overlayText != null)
+        {
+            return;
+        }
+
+        var canvasObject = transform.Find("TimeRewindOverlayCanvas");
+        if (canvasObject == null)
+        {
+            canvasObject = new GameObject("TimeRewindOverlayCanvas", typeof(RectTransform)).transform;
+            canvasObject.SetParent(transform, false);
+        }
+
+        var canvas = canvasObject.GetComponent<Canvas>();
+        if (canvas == null)
+        {
+            canvas = canvasObject.gameObject.AddComponent<Canvas>();
+        }
+
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = short.MaxValue;
+
+        overlayCanvasGroup = canvasObject.GetComponent<CanvasGroup>();
+        if (overlayCanvasGroup == null)
+        {
+            overlayCanvasGroup = canvasObject.gameObject.AddComponent<CanvasGroup>();
+        }
+
+        overlayCanvasGroup.blocksRaycasts = false;
+        overlayCanvasGroup.interactable = false;
+
+        var overlayTransform = canvasObject.Find("Overlay");
+        if (overlayTransform == null)
+        {
+            overlayTransform = new GameObject("Overlay", typeof(RectTransform)).transform;
+            overlayTransform.SetParent(canvasObject, false);
+        }
+        var overlayRect = overlayTransform.GetComponent<RectTransform>();
+        StretchToFullScreen(overlayRect);
+
+        overlayImage = overlayTransform.GetComponent<Image>();
+        if (overlayImage == null)
+        {
+            overlayImage = overlayTransform.gameObject.AddComponent<Image>();
+        }
+
+        overlayImage.color = new Color(0.35f, 0.35f, 0.35f, 0.6f);
+        overlayImage.raycastTarget = false;
+
+        var labelTransform = overlayTransform.Find("SpeedLabel");
+        if (labelTransform == null)
+        {
+            labelTransform = new GameObject("SpeedLabel", typeof(RectTransform)).transform;
+            labelTransform.SetParent(overlayTransform, false);
+        }
+        var labelRect = labelTransform.GetComponent<RectTransform>();
+        labelRect.anchorMin = new Vector2(0.5f, 0.5f);
+        labelRect.anchorMax = new Vector2(0.5f, 0.5f);
+        labelRect.pivot = new Vector2(0.5f, 0.5f);
+        labelRect.anchoredPosition = Vector2.zero;
+        labelRect.sizeDelta = new Vector2(320f, 80f);
+
+        overlayText = labelTransform.GetComponent<Text>();
+        if (overlayText == null)
+        {
+            overlayText = labelTransform.gameObject.AddComponent<Text>();
+        }
+
+        overlayText.font = LoadBuiltinFont();
+        overlayText.fontSize = 42;
+        overlayText.alignment = TextAnchor.MiddleCenter;
+        overlayText.color = Color.white;
+        overlayText.raycastTarget = false;
+        overlayText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        overlayText.verticalOverflow = VerticalWrapMode.Overflow;
+    }
+
+    private void UpdateOverlayVisuals()
+    {
+        if (overlayCanvasGroup == null || overlayText == null)
+        {
+            return;
+        }
+
+        overlayCanvasGroup.alpha = isRewinding ? 1f : 0f;
+        overlayText.text = $"x {currentTimeSpeed}";
+    }
+
+    private static Font LoadBuiltinFont()
+    {
+        return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    }
+
+    private static void StretchToFullScreen(RectTransform rectTransform)
+    {
+        rectTransform.anchorMin = Vector2.zero;
+        rectTransform.anchorMax = Vector2.one;
+        rectTransform.pivot = new Vector2(0.5f, 0.5f);
+        rectTransform.offsetMin = Vector2.zero;
+        rectTransform.offsetMax = Vector2.zero;
+        rectTransform.anchoredPosition = Vector2.zero;
     }
 
     private static bool ShouldIgnore(IRewindable rewindable)

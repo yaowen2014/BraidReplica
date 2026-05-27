@@ -16,7 +16,8 @@ public sealed class KC002StompEnemy : MonoBehaviour
 
     private void OnCollisionEnter2D(Collision2D collision)
     {
-        if (TimeRewindManager.Instance.IsRewinding || enemy == null || enemy.IsDead)
+        var manager = TimeRewindManager.Instance;
+        if ((manager != null && manager.IsRewinding) || enemy == null || enemy.IsDead)
         {
             return;
         }

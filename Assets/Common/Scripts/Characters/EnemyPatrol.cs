@@ -16,6 +16,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         public Vector2 LinearVelocity;
         public float AngularVelocity;
         public HorizontalDirection FacingDirection;
+        public bool IsPresentInTimeline;
         public bool IsDead;
         public bool Simulated;
         public bool ColliderEnabled;
@@ -37,10 +38,12 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     private Collider2D bodyCollider;
     private SpriteRenderer spriteRenderer;
     private Vector3 spawnPosition;
+    private bool isPresentInTimeline = true;
     private bool rewindEndSimulatedState;
     private bool referencesInitialized;
 
     public bool IsDead { get; private set; }
+    public bool IsPresentInTimeline => isPresentInTimeline;
     public HorizontalDirection FacingDirection => facingDirection;
 
     private void Awake()
@@ -72,7 +75,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     {
         EnsureReferences();
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && manager.IsRewindingFor(this)) || IsDead)
+        if ((manager != null && manager.IsRewindingFor(this)) || IsDead || !isPresentInTimeline)
         {
             return;
         }
@@ -114,6 +117,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     public void Launch(Vector2 direction, float initialSpeed)
     {
         EnsureReferences();
+        SetTimelinePresence(true);
         var launchDirection = direction.sqrMagnitude > 0.0001f
             ? direction.normalized
             : new Vector2(GetFacingSign(), 0f);
@@ -122,6 +126,35 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
         body.linearVelocity = launchDirection * initialSpeed;
         body.angularVelocity = 0f;
+    }
+
+    public void SetTimelinePresence(bool shouldBePresent)
+    {
+        EnsureReferences();
+        isPresentInTimeline = shouldBePresent;
+
+        if (!shouldBePresent)
+        {
+            body.linearVelocity = Vector2.zero;
+            body.angularVelocity = 0f;
+        }
+
+        if (bodyCollider != null)
+        {
+            bodyCollider.enabled = shouldBePresent && !IsDead;
+        }
+
+        if (spriteRenderer != null)
+        {
+            spriteRenderer.enabled = shouldBePresent && !IsDead;
+        }
+
+        var manager = TimeRewindManager.Instance;
+        var shouldSimulate = shouldBePresent &&
+            !IsDead &&
+            rewindEndSimulatedState &&
+            (manager == null || !manager.IsTimeControlActive);
+        body.simulated = shouldSimulate;
     }
 
     public void Die()
@@ -164,6 +197,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             LinearVelocity = body.linearVelocity,
             AngularVelocity = body.angularVelocity,
             FacingDirection = facingDirection,
+            IsPresentInTimeline = isPresentInTimeline,
             IsDead = IsDead,
             Simulated = body.simulated,
             ColliderEnabled = bodyCollider != null && bodyCollider.enabled,
@@ -174,16 +208,33 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     public void StepBackward()
     {
         EnsureReferences();
-        if (buffer == null || !buffer.TryPop(out var snapshot))
+        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
         {
             return;
         }
 
+        ApplySnapshot(snapshot);
+    }
+
+    public void StepForward()
+    {
+        EnsureReferences();
+        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        {
+            return;
+        }
+
+        ApplySnapshot(snapshot);
+    }
+
+    private void ApplySnapshot(in Snapshot snapshot)
+    {
         transform.position = snapshot.Position;
         transform.rotation = snapshot.Rotation;
         body.linearVelocity = snapshot.LinearVelocity;
         body.angularVelocity = snapshot.AngularVelocity;
         facingDirection = snapshot.FacingDirection;
+        isPresentInTimeline = snapshot.IsPresentInTimeline;
         IsDead = snapshot.IsDead;
         rewindEndSimulatedState = snapshot.Simulated;
         body.simulated = false;
@@ -211,7 +262,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     public void OnRewindEnd()
     {
         EnsureReferences();
-        body.simulated = rewindEndSimulatedState && !IsDead;
+        body.simulated = rewindEndSimulatedState && !IsDead && isPresentInTimeline;
     }
 
     private void EnsureBuffer()

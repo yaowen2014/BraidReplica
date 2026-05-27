@@ -156,11 +156,26 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryPop(out var snapshot))
+        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
         {
             return;
         }
 
+        ApplySnapshot(snapshot);
+    }
+
+    public void StepForward()
+    {
+        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        {
+            return;
+        }
+
+        ApplySnapshot(snapshot);
+    }
+
+    private void ApplySnapshot(in Snapshot snapshot)
+    {
         isDead = snapshot.IsDead;
 
         if (bodyCollider != null)
