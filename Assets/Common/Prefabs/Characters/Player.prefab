@@ -132,7 +132,7 @@ BoxCollider2D:
   m_Enabled: 1
   serializedVersion: 3
   m_Density: 1
-  m_Material: {fileID: 0}
+  m_Material: {fileID: 6200000, guid: a1807e7620118a24fb788b5cb989414a, type: 2}
   m_IncludeLayers:
     serializedVersion: 2
     m_Bits: 0
@@ -196,5 +196,7 @@ MonoBehaviour:
   jumpVelocity: 9.5
   stompBounceVelocity: 6.5
   groundCheckDistance: 0.12
+  enableClimbDebug: 0
   groundedColor: {r: 0.25, g: 0.7, b: 1, a: 1}
   airborneColor: {r: 0.55, g: 0.9, b: 1, a: 1}
+  climbingColor: {r: 0.9, g: 0.95, b: 0.55, a: 1}
