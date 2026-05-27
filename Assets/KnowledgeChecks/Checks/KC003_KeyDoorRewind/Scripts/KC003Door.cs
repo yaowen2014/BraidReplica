@@ -1,0 +1,139 @@
+using UnityEngine;
+
+[RequireComponent(typeof(Collider2D), typeof(SpriteRenderer))]
+public sealed class KC003Door : MonoBehaviour, IRewindable
+{
+    private struct Snapshot
+    {
+        public bool IsOpen;
+        public bool ColliderEnabled;
+        public bool SpriteVisible;
+    }
+
+    private RewindBuffer<Snapshot> buffer;
+    private Collider2D doorCollider;
+    private SpriteRenderer spriteRenderer;
+
+    public bool IsOpen { get; private set; }
+
+    private void Awake()
+    {
+        doorCollider = GetComponent<Collider2D>();
+        spriteRenderer = GetComponent<SpriteRenderer>();
+        EnsureBuffer();
+    }
+
+    private void OnEnable()
+    {
+        var manager = TimeRewindManager.Instance;
+        if (manager != null)
+        {
+            manager.Register(this);
+            EnsureBuffer();
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (TimeRewindManager.Instance != null)
+        {
+            TimeRewindManager.Instance.Unregister(this);
+        }
+    }
+
+    private void OnCollisionEnter2D(Collision2D collision)
+    {
+        TryOpen(collision.gameObject);
+    }
+
+    private void OnCollisionStay2D(Collision2D collision)
+    {
+        TryOpen(collision.gameObject);
+    }
+
+    public void CaptureSnapshot()
+    {
+        EnsureBuffer();
+        if (buffer == null)
+        {
+            return;
+        }
+
+        var snapshot = new Snapshot
+        {
+            IsOpen = IsOpen,
+            ColliderEnabled = doorCollider != null && doorCollider.enabled,
+            SpriteVisible = spriteRenderer != null && spriteRenderer.enabled
+        };
+        buffer.Push(in snapshot);
+    }
+
+    public void StepBackward()
+    {
+        if (buffer == null || !buffer.TryPop(out var snapshot))
+        {
+            return;
+        }
+
+        IsOpen = snapshot.IsOpen;
+
+        if (doorCollider != null)
+        {
+            doorCollider.enabled = snapshot.ColliderEnabled;
+        }
+
+        if (spriteRenderer != null)
+        {
+            spriteRenderer.enabled = snapshot.SpriteVisible;
+        }
+    }
+
+    public void OnRewindStart()
+    {
+    }
+
+    public void OnRewindEnd()
+    {
+    }
+
+    private void TryOpen(GameObject other)
+    {
+        var manager = TimeRewindManager.Instance;
+        if ((manager != null && manager.IsRewindingFor(this)) || IsOpen)
+        {
+            return;
+        }
+
+        var keyState = other.GetComponent<KC003PlayerKeyState>();
+        if (keyState == null || !keyState.ConsumeKey())
+        {
+            return;
+        }
+
+        IsOpen = true;
+
+        if (doorCollider != null)
+        {
+            doorCollider.enabled = false;
+        }
+
+        if (spriteRenderer != null)
+        {
+            spriteRenderer.enabled = false;
+        }
+    }
+
+    private void EnsureBuffer()
+    {
+        if (buffer != null)
+        {
+            return;
+        }
+
+        var manager = TimeRewindManager.Instance;
+        if (manager != null)
+        {
+            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+        }
+    }
+}

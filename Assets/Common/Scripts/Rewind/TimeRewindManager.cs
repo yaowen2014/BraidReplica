@@ -16,6 +16,7 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     public bool IsRewinding => isRewinding;
     public int BufferCapacity => Mathf.Max(1, Mathf.CeilToInt(rewindDurationSeconds / Time.fixedDeltaTime));
+    public bool IsRewindingFor(Component component) => isRewinding && !ShouldIgnore(component);
 
     private void Awake()
     {
@@ -71,6 +72,11 @@ public sealed class TimeRewindManager : MonoBehaviour
 
         for (var i = 0; i < rewindables.Count; i++)
         {
+            if (ShouldIgnore(rewindables[i]))
+            {
+                continue;
+            }
+
             if (isRewinding)
             {
                 rewindables[i].OnRewindStart();
@@ -86,6 +92,11 @@ public sealed class TimeRewindManager : MonoBehaviour
     {
         for (var i = 0; i < rewindables.Count; i++)
         {
+            if (ShouldIgnore(rewindables[i]))
+            {
+                continue;
+            }
+
             if (isRewinding)
             {
                 rewindables[i].StepBackward();
@@ -95,5 +106,15 @@ public sealed class TimeRewindManager : MonoBehaviour
                 rewindables[i].CaptureSnapshot();
             }
         }
+    }
+
+    private static bool ShouldIgnore(IRewindable rewindable)
+    {
+        return rewindable is Component component && ShouldIgnore(component);
+    }
+
+    private static bool ShouldIgnore(Component component)
+    {
+        return component != null && component.GetComponent<IgnoreTimeRewind>() != null;
     }
 }

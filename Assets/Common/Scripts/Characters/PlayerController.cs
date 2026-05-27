@@ -2,7 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D), typeof(RewindableRigidbody2D))]
-public sealed class KC002PlayerController : MonoBehaviour, IRewindable
+public sealed class PlayerController : MonoBehaviour, IRewindable
 {
     private struct Snapshot
     {
@@ -57,7 +57,7 @@ public sealed class KC002PlayerController : MonoBehaviour, IRewindable
     private void Update()
     {
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && manager.IsRewinding) || isDead)
+        if ((manager != null && manager.IsRewindingFor(this)) || isDead)
         {
             horizontalInput = 0f;
             jumpQueued = false;
@@ -91,7 +91,7 @@ public sealed class KC002PlayerController : MonoBehaviour, IRewindable
     private void FixedUpdate()
     {
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && manager.IsRewinding) || isDead)
+        if ((manager != null && manager.IsRewindingFor(this)) || isDead)
         {
             return;
         }
@@ -117,12 +117,12 @@ public sealed class KC002PlayerController : MonoBehaviour, IRewindable
     private void OnCollisionEnter2D(Collision2D collision)
     {
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && manager.IsRewinding) || isDead)
+        if ((manager != null && manager.IsRewindingFor(this)) || isDead)
         {
             return;
         }
 
-        var enemy = collision.gameObject.GetComponent<KC002EnemyPatrol>();
+        var enemy = collision.gameObject.GetComponent<EnemyPatrol>();
         if (enemy == null || enemy.IsDead)
         {
             return;
@@ -204,7 +204,7 @@ public sealed class KC002PlayerController : MonoBehaviour, IRewindable
         return false;
     }
 
-    private bool IsStompCollision(Collision2D collision, KC002EnemyPatrol enemy)
+    private bool IsStompCollision(Collision2D collision, EnemyPatrol enemy)
     {
         if (body.linearVelocity.y > 0.05f)
         {

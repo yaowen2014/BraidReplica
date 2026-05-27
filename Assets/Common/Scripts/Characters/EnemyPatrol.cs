@@ -1,7 +1,7 @@
 using UnityEngine;
 
 [RequireComponent(typeof(Collider2D), typeof(Rigidbody2D))]
-public sealed class KC002EnemyPatrol : MonoBehaviour, IRewindable
+public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 {
     private struct Snapshot
     {
@@ -59,7 +59,7 @@ public sealed class KC002EnemyPatrol : MonoBehaviour, IRewindable
     private void FixedUpdate()
     {
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && manager.IsRewinding) || IsDead)
+        if ((manager != null && manager.IsRewindingFor(this)) || IsDead)
         {
             return;
         }

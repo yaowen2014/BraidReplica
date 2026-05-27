@@ -5,12 +5,12 @@ public sealed class KC002StompEnemy : MonoBehaviour
 {
     [SerializeField] private float stompBounceVelocity = 7f;
 
-    private KC002EnemyPatrol enemy;
+    private EnemyPatrol enemy;
     private Collider2D enemyCollider;
 
     private void Awake()
     {
-        enemy = GetComponent<KC002EnemyPatrol>();
+        enemy = GetComponent<EnemyPatrol>();
         enemyCollider = GetComponent<Collider2D>();
     }
 
