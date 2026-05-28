@@ -43,7 +43,6 @@ public sealed class ClimbableZone : MonoBehaviour
         if (player != null)
         {
             LogClimbDebug(player, $"OnTriggerEnter playerBounds={other.bounds} zoneBounds={triggerCollider.bounds}");
-            player.RegisterClimbZone(this);
         }
     }
 
@@ -53,7 +52,6 @@ public sealed class ClimbableZone : MonoBehaviour
         if (player != null)
         {
             LogClimbDebug(player, $"OnTriggerExit playerBounds={other.bounds} zoneBounds={triggerCollider.bounds}");
-            player.UnregisterClimbZone(this);
         }
     }
 
@@ -95,10 +93,15 @@ public sealed class ClimbableZone : MonoBehaviour
 
     public bool MeetsAutoAttachCoverage(Bounds playerBounds)
     {
+        return GetAutoAttachCoverage(playerBounds) >= AutoAttachCoverageThreshold;
+    }
+
+    public float GetAutoAttachCoverage(Bounds playerBounds)
+    {
         EnsureTriggerCollider();
         if (triggerCollider == null)
         {
-            return false;
+            return 0f;
         }
 
         var overlapWidth = Mathf.Min(playerBounds.max.x, triggerCollider.bounds.max.x) -
@@ -107,17 +110,17 @@ public sealed class ClimbableZone : MonoBehaviour
                             Mathf.Max(playerBounds.min.y, triggerCollider.bounds.min.y);
         if (overlapWidth <= 0f || overlapHeight <= 0f)
         {
-            return false;
+            return 0f;
         }
 
         var playerArea = playerBounds.size.x * playerBounds.size.y;
         if (playerArea <= 0f)
         {
-            return false;
+            return 0f;
         }
 
         var overlapArea = overlapWidth * overlapHeight;
-        return overlapArea / playerArea >= AutoAttachCoverageThreshold;
+        return overlapArea / playerArea;
     }
 
     public float GetHorizontalSnapX(Bounds playerBounds)

@@ -5,6 +5,8 @@ using System.Collections.Generic;
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D), typeof(RewindableRigidbody2D))]
 public sealed class PlayerController : MonoBehaviour, IRewindable
 {
+    private const int MaxClimbZoneOverlapResults = 8;
+
     private struct Snapshot
     {
         public bool IsDead;
@@ -22,7 +24,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField] private Color climbingColor = new(0.9f, 0.95f, 0.55f);
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
-    private readonly List<ClimbableZone> overlappingClimbZones = new();
+    private readonly Collider2D[] climbZoneOverlapResults = new Collider2D[MaxClimbZoneOverlapResults];
 
     private Rigidbody2D body;
     private Collider2D bodyCollider;
@@ -165,63 +167,22 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         UpdateVisuals(grounded);
     }
 
-    public void RegisterClimbZone(ClimbableZone zone)
-    {
-        if (zone == null || overlappingClimbZones.Contains(zone))
-        {
-            return;
-        }
-
-        overlappingClimbZones.Add(zone);
-        if (activeClimbZone == null)
-        {
-            activeClimbZone = zone;
-        }
-
-        LogClimbDebug(
-            $"RegisterClimbZone zone={zone.name} count={overlappingClimbZones.Count} " +
-            $"active={GetZoneName(activeClimbZone)} " +
-            $"playerPos={transform.position} playerBounds={bodyCollider.bounds}");
-    }
-
-    public void UnregisterClimbZone(ClimbableZone zone)
-    {
-        if (zone == null)
-        {
-            return;
-        }
-
-        overlappingClimbZones.Remove(zone);
-
-        if (activeClimbZone == zone)
-        {
-            activeClimbZone = ResolvePreferredClimbZone();
-            if (isClimbing && activeClimbZone == null)
-            {
-                StopClimbing();
-            }
-        }
-
-        LogClimbDebug(
-            $"UnregisterClimbZone zone={zone.name} count={overlappingClimbZones.Count} " +
-            $"active={GetZoneName(activeClimbZone)} " +
-            $"playerPos={transform.position} playerBounds={bodyCollider.bounds}");
-    }
-
     public bool IsClimbing => isClimbing;
     public bool EnableClimbDebug => enableClimbDebug;
 
     private void UpdateClimbState()
     {
         using var updateDebugScope = ClimbDebugLogSampling.BeginUpdateChain(enableClimbDebug);
-        activeClimbZone = ResolvePreferredClimbZone();
         var hasClimbIntent = Mathf.Abs(verticalInput) > 0.01f || Mathf.Abs(horizontalInput) > 0.01f || jumpQueued;
+        var candidateZone = !isClimbing && Mathf.Abs(verticalInput) > 0.01f
+            ? FindBestCurrentClimbZone(horizontalInput, verticalInput)
+            : null;
         if (hasClimbIntent)
         {
-            var shouldAttach = CanAttachToZone(activeClimbZone, horizontalInput, verticalInput);
+            var shouldAttach = candidateZone != null;
             LogClimbDebug(
                 $"UpdateClimbState h={horizontalInput:F2} v={verticalInput:F2} jump={jumpQueued} " +
-                $"active={GetZoneName(activeClimbZone)} " +
+                $"active={GetZoneName(isClimbing ? activeClimbZone : candidateZone)} " +
                 $"isClimbing={isClimbing} shouldAttach={shouldAttach} playerBounds={bodyCollider.bounds}");
         }
 
@@ -229,7 +190,16 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         {
             if (activeClimbZone == null)
             {
-                LogClimbDebug("UpdateClimbState stopping climb because active zone resolved to null.");
+                LogClimbDebug("UpdateClimbState stopping climb because active zone is null.");
+                StopClimbing();
+                return;
+            }
+
+            if (!activeClimbZone.Overlaps(bodyCollider.bounds))
+            {
+                LogClimbDebugImmediate(
+                    $"UpdateClimbState stopping climb because player no longer overlaps active zone={GetZoneName(activeClimbZone)} " +
+                    $"playerBounds={bodyCollider.bounds} zoneBounds={GetZoneBounds(activeClimbZone)}");
                 StopClimbing();
                 return;
             }
@@ -253,9 +223,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
-        if (CanAttachToZone(activeClimbZone, horizontalInput, verticalInput))
+        if (candidateZone != null)
         {
-            BeginClimbing(activeClimbZone);
+            BeginClimbing(candidateZone);
         }
     }
 
@@ -315,36 +285,54 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         detachDirection = 0;
     }
 
-    private ClimbableZone ResolvePreferredClimbZone()
+    private ClimbableZone FindBestCurrentClimbZone(float horizontalInput, float verticalInput)
     {
-        for (var i = overlappingClimbZones.Count - 1; i >= 0; i--)
+        if (bodyCollider == null)
         {
-            var zone = overlappingClimbZones[i];
-            if (zone == null || !IsOverlappingZone(zone))
+            return null;
+        }
+
+        var filter = new ContactFilter2D
+        {
+            useTriggers = true
+        };
+
+        var hitCount = bodyCollider.Overlap(filter, climbZoneOverlapResults);
+        var playerBounds = bodyCollider.bounds;
+        ClimbableZone bestZone = null;
+        var bestCoverage = 0f;
+        var bestCenterDistanceSqr = float.PositiveInfinity;
+
+        for (var i = 0; i < hitCount; i++)
+        {
+            var overlapCollider = climbZoneOverlapResults[i];
+            if (overlapCollider == null || overlapCollider == bodyCollider)
             {
-                LogClimbDebugImmediate(
-                    $"ResolvePreferredClimbZone removing zone={GetZoneName(zone)} " +
-                    $"isOverlapping={(zone != null && IsOverlappingZone(zone))} playerBounds={bodyCollider.bounds}");
-                overlappingClimbZones.RemoveAt(i);
                 continue;
             }
 
-            return zone;
+            var zone = overlapCollider.GetComponent<ClimbableZone>();
+            if (zone == null || !zone.ShouldAutoAttach(horizontalInput, verticalInput))
+            {
+                continue;
+            }
+
+            var coverage = zone.GetAutoAttachCoverage(playerBounds);
+            if (coverage < 0.9f)
+            {
+                continue;
+            }
+
+            var centerDistanceSqr = (zone.transform.position - transform.position).sqrMagnitude;
+            if (coverage > bestCoverage || (Mathf.Approximately(coverage, bestCoverage) && centerDistanceSqr < bestCenterDistanceSqr))
+            {
+                bestZone = zone;
+                bestCoverage = coverage;
+                bestCenterDistanceSqr = centerDistanceSqr;
+            }
         }
 
-        return null;
-    }
-
-    private bool CanAttachToZone(ClimbableZone zone, float horizontalInput, float verticalInput)
-    {
-        return zone != null &&
-               zone.MeetsAutoAttachCoverage(bodyCollider.bounds) &&
-               zone.ShouldAutoAttach(horizontalInput, verticalInput);
-    }
-
-    private bool IsOverlappingZone(ClimbableZone zone)
-    {
-        return zone != null && bodyCollider != null && zone.Overlaps(bodyCollider.bounds);
+        return bestZone;
     }
 
     private void SnapHorizontallyIntoClimbZone(ClimbableZone zone)
