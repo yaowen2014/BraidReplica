@@ -446,15 +446,27 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 482758541474683970, guid: 28ad975765402ec469569e492161621b, type: 3}
       propertyPath: enableClimbDebug
-      value: 0
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4041397674488185256, guid: 28ad975765402ec469569e492161621b, type: 3}
+      propertyPath: m_Color.b
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4041397674488185256, guid: 28ad975765402ec469569e492161621b, type: 3}
+      propertyPath: m_Color.g
+      value: 0.69803923
+      objectReference: {fileID: 0}
+    - target: {fileID: 4041397674488185256, guid: 28ad975765402ec469569e492161621b, type: 3}
+      propertyPath: m_Color.r
+      value: 0.2509804
       objectReference: {fileID: 0}
     - target: {fileID: 5678950122071229125, guid: 28ad975765402ec469569e492161621b, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -12
+      value: 2.64
       objectReference: {fileID: 0}
     - target: {fileID: 5678950122071229125, guid: 28ad975765402ec469569e492161621b, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -2.42
+      value: -2.47
       objectReference: {fileID: 0}
     - target: {fileID: 5678950122071229125, guid: 28ad975765402ec469569e492161621b, type: 3}
       propertyPath: m_LocalPosition.z
@@ -491,6 +503,10 @@ PrefabInstance:
     - target: {fileID: 7794869654554752067, guid: 28ad975765402ec469569e492161621b, type: 3}
       propertyPath: m_Name
       value: Player
+      objectReference: {fileID: 0}
+    - target: {fileID: 9003012958495679588, guid: 28ad975765402ec469569e492161621b, type: 3}
+      propertyPath: m_GravityScale
+      value: 3
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -569,6 +585,10 @@ PrefabInstance:
     - target: {fileID: 2939975044592055408, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
       propertyPath: m_Name
       value: Ladder
+      objectReference: {fileID: 0}
+    - target: {fileID: 3850873116471108162, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1.0417
       objectReference: {fileID: 0}
     - target: {fileID: 3850873116471108162, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
       propertyPath: m_LocalPosition.x

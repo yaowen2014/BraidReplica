@@ -3,6 +3,8 @@ using UnityEngine;
 [RequireComponent(typeof(BoxCollider2D))]
 public sealed class ClimbableZone : MonoBehaviour
 {
+    private const float AutoAttachCoverageThreshold = 0.9f;
+
     public enum ClimbMovementMode
     {
         VerticalOnly,
@@ -83,6 +85,58 @@ public sealed class ClimbableZone : MonoBehaviour
             ? horizontalInput * horizontalClimbSpeed
             : 0f;
         return new Vector2(xVelocity, verticalInput * verticalClimbSpeed);
+    }
+
+    public bool Overlaps(Bounds playerBounds)
+    {
+        EnsureTriggerCollider();
+        return triggerCollider != null && playerBounds.Intersects(triggerCollider.bounds);
+    }
+
+    public bool MeetsAutoAttachCoverage(Bounds playerBounds)
+    {
+        EnsureTriggerCollider();
+        if (triggerCollider == null)
+        {
+            return false;
+        }
+
+        var overlapWidth = Mathf.Min(playerBounds.max.x, triggerCollider.bounds.max.x) -
+                           Mathf.Max(playerBounds.min.x, triggerCollider.bounds.min.x);
+        var overlapHeight = Mathf.Min(playerBounds.max.y, triggerCollider.bounds.max.y) -
+                            Mathf.Max(playerBounds.min.y, triggerCollider.bounds.min.y);
+        if (overlapWidth <= 0f || overlapHeight <= 0f)
+        {
+            return false;
+        }
+
+        var playerArea = playerBounds.size.x * playerBounds.size.y;
+        if (playerArea <= 0f)
+        {
+            return false;
+        }
+
+        var overlapArea = overlapWidth * overlapHeight;
+        return overlapArea / playerArea >= AutoAttachCoverageThreshold;
+    }
+
+    public float GetHorizontalSnapX(Bounds playerBounds)
+    {
+        EnsureTriggerCollider();
+        if (triggerCollider == null)
+        {
+            return playerBounds.center.x;
+        }
+
+        var zoneBounds = triggerCollider.bounds;
+        var minCenterX = zoneBounds.min.x + playerBounds.extents.x;
+        var maxCenterX = zoneBounds.max.x - playerBounds.extents.x;
+        if (minCenterX > maxCenterX)
+        {
+            return zoneBounds.center.x;
+        }
+
+        return Mathf.Clamp(playerBounds.center.x, minCenterX, maxCenterX);
     }
 
     public int GetBoundaryDetachDirection(Bounds playerBounds)

@@ -217,7 +217,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         var hasClimbIntent = Mathf.Abs(verticalInput) > 0.01f || Mathf.Abs(horizontalInput) > 0.01f || jumpQueued;
         if (hasClimbIntent)
         {
-            var shouldAttach = activeClimbZone != null && activeClimbZone.ShouldAutoAttach(horizontalInput, verticalInput);
+            var shouldAttach = CanAttachToZone(activeClimbZone, horizontalInput, verticalInput);
             LogClimbDebug(
                 $"UpdateClimbState h={horizontalInput:F2} v={verticalInput:F2} jump={jumpQueued} " +
                 $"active={GetZoneName(activeClimbZone)} " +
@@ -252,7 +252,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
-        if (activeClimbZone != null && activeClimbZone.ShouldAutoAttach(horizontalInput, verticalInput))
+        if (CanAttachToZone(activeClimbZone, horizontalInput, verticalInput))
         {
             BeginClimbing(activeClimbZone);
         }
@@ -265,6 +265,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         detachFromClimbQueued = false;
         detachDirection = 0;
         jumpQueued = false;
+        SnapHorizontallyIntoClimbZone(zone);
         body.gravityScale = 0f;
         body.linearVelocity = Vector2.zero;
         LogClimbDebug(
@@ -333,15 +334,37 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         return null;
     }
 
+    private bool CanAttachToZone(ClimbableZone zone, float horizontalInput, float verticalInput)
+    {
+        return zone != null &&
+               zone.MeetsAutoAttachCoverage(bodyCollider.bounds) &&
+               zone.ShouldAutoAttach(horizontalInput, verticalInput);
+    }
+
     private bool IsOverlappingZone(ClimbableZone zone)
     {
-        if (zone == null || bodyCollider == null)
+        return zone != null && bodyCollider != null && zone.Overlaps(bodyCollider.bounds);
+    }
+
+    private void SnapHorizontallyIntoClimbZone(ClimbableZone zone)
+    {
+        if (zone == null || body == null || bodyCollider == null)
         {
-            return false;
+            return;
         }
 
-        var zoneCollider = zone.GetComponent<Collider2D>();
-        return zoneCollider != null && bodyCollider.bounds.Intersects(zoneCollider.bounds);
+        var snappedX = zone.GetHorizontalSnapX(bodyCollider.bounds);
+        if (Mathf.Abs(snappedX - body.position.x) <= 0.0001f)
+        {
+            return;
+        }
+
+        transform.position = new Vector3(snappedX, transform.position.y, transform.position.z);
+        body.position = new Vector2(snappedX, body.position.y);
+        Physics2D.SyncTransforms();
+        LogClimbDebug(
+            $"SnapHorizontallyIntoClimbZone zone={zone.name} snappedX={snappedX:F3} " +
+            $"playerBounds={bodyCollider.bounds} zoneBounds={GetZoneBounds(zone)}");
     }
 
     private void LogClimbDebug(string message)
