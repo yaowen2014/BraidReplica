@@ -175,7 +175,7 @@ public sealed class ClimbableZone : MonoBehaviour
 
     private void LogClimbDebug(PlayerController player, string message)
     {
-        if (player == null || !player.EnableClimbDebug)
+        if (player == null || !player.EnableClimbDebug || !ClimbDebugLogSampling.ShouldLogCurrentMessage)
         {
             return;
         }
@@ -186,7 +186,7 @@ public sealed class ClimbableZone : MonoBehaviour
     private void LogClimbDebug(string message)
     {
         var player = Object.FindFirstObjectByType<PlayerController>();
-        if (player == null || !player.EnableClimbDebug)
+        if (player == null || !player.EnableClimbDebug || !ClimbDebugLogSampling.ShouldLogCurrentMessage)
         {
             return;
         }

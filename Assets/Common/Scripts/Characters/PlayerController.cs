@@ -213,6 +213,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private void UpdateClimbState()
     {
+        using var updateDebugScope = ClimbDebugLogSampling.BeginUpdateChain(enableClimbDebug);
         activeClimbZone = ResolvePreferredClimbZone();
         var hasClimbIntent = Mathf.Abs(verticalInput) > 0.01f || Mathf.Abs(horizontalInput) > 0.01f || jumpQueued;
         if (hasClimbIntent)
@@ -321,7 +322,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             var zone = overlappingClimbZones[i];
             if (zone == null || !IsOverlappingZone(zone))
             {
-                LogClimbDebug(
+                LogClimbDebugImmediate(
                     $"ResolvePreferredClimbZone removing zone={GetZoneName(zone)} " +
                     $"isOverlapping={(zone != null && IsOverlappingZone(zone))} playerBounds={bodyCollider.bounds}");
                 overlappingClimbZones.RemoveAt(i);
@@ -368,6 +369,16 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     }
 
     private void LogClimbDebug(string message)
+    {
+        if (!enableClimbDebug || !ClimbDebugLogSampling.ShouldLogCurrentMessage)
+        {
+            return;
+        }
+
+        Debug.Log($"[ClimbDebug][Player:{name}] {message}", this);
+    }
+
+    private void LogClimbDebugImmediate(string message)
     {
         if (!enableClimbDebug)
         {
