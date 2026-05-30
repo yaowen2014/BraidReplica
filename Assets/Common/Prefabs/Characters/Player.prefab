@@ -14,6 +14,8 @@ GameObject:
   - component: {fileID: 7220119092251779360}
   - component: {fileID: 8407811522396191357}
   - component: {fileID: 482758541474683970}
+  - component: {fileID: 4439644659642177477}
+  - component: {fileID: 1552884966264723166}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -85,8 +87,8 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 7482667652216324306, guid: 311925a002f4447b3a28927169b83ea6, type: 3}
-  m_Color: {r: 0.25, g: 0.7, b: 1, a: 1}
+  m_Sprite: {fileID: -7303366203685632926, guid: c1966829e971bb64c95404fe89418b80, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -156,17 +158,17 @@ BoxCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 0, y: 0}
+  m_Offset: {x: 0, y: 0.019042432}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 1, y: 1}
+    oldSize: {x: 1.06, y: 1.95}
     newSize: {x: 1, y: 1}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 1, y: 1}
+  m_Size: {x: 1, y: 1.9605716}
   m_EdgeRadius: 0
 --- !u!114 &8407811522396191357
 MonoBehaviour:
@@ -197,6 +199,43 @@ MonoBehaviour:
   stompBounceVelocity: 6.5
   groundCheckDistance: 0.12
   enableClimbDebug: 0
-  groundedColor: {r: 0.25, g: 0.7, b: 1, a: 1}
-  airborneColor: {r: 0.55, g: 0.9, b: 1, a: 1}
-  climbingColor: {r: 0.9, g: 0.95, b: 0.55, a: 1}
+  groundedColor: {r: 1, g: 1, b: 1, a: 1}
+  airborneColor: {r: 1, g: 1, b: 1, a: 1}
+  climbingColor: {r: 1, g: 1, b: 1, a: 1}
+--- !u!95 &4439644659642177477
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7794869654554752067}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: a78865cf5bc3ca645aa4e54a60a5d55a, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &1552884966264723166
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7794869654554752067}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4b27cfde9255fa49b9cddaa0298f76d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerAnimationValidationDriver
+  spriteRenderer: {fileID: 4041397674488185256}
+  moveThreshold: 0.05
+  groundCheckDistance: 0.12
