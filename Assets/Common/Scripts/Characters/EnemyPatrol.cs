@@ -30,13 +30,13 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     [SerializeField] private float groundCheckDistance = 0.12f;
     [SerializeField] private float obstacleCheckDistance = 0.08f;
     [SerializeField] private HorizontalDirection facingDirection = HorizontalDirection.Left;
+    [SerializeField] private SpriteRenderer spriteRenderer;
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[4];
     private RewindBuffer<Snapshot> buffer;
     private Rigidbody2D body;
     private Collider2D bodyCollider;
-    private SpriteRenderer spriteRenderer;
     private Vector3 spawnPosition;
     private bool isPresentInTimeline = true;
     private bool rewindEndSimulatedState;
@@ -361,7 +361,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     {
         if (spriteRenderer != null)
         {
-            spriteRenderer.flipX = facingDirection == HorizontalDirection.Right;
+            spriteRenderer.flipX = facingDirection == HorizontalDirection.Left;
         }
     }
 
@@ -384,7 +384,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
         if (spriteRenderer == null)
         {
-            spriteRenderer = GetComponent<SpriteRenderer>();
+            spriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
         }
 
         spawnPosition = transform.position;
