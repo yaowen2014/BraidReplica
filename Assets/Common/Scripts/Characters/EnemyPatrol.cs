@@ -92,8 +92,12 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             {
                 SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
             }
+            
+            Debug.Log($"IsGrounded, before change velocity.x: {velocity.x}");
 
             velocity.x = moveSpeed * GetFacingSign();
+            
+            Debug.Log($"IsGrounded, after change velocity.x: {velocity.x}");
         }
 
         body.linearVelocity = velocity;
@@ -302,6 +306,17 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         var hitCount = bodyCollider.Cast(Vector2.down, filter, groundHits, groundCheckDistance);
         for (var i = 0; i < hitCount; i++)
         {
+            var hitCollider = groundHits[i].collider;
+            if (hitCollider == null)
+            {
+                continue;
+            }
+
+            if (hitCollider.GetComponent<EnemyPatrol>() != null)
+            {
+                continue;
+            }
+
             if (groundHits[i].normal.y > 0.2f)
             {
                 return true;
