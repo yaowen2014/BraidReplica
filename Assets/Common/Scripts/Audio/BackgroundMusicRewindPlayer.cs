@@ -6,6 +6,7 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
 {
     private const float LoopDetectionToleranceSeconds = 0.05f;
     private const float AudioSeekToleranceSeconds = 0.01f;
+    private const float ReverseClipEndEpsilonSeconds = 0.001f;
 
     private struct Snapshot
     {
@@ -19,21 +20,24 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
     [SerializeField, Range(0f, 1f)] private float volume = 0.75f;
 
     private RewindBuffer<Snapshot> buffer;
+    private AudioClip runtimeReversedBgmClip;
     private float cumulativePlaybackSeconds;
     private float lastObservedClipLocalSeconds;
     private bool hasObservedPlaybackTime;
+    private bool reverseClipLoadRequested;
+    private bool reverseClipFailureLogged;
     private bool wasPlayingAtCurrentHistoryPoint;
 
     private void Reset()
     {
         EnsureAudioSource();
-        ApplyAudioSourceConfiguration();
+        ApplyBaseAudioSourceConfiguration();
     }
 
     private void Awake()
     {
         EnsureAudioSource();
-        ApplyAudioSourceConfiguration();
+        ApplyBaseAudioSourceConfiguration();
         ResetPlaybackState();
         EnsureBuffer();
     }
@@ -68,7 +72,7 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
     {
         volume = Mathf.Clamp01(volume);
         EnsureAudioSource();
-        ApplyAudioSourceConfiguration();
+        ApplyBaseAudioSourceConfiguration();
     }
 
     private void Update()
@@ -78,9 +82,11 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
             return;
         }
 
+        EnsureRuntimeReversedClip();
         var manager = TimeRewindManager.Instance;
         if (manager != null && manager.IsRewindingFor(this))
         {
+            UpdateRewindPlayback(manager);
             return;
         }
 
@@ -91,15 +97,14 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
     public void StartPlayback()
     {
         EnsureAudioSource();
-        ApplyAudioSourceConfiguration();
-        if (!CanPlayClip())
+        ApplyBaseAudioSourceConfiguration();
+        if (!CanPlayForwardClip())
         {
             wasPlayingAtCurrentHistoryPoint = false;
             return;
         }
 
-        ApplyPlaybackTime(cumulativePlaybackSeconds);
-        audioSource.Play();
+        ApplyPlaybackState(bgmClip, MapForwardPlaybackTime(cumulativePlaybackSeconds, bgmClip.length), 1f, true);
         wasPlayingAtCurrentHistoryPoint = true;
         lastObservedClipLocalSeconds = audioSource.time;
         hasObservedPlaybackTime = true;
@@ -159,11 +164,13 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
-        EnsureAudioSource();
-        if (audioSource != null && audioSource.isPlaying)
+        var manager = TimeRewindManager.Instance;
+        if (manager == null)
         {
-            audioSource.Pause();
+            return;
         }
+
+        UpdateRewindPlayback(manager);
     }
 
     public void OnRewindEnd()
@@ -174,20 +181,11 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
             return;
         }
 
-        ApplyPlaybackTime(cumulativePlaybackSeconds);
-        if (wasPlayingAtCurrentHistoryPoint && CanPlayClip())
-        {
-            audioSource.UnPause();
-            if (!audioSource.isPlaying)
-            {
-                audioSource.Play();
-            }
-        }
-        else
-        {
-            audioSource.Pause();
-        }
-
+        ApplyPlaybackState(
+            bgmClip,
+            CanPlayForwardClip() ? MapForwardPlaybackTime(cumulativePlaybackSeconds, bgmClip.length) : 0f,
+            1f,
+            wasPlayingAtCurrentHistoryPoint && CanPlayForwardClip());
         lastObservedClipLocalSeconds = audioSource.time;
         hasObservedPlaybackTime = true;
     }
@@ -196,13 +194,23 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
     {
         EnsureAudioSource();
         cumulativePlaybackSeconds = Mathf.Max(0f, snapshot.CumulativePlaybackSeconds);
-        wasPlayingAtCurrentHistoryPoint = snapshot.WasPlaying && CanPlayClip();
+        wasPlayingAtCurrentHistoryPoint = snapshot.WasPlaying && CanPlayForwardClip();
 
-        ApplyPlaybackTime(cumulativePlaybackSeconds);
+        ApplyPlaybackTime(
+            audioSource != null && audioSource.clip == runtimeReversedBgmClip && CanPlayReverseClip()
+                ? runtimeReversedBgmClip
+                : bgmClip,
+            cumulativePlaybackSeconds);
         if (audioSource != null)
         {
             lastObservedClipLocalSeconds = audioSource.time;
             hasObservedPlaybackTime = true;
+        }
+
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && manager.IsRewindingFor(this))
+        {
+            UpdateRewindPlayback(manager);
         }
     }
 
@@ -214,8 +222,8 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
             return;
         }
 
-        ApplyAudioSourceConfiguration();
-        if (!CanPlayClip())
+        ApplyBaseAudioSourceConfiguration();
+        if (!CanPlayForwardClip())
         {
             cumulativePlaybackSeconds = 0f;
             lastObservedClipLocalSeconds = 0f;
@@ -244,31 +252,125 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         wasPlayingAtCurrentHistoryPoint = isNaturallyPlaying;
     }
 
-    private void ApplyPlaybackTime(float totalSeconds)
+    private void UpdateRewindPlayback(TimeRewindManager manager)
+    {
+        EnsureAudioSource();
+        ApplyBaseAudioSourceConfiguration();
+        if (audioSource == null)
+        {
+            return;
+        }
+
+        if (!wasPlayingAtCurrentHistoryPoint || !CanPlayForwardClip())
+        {
+            audioSource.Pause();
+            return;
+        }
+
+        var rewindSpeed = manager.CurrentTimeSpeed;
+        if (rewindSpeed == 0)
+        {
+            audioSource.Pause();
+            return;
+        }
+
+        var playbackRate = Mathf.Max(1f, Mathf.Abs(rewindSpeed));
+        if (rewindSpeed < 0)
+        {
+            if (!CanPlayReverseClip())
+            {
+                audioSource.Pause();
+                return;
+            }
+
+            ApplyPlaybackState(
+                runtimeReversedBgmClip,
+                MapReversePlaybackTime(cumulativePlaybackSeconds, bgmClip.length),
+                playbackRate,
+                true);
+            return;
+        }
+
+        ApplyPlaybackState(
+            bgmClip,
+            MapForwardPlaybackTime(cumulativePlaybackSeconds, bgmClip.length),
+            playbackRate,
+            true);
+    }
+
+    private void ApplyPlaybackTime(AudioClip targetClip, float totalSeconds)
     {
         if (audioSource == null)
         {
             return;
         }
 
-        if (!CanPlayClip())
+        if (targetClip == null || targetClip.length <= Mathf.Epsilon)
         {
-            audioSource.clip = bgmClip;
+            audioSource.clip = targetClip;
             audioSource.time = 0f;
             return;
         }
 
-        var mappedLocalSeconds = MapToClipLocalTime(totalSeconds, bgmClip.length);
-        if (Mathf.Abs(audioSource.time - mappedLocalSeconds) > AudioSeekToleranceSeconds)
+        var mappedLocalSeconds = targetClip == runtimeReversedBgmClip
+            ? MapReversePlaybackTime(totalSeconds, targetClip.length)
+            : MapForwardPlaybackTime(totalSeconds, targetClip.length);
+        var maxPlayableTime = Mathf.Max(0f, targetClip.length - ReverseClipEndEpsilonSeconds);
+
+        if (audioSource.clip != targetClip)
         {
-            audioSource.time = mappedLocalSeconds;
+            audioSource.clip = targetClip;
+            audioSource.time = Mathf.Clamp(mappedLocalSeconds, 0f, maxPlayableTime);
             return;
         }
 
-        audioSource.time = mappedLocalSeconds;
+        if (Mathf.Abs(audioSource.time - mappedLocalSeconds) > AudioSeekToleranceSeconds)
+        {
+            audioSource.time = Mathf.Clamp(mappedLocalSeconds, 0f, maxPlayableTime);
+            return;
+        }
+
+        audioSource.time = Mathf.Clamp(mappedLocalSeconds, 0f, maxPlayableTime);
     }
 
-    private void ApplyAudioSourceConfiguration()
+    private void ApplyPlaybackState(AudioClip targetClip, float localSeconds, float pitch, bool shouldPlay)
+    {
+        if (audioSource == null)
+        {
+            return;
+        }
+
+        ApplyBaseAudioSourceConfiguration();
+        audioSource.pitch = Mathf.Max(0.01f, pitch);
+
+        var clipChanged = audioSource.clip != targetClip;
+        var maxPlayableTime = targetClip != null
+            ? Mathf.Max(0f, targetClip.length - ReverseClipEndEpsilonSeconds)
+            : 0f;
+        var clampedTime = Mathf.Clamp(localSeconds, 0f, maxPlayableTime);
+        if (clipChanged)
+        {
+            audioSource.clip = targetClip;
+            audioSource.time = clampedTime;
+        }
+        else if (Mathf.Abs(audioSource.time - clampedTime) > AudioSeekToleranceSeconds)
+        {
+            audioSource.time = clampedTime;
+        }
+
+        if (!shouldPlay || targetClip == null)
+        {
+            audioSource.Pause();
+            return;
+        }
+
+        if (clipChanged || !audioSource.isPlaying)
+        {
+            audioSource.Play();
+        }
+    }
+
+    private void ApplyBaseAudioSourceConfiguration()
     {
         if (audioSource == null)
         {
@@ -279,7 +381,6 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         audioSource.loop = true;
         audioSource.spatialBlend = 0f;
         audioSource.volume = volume;
-        audioSource.clip = bgmClip;
     }
 
     private void EnsureAudioSource()
@@ -309,12 +410,100 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         cumulativePlaybackSeconds = 0f;
         lastObservedClipLocalSeconds = 0f;
         hasObservedPlaybackTime = false;
+        reverseClipLoadRequested = false;
+        reverseClipFailureLogged = false;
         wasPlayingAtCurrentHistoryPoint = false;
     }
 
-    private bool CanPlayClip()
+    private bool CanPlayForwardClip()
     {
         return audioSource != null && bgmClip != null && bgmClip.length > Mathf.Epsilon;
+    }
+
+    private bool CanPlayReverseClip()
+    {
+        return audioSource != null && runtimeReversedBgmClip != null && runtimeReversedBgmClip.length > Mathf.Epsilon;
+    }
+
+    private void EnsureRuntimeReversedClip()
+    {
+        if (!Application.isPlaying || runtimeReversedBgmClip != null || bgmClip == null)
+        {
+            return;
+        }
+
+        if (bgmClip.loadState == AudioDataLoadState.Unloaded)
+        {
+            if (!reverseClipLoadRequested)
+            {
+                bgmClip.LoadAudioData();
+                reverseClipLoadRequested = true;
+            }
+
+            return;
+        }
+
+        if (bgmClip.loadState != AudioDataLoadState.Loaded)
+        {
+            return;
+        }
+
+        if (TryBuildRuntimeReversedClip() || reverseClipFailureLogged)
+        {
+            return;
+        }
+
+        Debug.LogWarning(
+            $"[BackgroundMusicRewindPlayer] Failed to build reversed runtime clip for {bgmClip.name}.",
+            this);
+        reverseClipFailureLogged = true;
+    }
+
+    private bool TryBuildRuntimeReversedClip()
+    {
+        if (bgmClip == null)
+        {
+            return false;
+        }
+
+        var totalSampleCount = bgmClip.samples * bgmClip.channels;
+        if (totalSampleCount <= 0)
+        {
+            return false;
+        }
+
+        var sourceSamples = new float[totalSampleCount];
+        if (!bgmClip.GetData(sourceSamples, 0))
+        {
+            return false;
+        }
+
+        var reversedSamples = new float[totalSampleCount];
+        var frameCount = bgmClip.samples;
+        var channelCount = bgmClip.channels;
+        for (var frameIndex = 0; frameIndex < frameCount; frameIndex++)
+        {
+            var sourceOffset = (frameCount - 1 - frameIndex) * channelCount;
+            var destinationOffset = frameIndex * channelCount;
+            System.Array.Copy(sourceSamples, sourceOffset, reversedSamples, destinationOffset, channelCount);
+        }
+
+        runtimeReversedBgmClip = AudioClip.Create(
+            $"{bgmClip.name}_Reversed_Runtime",
+            frameCount,
+            channelCount,
+            bgmClip.frequency,
+            false);
+        runtimeReversedBgmClip.SetData(reversedSamples, 0);
+        return true;
+    }
+
+    private void OnDestroy()
+    {
+        if (runtimeReversedBgmClip != null)
+        {
+            Destroy(runtimeReversedBgmClip);
+        }
     }
 
     private static float GetLoopBaseSeconds(float totalSeconds, float clipLength)
@@ -327,7 +516,7 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         return Mathf.Floor(Mathf.Max(0f, totalSeconds) / clipLength) * clipLength;
     }
 
-    private static float MapToClipLocalTime(float totalSeconds, float clipLength)
+    private static float MapForwardPlaybackTime(float totalSeconds, float clipLength)
     {
         if (clipLength <= Mathf.Epsilon)
         {
@@ -335,5 +524,23 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         }
 
         return Mathf.Repeat(Mathf.Max(0f, totalSeconds), clipLength);
+    }
+
+    private static float MapReversePlaybackTime(float totalSeconds, float clipLength)
+    {
+        if (clipLength <= Mathf.Epsilon)
+        {
+            return 0f;
+        }
+
+        var forwardLocalSeconds = MapForwardPlaybackTime(totalSeconds, clipLength);
+        var reverseLocalSeconds = clipLength - forwardLocalSeconds;
+        var maxPlayableTime = Mathf.Max(0f, clipLength - ReverseClipEndEpsilonSeconds);
+        if (reverseLocalSeconds >= clipLength)
+        {
+            return maxPlayableTime;
+        }
+
+        return Mathf.Clamp(reverseLocalSeconds, 0f, maxPlayableTime);
     }
 }
