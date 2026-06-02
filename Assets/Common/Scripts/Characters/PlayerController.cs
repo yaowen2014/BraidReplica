@@ -547,7 +547,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         body.linearVelocity = velocity;
     }
 
-    private void Die()
+    public void Die()
     {
         if (isDead)
         {
