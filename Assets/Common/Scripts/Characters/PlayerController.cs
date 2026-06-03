@@ -29,6 +29,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private Rigidbody2D body;
     private Collider2D bodyCollider;
     private SpriteRenderer spriteRenderer;
+    private PlatformRider2D platformRider;
     private RewindBuffer<Snapshot> buffer;
     private float horizontalInput;
     private float verticalInput;
@@ -45,6 +46,12 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         body = GetComponent<Rigidbody2D>();
         bodyCollider = GetComponent<Collider2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+        platformRider = GetComponent<PlatformRider2D>();
+        if (platformRider == null && Application.isPlaying)
+        {
+            platformRider = gameObject.AddComponent<PlatformRider2D>();
+        }
+
         defaultGravityScale = body.gravityScale;
         EnsureBuffer();
     }
@@ -153,7 +160,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         var grounded = IsGrounded();
         var velocity = body.linearVelocity;
-        velocity.x = horizontalInput * moveSpeed;
+        velocity.x = InputDrivenHorizontalSpeed + GetPlatformCompensationVelocityX();
 
         if (jumpQueued && grounded)
         {
@@ -169,6 +176,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     public bool IsClimbing => isClimbing;
     public bool EnableClimbDebug => enableClimbDebug;
+    public bool HasActiveHorizontalInput => Mathf.Abs(horizontalInput) > 0.01f;
+    public float InputDrivenHorizontalSpeed => horizontalInput * moveSpeed;
+    public float PlatformCompensationSpeed => GetPlatformCompensationVelocityX();
 
     private void UpdateClimbState()
     {
@@ -584,5 +594,15 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         {
             buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
         }
+    }
+
+    private float GetPlatformCompensationVelocityX()
+    {
+        if (platformRider == null)
+        {
+            platformRider = GetComponent<PlatformRider2D>();
+        }
+
+        return platformRider != null ? platformRider.CurrentPlatformVelocity.x : 0f;
     }
 }

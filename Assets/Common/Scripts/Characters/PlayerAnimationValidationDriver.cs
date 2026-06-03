@@ -29,7 +29,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
             return;
         }
 
-        var moveSpeed = Mathf.Abs(body.linearVelocity.x);
+        var moveSpeed = Mathf.Abs(GetInputDrivenHorizontalSpeed());
         var grounded = IsGrounded();
         var climbing = IsClimbing();
 
@@ -41,27 +41,59 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         if (spriteRenderer != null)
         {
             spriteRenderer.color = Color.white;
-            if (Mathf.Abs(body.linearVelocity.x) > moveThreshold)
+            var facingSpeed = GetFacingHorizontalSpeed();
+            if (Mathf.Abs(facingSpeed) > moveThreshold)
             {
-                spriteRenderer.flipX = body.linearVelocity.x < 0f;
+                spriteRenderer.flipX = facingSpeed < 0f;
             }
         }
     }
 
     private bool IsClimbing()
     {
+        return GetPlayerBoolProperty("IsClimbing", false);
+    }
+
+    private float GetInputDrivenHorizontalSpeed()
+    {
+        return GetPlayerFloatProperty("InputDrivenHorizontalSpeed", body != null ? body.linearVelocity.x : 0f);
+    }
+
+    private float GetFacingHorizontalSpeed()
+    {
+        return GetPlayerFloatProperty("InputDrivenHorizontalSpeed", body != null ? body.linearVelocity.x : 0f);
+    }
+
+    private bool GetPlayerBoolProperty(string propertyName, bool defaultValue)
+    {
         if (playerController == null)
         {
-            return false;
+            return defaultValue;
         }
 
-        var property = playerController.GetType().GetProperty("IsClimbing");
+        var property = playerController.GetType().GetProperty(propertyName);
         if (property != null && property.PropertyType == typeof(bool))
         {
             return (bool)property.GetValue(playerController);
         }
 
-        return false;
+        return defaultValue;
+    }
+
+    private float GetPlayerFloatProperty(string propertyName, float defaultValue)
+    {
+        if (playerController == null)
+        {
+            return defaultValue;
+        }
+
+        var property = playerController.GetType().GetProperty(propertyName);
+        if (property != null && property.PropertyType == typeof(float))
+        {
+            return (float)property.GetValue(playerController);
+        }
+
+        return defaultValue;
     }
 
     private bool IsGrounded()

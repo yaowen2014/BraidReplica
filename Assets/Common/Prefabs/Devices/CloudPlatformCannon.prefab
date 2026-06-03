@@ -1,0 +1,91 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &7081872759809698627
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 380997880870043319, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_Name
+      value: CloudPlatformCannon
+      objectReference: {fileID: 0}
+    - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents:
+    - {fileID: 1140962428585107139, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 380997880870043319, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 290910851364807158}
+  m_SourcePrefab: {fileID: 100100000, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+--- !u!4 &919304785474608491 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7964012395464963624, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+  m_PrefabInstance: {fileID: 7081872759809698627}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &7425958928830666228 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 380997880870043319, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+  m_PrefabInstance: {fileID: 7081872759809698627}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &290910851364807158
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7425958928830666228}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0a65995db5ff1974c9b035993c820b05, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CloudPlatformCannonSpawner
+  cloudPlatformPrefab: {fileID: 8116215861773210913, guid: f3905521566c7be4e8d698ed8fe68d5f, type: 3}
+  spawnInterval: 2
+  muzzleTransform: {fileID: 919304785474608491}
+  defaultMoveDirection: {x: 1, y: 0}
+  defaultMoveSpeed: 3
+  defaultLifetime: 5

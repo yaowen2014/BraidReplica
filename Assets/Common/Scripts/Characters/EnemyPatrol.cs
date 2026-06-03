@@ -37,6 +37,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     private RewindBuffer<Snapshot> buffer;
     private Rigidbody2D body;
     private Collider2D bodyCollider;
+    private PlatformRider2D platformRider;
     private Vector3 spawnPosition;
     private bool isPresentInTimeline = true;
     private bool rewindEndSimulatedState;
@@ -92,12 +93,8 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             {
                 SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
             }
-            
-            Debug.Log($"IsGrounded, before change velocity.x: {velocity.x}");
 
-            velocity.x = moveSpeed * GetFacingSign();
-            
-            Debug.Log($"IsGrounded, after change velocity.x: {velocity.x}");
+            velocity.x = moveSpeed * GetFacingSign() + GetPlatformCompensationVelocityX();
         }
 
         body.linearVelocity = velocity;
@@ -358,6 +355,11 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
                 continue;
             }
 
+            if (hitCollider.GetComponentInParent<CloudPlatform>() != null)
+            {
+                continue;
+            }
+
             if (Mathf.Abs(hit.normal.x) > 0.2f)
             {
                 return true;
@@ -402,6 +404,15 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             spriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
         }
 
+        if (platformRider == null)
+        {
+            platformRider = GetComponent<PlatformRider2D>();
+            if (platformRider == null && Application.isPlaying)
+            {
+                platformRider = gameObject.AddComponent<PlatformRider2D>();
+            }
+        }
+
         spawnPosition = transform.position;
         if (body != null)
         {
@@ -409,5 +420,10 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         }
 
         referencesInitialized = true;
+    }
+
+    private float GetPlatformCompensationVelocityX()
+    {
+        return platformRider != null ? platformRider.CurrentPlatformVelocity.x : 0f;
     }
 }
