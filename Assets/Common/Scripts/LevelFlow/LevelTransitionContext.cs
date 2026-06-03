@@ -8,28 +8,49 @@ public static class LevelTransitionContext
 
     public readonly struct TransitionData
     {
-        public TransitionData(EntryReason entryReason, string targetLevel, string targetSpawnPointId, string sourceDoorName)
+        public TransitionData(
+            EntryReason entryReason,
+            string sourceLevel,
+            string sourceDoorId,
+            string sourceDoorName,
+            string targetLevel,
+            string targetDoorId)
         {
             EntryReason = entryReason;
-            TargetLevel = targetLevel ?? string.Empty;
-            TargetSpawnPointId = targetSpawnPointId ?? string.Empty;
+            SourceLevel = sourceLevel ?? string.Empty;
+            SourceDoorId = sourceDoorId ?? string.Empty;
             SourceDoorName = sourceDoorName ?? string.Empty;
+            TargetLevel = targetLevel ?? string.Empty;
+            TargetDoorId = targetDoorId ?? string.Empty;
         }
 
         public EntryReason EntryReason { get; }
-        public string TargetLevel { get; }
-        public string TargetSpawnPointId { get; }
+        public string SourceLevel { get; }
+        public string SourceDoorId { get; }
         public string SourceDoorName { get; }
+        public string TargetLevel { get; }
+        public string TargetDoorId { get; }
         public bool HasDoorEntry => EntryReason == EntryReason.Door;
-        public bool HasTargetSpawnPointId => !string.IsNullOrWhiteSpace(TargetSpawnPointId);
+        public bool HasTargetDoorId => !string.IsNullOrWhiteSpace(TargetDoorId);
     }
 
     private static bool hasPendingTransition;
     private static TransitionData pendingTransition;
 
-    public static void SetDoorEntry(string targetLevel, string targetSpawnPointId, string sourceDoorName)
+    public static void SetDoorEntry(
+        string sourceLevel,
+        string sourceDoorId,
+        string sourceDoorName,
+        string targetLevel,
+        string targetDoorId)
     {
-        pendingTransition = new TransitionData(EntryReason.Door, targetLevel, targetSpawnPointId, sourceDoorName);
+        pendingTransition = new TransitionData(
+            EntryReason.Door,
+            sourceLevel,
+            sourceDoorId,
+            sourceDoorName,
+            targetLevel,
+            targetDoorId);
         hasPendingTransition = true;
     }
 

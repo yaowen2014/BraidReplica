@@ -37,29 +37,32 @@ public static class KC017LevelDoorSpawnPointsBuilder
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         scene.name = "KC017_LevelDoorSpawnPoints_A";
 
-        var player = CreateSharedSceneScaffold("A", new Vector3(-8f, -1.5f, 0f), -11f, 11f);
+        var player = CreateSharedSceneScaffold("A", new Vector3(-6.5f, -1.55f, 0f), -11f, 11f);
         CreateGround("Ground_A", new Vector3(0f, -3f, 0f), new Vector3(23f, 1f, 1f));
 
-        CreateSpawnPoint("A_Default", new Vector3(-8f, -1.5f, 0f), true, new Color(0.36f, 0.85f, 0.42f, 1f));
-        CreateSpawnPoint("A_ReturnFromB", new Vector3(8f, -1.5f, 0f), false, new Color(0.95f, 0.78f, 0.2f, 1f));
-
         CreateDoor(
-            "Door_To_B_Entry1",
-            new Vector3(-4.5f, -1.55f, 0f),
+            "Door_A_1",
+            "A_Door_1",
+            new Vector3(-6.5f, -1.55f, 0f),
             SceneBPath,
-            "B_Entry_1",
+            "B_Door_1",
+            true,
             new Color(0.18f, 0.64f, 1f, 1f));
         CreateDoor(
-            "Door_To_B_Entry2",
+            "Door_A_2",
+            "A_Door_2",
             new Vector3(0f, -1.55f, 0f),
             SceneBPath,
-            "B_Entry_2",
+            "B_Door_2",
+            false,
             new Color(0.76f, 0.34f, 0.95f, 1f));
         CreateDoor(
-            "Door_To_B_InvalidSpawn",
-            new Vector3(4.5f, -1.55f, 0f),
+            "Door_A_Invalid",
+            "A_Door_Invalid",
+            new Vector3(6.5f, -1.55f, 0f),
             SceneBPath,
-            "B_Missing_Spawn",
+            "B_Door_Missing",
+            false,
             new Color(1f, 0.47f, 0.3f, 1f));
 
         ConfigureCameraTarget(player);
@@ -71,18 +74,24 @@ public static class KC017LevelDoorSpawnPointsBuilder
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         scene.name = "KC017_LevelDoorSpawnPoints_B";
 
-        var player = CreateSharedSceneScaffold("B", new Vector3(0f, -1.5f, 0f), -11f, 11f);
+        var player = CreateSharedSceneScaffold("B", new Vector3(-6.5f, -1.55f, 0f), -11f, 11f);
         CreateGround("Ground_B", new Vector3(0f, -3f, 0f), new Vector3(23f, 1f, 1f));
 
-        CreateSpawnPoint("B_Default", new Vector3(0f, -1.5f, 0f), true, new Color(0.36f, 0.85f, 0.42f, 1f));
-        CreateSpawnPoint("B_Entry_1", new Vector3(-7f, -1.5f, 0f), false, new Color(0.18f, 0.64f, 1f, 1f));
-        CreateSpawnPoint("B_Entry_2", new Vector3(7f, -1.5f, 0f), false, new Color(0.76f, 0.34f, 0.95f, 1f));
-
         CreateDoor(
-            "Door_Back_To_A",
-            new Vector3(4.5f, -1.55f, 0f),
+            "Door_B_1",
+            "B_Door_1",
+            new Vector3(-6.5f, -1.55f, 0f),
             SceneAPath,
-            "A_ReturnFromB",
+            "A_Door_1",
+            true,
+            new Color(0.18f, 0.64f, 1f, 1f));
+        CreateDoor(
+            "Door_B_2",
+            "B_Door_2",
+            new Vector3(0f, -1.55f, 0f),
+            SceneAPath,
+            "A_Door_2",
+            false,
             new Color(0.95f, 0.78f, 0.2f, 1f));
 
         ConfigureCameraTarget(player);
@@ -150,24 +159,14 @@ public static class KC017LevelDoorSpawnPointsBuilder
         ground.transform.localScale = scale;
     }
 
-    private static void CreateSpawnPoint(string spawnPointId, Vector3 position, bool isDefault, Color color)
-    {
-        var markerObject = new GameObject(spawnPointId);
-        markerObject.transform.position = position;
-
-        var spriteRenderer = markerObject.AddComponent<SpriteRenderer>();
-        spriteRenderer.sprite = LoadReferenceSprite();
-        spriteRenderer.color = color;
-        markerObject.transform.localScale = new Vector3(0.55f, 0.55f, 1f);
-
-        var spawnPoint = markerObject.AddComponent<LevelSpawnPoint>();
-        var serializedObject = new SerializedObject(spawnPoint);
-        serializedObject.FindProperty("spawnPointId").stringValue = spawnPointId;
-        serializedObject.FindProperty("isDefault").boolValue = isDefault;
-        serializedObject.ApplyModifiedPropertiesWithoutUndo();
-    }
-
-    private static void CreateDoor(string name, Vector3 position, string targetLevel, string targetSpawnPointId, Color color)
+    private static void CreateDoor(
+        string name,
+        string doorId,
+        Vector3 position,
+        string targetLevel,
+        string targetDoorId,
+        bool isDefaultEntry,
+        Color color)
     {
         var doorObject = new GameObject(name);
         doorObject.transform.position = position;
@@ -184,8 +183,10 @@ public static class KC017LevelDoorSpawnPointsBuilder
 
         var door = doorObject.AddComponent<LevelDoor>();
         var serializedObject = new SerializedObject(door);
+        serializedObject.FindProperty("doorId").stringValue = doorId;
         serializedObject.FindProperty("targetLevel").stringValue = targetLevel;
-        serializedObject.FindProperty("targetSpawnPointId").stringValue = targetSpawnPointId;
+        serializedObject.FindProperty("targetDoorId").stringValue = targetDoorId;
+        serializedObject.FindProperty("isDefaultEntry").boolValue = isDefaultEntry;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
     }
 
@@ -237,4 +238,5 @@ public static class KC017LevelDoorSpawnPointsBuilder
 
         return prefab;
     }
+
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -7,10 +8,10 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
 {
     private void Start()
     {
-        PositionPlayerAtResolvedSpawnPoint();
+        PositionPlayerAtResolvedDoor();
     }
 
-    private void PositionPlayerAtResolvedSpawnPoint()
+    private void PositionPlayerAtResolvedDoor()
     {
         var activeScene = SceneManager.GetActiveScene();
         var players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
@@ -29,24 +30,27 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
         }
 
         var player = players[0];
-        var spawnPoints = FindObjectsByType<LevelSpawnPoint>(FindObjectsSortMode.None);
-        if (spawnPoints.Length == 0)
+        var doors = FindObjectsByType<LevelDoor>(FindObjectsSortMode.None);
+        if (doors.Length == 0)
         {
-            Debug.LogError($"[LevelSceneBootstrap] Scene '{activeScene.path}' has no LevelSpawnPoint components.");
+            Debug.LogError($"[LevelSceneBootstrap] Scene '{activeScene.path}' has no LevelDoor components.");
             return;
         }
 
-        Array.Sort(spawnPoints, CompareByNameThenPosition);
+        Array.Sort(doors, CompareByNameThenPosition);
+        ValidateDoorConfiguration(activeScene, doors);
 
         var hasTransitionContext = LevelTransitionContext.TryConsume(out var transitionData);
-        var resolvedSpawnPoint = ResolveSpawnPoint(activeScene, spawnPoints, hasTransitionContext, transitionData);
-        if (resolvedSpawnPoint == null)
+        var resolvedDoor = ResolveDoor(activeScene, doors, hasTransitionContext, transitionData);
+        if (resolvedDoor == null)
         {
-            Debug.LogError($"[LevelSceneBootstrap] Scene '{activeScene.path}' could not resolve a spawn point for player placement.");
+            Debug.LogError($"[LevelSceneBootstrap] Scene '{activeScene.path}' could not resolve a door for player placement.");
             return;
         }
 
-        player.transform.position = resolvedSpawnPoint.SpawnPosition;
+        ValidateMutualReturn(activeScene, resolvedDoor, hasTransitionContext, transitionData);
+
+        player.transform.position = resolvedDoor.EntryPosition;
         var body = player.GetComponent<Rigidbody2D>();
         if (body != null)
         {
@@ -55,16 +59,16 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
         }
     }
 
-    private static LevelSpawnPoint ResolveSpawnPoint(
+    private static LevelDoor ResolveDoor(
         Scene activeScene,
-        LevelSpawnPoint[] spawnPoints,
+        LevelDoor[] doors,
         bool hasTransitionContext,
         LevelTransitionContext.TransitionData transitionData)
     {
-        var defaultSpawnPoint = FindDefaultSpawnPoint(activeScene, spawnPoints);
+        var defaultDoor = FindDefaultDoor(activeScene, doors);
         if (!hasTransitionContext || !transitionData.HasDoorEntry)
         {
-            return defaultSpawnPoint;
+            return defaultDoor;
         }
 
         if (!string.IsNullOrWhiteSpace(transitionData.TargetLevel) &&
@@ -73,59 +77,109 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
             Debug.LogWarning(
                 $"[LevelSceneBootstrap] Consumed door transition from '{transitionData.SourceDoorName}', " +
                 $"but target level '{transitionData.TargetLevel}' does not match active scene '{activeScene.path}'. " +
-                "Falling back to the default spawn point.");
-            return defaultSpawnPoint;
+                "Falling back to the default door.");
+            return defaultDoor;
         }
 
-        if (!transitionData.HasTargetSpawnPointId)
+        if (!transitionData.HasTargetDoorId)
         {
             Debug.LogWarning(
-                $"[LevelSceneBootstrap] Door '{transitionData.SourceDoorName}' did not specify a target spawn point. " +
-                "Falling back to the default spawn point.");
-            return defaultSpawnPoint;
+                $"[LevelSceneBootstrap] Door '{transitionData.SourceDoorName}' did not specify a target door. " +
+                "Falling back to the default door.");
+            return defaultDoor;
         }
 
-        for (var i = 0; i < spawnPoints.Length; i++)
+        for (var i = 0; i < doors.Length; i++)
         {
-            if (string.Equals(spawnPoints[i].SpawnPointId, transitionData.TargetSpawnPointId, StringComparison.Ordinal))
+            if (string.Equals(doors[i].DoorId, transitionData.TargetDoorId, StringComparison.Ordinal))
             {
-                return spawnPoints[i];
+                return doors[i];
             }
         }
 
         Debug.LogWarning(
-            $"[LevelSceneBootstrap] Door '{transitionData.SourceDoorName}' requested spawn point '{transitionData.TargetSpawnPointId}' " +
-            $"in scene '{activeScene.path}', but it was not found. Falling back to the default spawn point.");
-        return defaultSpawnPoint;
+            $"[LevelSceneBootstrap] Door '{transitionData.SourceDoorName}' requested target door '{transitionData.TargetDoorId}' " +
+            $"in scene '{activeScene.path}', but it was not found. Falling back to the default door.");
+        return defaultDoor;
     }
 
-    private static LevelSpawnPoint FindDefaultSpawnPoint(Scene activeScene, LevelSpawnPoint[] spawnPoints)
+    private static LevelDoor FindDefaultDoor(Scene activeScene, LevelDoor[] doors)
     {
-        LevelSpawnPoint firstDefault = null;
-        for (var i = 0; i < spawnPoints.Length; i++)
+        LevelDoor firstDefault = null;
+        for (var i = 0; i < doors.Length; i++)
         {
-            if (!spawnPoints[i].IsDefault)
+            if (!doors[i].IsDefaultEntry)
             {
                 continue;
             }
 
             if (firstDefault == null)
             {
-                firstDefault = spawnPoints[i];
+                firstDefault = doors[i];
                 continue;
             }
 
             Debug.LogWarning(
-                $"[LevelSceneBootstrap] Scene '{activeScene.path}' has multiple default spawn points. " +
-                $"Using '{firstDefault.name}' and ignoring '{spawnPoints[i].name}'.");
+                $"[LevelSceneBootstrap] Scene '{activeScene.path}' has multiple default doors. " +
+                $"Using '{firstDefault.name}' and ignoring '{doors[i].name}'.");
         }
 
         if (firstDefault == null)
         {
-            Debug.LogError($"[LevelSceneBootstrap] Scene '{activeScene.path}' is missing a default spawn point.");
+            Debug.LogError($"[LevelSceneBootstrap] Scene '{activeScene.path}' is missing a default door.");
         }
 
         return firstDefault;
+    }
+
+    private static void ValidateDoorConfiguration(Scene activeScene, LevelDoor[] doors)
+    {
+        var doorIds = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < doors.Length; i++)
+        {
+            var door = doors[i];
+            if (string.IsNullOrWhiteSpace(door.DoorId))
+            {
+                Debug.LogError($"[LevelSceneBootstrap] Scene '{activeScene.path}' has a door '{door.name}' with a missing doorId.");
+                continue;
+            }
+
+            if (!doorIds.Add(door.DoorId))
+            {
+                Debug.LogError(
+                    $"[LevelSceneBootstrap] Scene '{activeScene.path}' has duplicate doorId '{door.DoorId}'. " +
+                    $"Door '{door.name}' conflicts with another door in the same scene.");
+            }
+        }
+    }
+
+    private static void ValidateMutualReturn(
+        Scene activeScene,
+        LevelDoor resolvedDoor,
+        bool hasTransitionContext,
+        LevelTransitionContext.TransitionData transitionData)
+    {
+        if (!hasTransitionContext || !transitionData.HasDoorEntry || resolvedDoor == null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(transitionData.SourceLevel) || string.IsNullOrWhiteSpace(transitionData.SourceDoorId))
+        {
+            return;
+        }
+
+        var returnsToSourceLevel = string.Equals(resolvedDoor.TargetLevel, transitionData.SourceLevel, StringComparison.Ordinal);
+        var returnsToSourceDoor = string.Equals(resolvedDoor.TargetDoorId, transitionData.SourceDoorId, StringComparison.Ordinal);
+        if (returnsToSourceLevel && returnsToSourceDoor)
+        {
+            return;
+        }
+
+        Debug.LogWarning(
+            $"[LevelSceneBootstrap] Door '{resolvedDoor.name}' in scene '{activeScene.path}' does not form a mutual return path. " +
+            $"Expected targetLevel='{transitionData.SourceLevel}' and targetDoorId='{transitionData.SourceDoorId}', " +
+            $"but got targetLevel='{resolvedDoor.TargetLevel}' and targetDoorId='{resolvedDoor.TargetDoorId}'.");
     }
 
     private static int CompareByNameThenPosition(Component left, Component right)

@@ -8,15 +8,20 @@ public sealed class LevelDoor : MonoBehaviour
 {
     private const Key EnterDoorKey = Key.W;
 
+    [SerializeField] private string doorId;
     [SerializeField] private string targetLevel;
-    [SerializeField] private string targetSpawnPointId;
+    [SerializeField] private string targetDoorId;
+    [SerializeField] private bool isDefaultEntry;
 
     private Collider2D triggerCollider;
     private PlayerController overlappingPlayer;
     private bool isLoadingScene;
 
+    public string DoorId => doorId;
     public string TargetLevel => targetLevel;
-    public string TargetSpawnPointId => targetSpawnPointId;
+    public string TargetDoorId => targetDoorId;
+    public bool IsDefaultEntry => isDefaultEntry;
+    public Vector3 EntryPosition => transform.position;
 
     private void Awake()
     {
@@ -87,8 +92,9 @@ public sealed class LevelDoor : MonoBehaviour
 
     private void OnValidate()
     {
+        doorId = doorId?.Trim();
         targetLevel = targetLevel?.Trim();
-        targetSpawnPointId = targetSpawnPointId?.Trim();
+        targetDoorId = targetDoorId?.Trim();
     }
 
     private void TryEnterDoor()
@@ -104,6 +110,12 @@ public sealed class LevelDoor : MonoBehaviour
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(doorId))
+        {
+            Debug.LogError($"[LevelDoor] Door '{name}' is missing doorId and cannot trigger a scene transition.");
+            return;
+        }
+
         var buildIndex = SceneUtility.GetBuildIndexByScenePath(targetLevel);
         if (buildIndex < 0)
         {
@@ -113,7 +125,12 @@ public sealed class LevelDoor : MonoBehaviour
         }
 
         isLoadingScene = true;
-        LevelTransitionContext.SetDoorEntry(targetLevel, targetSpawnPointId, name);
+        LevelTransitionContext.SetDoorEntry(
+            SceneManager.GetActiveScene().path,
+            doorId,
+            name,
+            targetLevel,
+            targetDoorId);
         SceneManager.LoadScene(targetLevel, LoadSceneMode.Single);
     }
 }
