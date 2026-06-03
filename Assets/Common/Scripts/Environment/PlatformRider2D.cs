@@ -9,11 +9,10 @@ public sealed class PlatformRider2D : MonoBehaviour
     private readonly RaycastHit2D[] supportHits = new RaycastHit2D[8];
 
     private Collider2D bodyCollider;
-    private CloudPlatform currentPlatform;
+    private IMovingSupportSurface2D currentSupportSurface;
 
-    public CloudPlatform CurrentPlatform => currentPlatform;
-    public bool IsRidingPlatform => currentPlatform != null && currentPlatform.IsActiveInTimeline;
-    public Vector2 CurrentPlatformVelocity => IsRidingPlatform ? currentPlatform.CurrentVelocity : Vector2.zero;
+    public bool IsRidingPlatform => currentSupportSurface != null && currentSupportSurface.IsActiveSupportSurface;
+    public Vector2 CurrentPlatformVelocity => IsRidingPlatform ? currentSupportSurface.CurrentVelocity : Vector2.zero;
 
     private void Awake()
     {
@@ -25,7 +24,7 @@ public sealed class PlatformRider2D : MonoBehaviour
         var manager = TimeRewindManager.Instance;
         if (manager != null && manager.IsTimeControlActive)
         {
-            currentPlatform = null;
+            currentSupportSurface = null;
             return;
         }
 
@@ -36,7 +35,7 @@ public sealed class PlatformRider2D : MonoBehaviour
     {
         if (bodyCollider == null)
         {
-            currentPlatform = null;
+            currentSupportSurface = null;
             return;
         }
 
@@ -46,7 +45,7 @@ public sealed class PlatformRider2D : MonoBehaviour
         };
 
         var hitCount = bodyCollider.Cast(Vector2.down, filter, supportHits, supportCheckDistance);
-        CloudPlatform bestPlatform = null;
+        IMovingSupportSurface2D bestSupportSurface = null;
         var bestDistance = float.PositiveInfinity;
 
         for (var i = 0; i < hitCount; i++)
@@ -58,8 +57,9 @@ public sealed class PlatformRider2D : MonoBehaviour
                 continue;
             }
 
-            var platform = hitCollider.GetComponentInParent<CloudPlatform>();
-            if (platform == null || !platform.IsActiveInTimeline)
+            if (!MovingSupportSurface2DResolver.TryResolve(hitCollider, out var supportSurface) ||
+                supportSurface == null ||
+                !supportSurface.IsActiveSupportSurface)
             {
                 continue;
             }
@@ -67,10 +67,10 @@ public sealed class PlatformRider2D : MonoBehaviour
             if (hit.distance < bestDistance)
             {
                 bestDistance = hit.distance;
-                bestPlatform = platform;
+                bestSupportSurface = supportSurface;
             }
         }
 
-        currentPlatform = bestPlatform;
+        currentSupportSurface = bestSupportSurface;
     }
 }

@@ -1,7 +1,7 @@
 using UnityEngine;
 
 [RequireComponent(typeof(Collider2D), typeof(Rigidbody2D))]
-public sealed class CloudPlatform : MonoBehaviour, IRewindable
+public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSurface2D
 {
     private struct Snapshot
     {
@@ -44,6 +44,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
 
     public bool IsSpawnedInTimeline => isSpawnedInTimeline;
     public bool IsActiveInTimeline => isSpawnedInTimeline && isLifecyclePresent;
+    public bool IsActiveSupportSurface => IsActiveInTimeline;
     public bool IsGenerating => IsActiveInTimeline && generationElapsedSeconds < generationDurationSeconds;
     public bool IsFullyGenerated => IsActiveInTimeline && !IsGenerating;
     public float CurrentVisibleLength => !IsActiveInTimeline

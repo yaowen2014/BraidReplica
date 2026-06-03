@@ -355,7 +355,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
                 continue;
             }
 
-            if (hitCollider.GetComponentInParent<CloudPlatform>() != null)
+            if (MovingSupportSurface2DResolver.TryResolve(hitCollider, out _))
             {
                 continue;
             }
