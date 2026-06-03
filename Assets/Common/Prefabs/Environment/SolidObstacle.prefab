@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 6023022908802966497}
   - component: {fileID: 4281175402732209191}
   - component: {fileID: 9155863839869677327}
+  - component: {fileID: 3295100421024502918}
   m_Layer: 0
   m_Name: SolidObstacle
   m_TagString: Untagged
@@ -138,3 +139,15 @@ BoxCollider2D:
   m_AutoTiling: 0
   m_Size: {x: 1, y: 1}
   m_EdgeRadius: 0
+--- !u!114 &3295100421024502918
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1303260007017341355}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 93d959e3a55ef5649a5f2e3c0fcb3722, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SolidObstacleMarker

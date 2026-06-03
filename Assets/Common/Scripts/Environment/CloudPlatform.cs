@@ -275,7 +275,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
         for (var i = 0; i < hitCount; i++)
         {
             var hitCollider = obstacleHits[i].collider;
-            if (ShouldIgnoreObstacle(hitCollider))
+            if (!IsSolidObstacle(hitCollider))
             {
                 continue;
             }
@@ -319,29 +319,14 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
         }
     }
 
-    private static bool ShouldIgnoreObstacle(Collider2D hitCollider)
+    private static bool IsSolidObstacle(Collider2D hitCollider)
     {
         if (hitCollider == null)
         {
-            return true;
+            return false;
         }
 
-        if (hitCollider.GetComponentInParent<CloudPlatform>() != null)
-        {
-            return true;
-        }
-
-        if (hitCollider.GetComponentInParent<PlayerController>() != null)
-        {
-            return true;
-        }
-
-        if (hitCollider.GetComponentInParent<EnemyPatrol>() != null)
-        {
-            return true;
-        }
-
-        return false;
+        return hitCollider.GetComponentInParent<SolidObstacleMarker>() != null;
     }
 
     private int GetHorizontalSign()
