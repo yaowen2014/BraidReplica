@@ -41,11 +41,15 @@ public static class KC016CloudPlatformCannonBuilder
     private static GameObject BuildOrRebuildCloudPlatformPrefab()
     {
         var root = new GameObject("CloudPlatform");
-        root.transform.localScale = new Vector3(3f, 0.4f, 1f);
+        root.transform.localScale = new Vector3(1f, 0.4f, 1f);
 
-        var spriteRenderer = root.AddComponent<SpriteRenderer>();
+        var visual = new GameObject("Visual");
+        visual.transform.SetParent(root.transform, false);
+        var spriteRenderer = visual.AddComponent<SpriteRenderer>();
         spriteRenderer.sprite = LoadReferenceSprite();
         spriteRenderer.color = new Color(0.9f, 0.96f, 1f, 1f);
+        spriteRenderer.drawMode = SpriteDrawMode.Tiled;
+        spriteRenderer.size = new Vector2(1f, 1f);
 
         var rigidbody = root.AddComponent<Rigidbody2D>();
         rigidbody.bodyType = RigidbodyType2D.Kinematic;
@@ -137,6 +141,9 @@ public static class KC016CloudPlatformCannonBuilder
     {
         var serializedObject = new SerializedObject(platform);
         serializedObject.FindProperty("initialMoveDirection").vector2Value = Vector2.right;
+        serializedObject.FindProperty("initialVisibleLength").floatValue = 1f;
+        serializedObject.FindProperty("fullVisibleLength").floatValue = 3f;
+        serializedObject.FindProperty("generationDurationSeconds").floatValue = 0.45f;
         serializedObject.FindProperty("moveSpeed").floatValue = 3f;
         serializedObject.FindProperty("lifetimeSeconds").floatValue = 5f;
         serializedObject.FindProperty("destroyOnSolidObstacle").boolValue = true;
@@ -145,6 +152,7 @@ public static class KC016CloudPlatformCannonBuilder
         serializedObject.FindProperty("boundsMaxX").floatValue = 14f;
         serializedObject.FindProperty("obstacleCheckDistance").floatValue = 0.08f;
         serializedObject.FindProperty("spriteRenderer").objectReferenceValue = spriteRenderer;
+        serializedObject.FindProperty("edgeCollider").objectReferenceValue = platform.GetComponent<EdgeCollider2D>();
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
     }
 

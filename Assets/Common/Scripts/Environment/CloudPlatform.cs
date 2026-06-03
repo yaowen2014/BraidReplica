@@ -9,12 +9,16 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
         public Quaternion Rotation;
         public Vector2 LinearVelocity;
         public float AngularVelocity;
-        public float AgeSeconds;
+        public float GenerationElapsedSeconds;
+        public float LifetimeElapsedSeconds;
         public bool IsLifecyclePresent;
         public bool Simulated;
     }
 
     [SerializeField] private Vector2 initialMoveDirection = Vector2.right;
+    [SerializeField, Min(0.01f)] private float initialVisibleLength = 1f;
+    [SerializeField, Min(0.01f)] private float fullVisibleLength = 3f;
+    [SerializeField, Min(0.01f)] private float generationDurationSeconds = 0.4f;
     [SerializeField, Min(0f)] private float moveSpeed = 3f;
     [SerializeField, Min(0f)] private float lifetimeSeconds = 5f;
     [SerializeField] private bool destroyOnSolidObstacle = true;
@@ -23,6 +27,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
     [SerializeField] private float boundsMaxX = 20f;
     [SerializeField, Min(0.01f)] private float obstacleCheckDistance = 0.05f;
     [SerializeField] private SpriteRenderer spriteRenderer;
+    [SerializeField] private EdgeCollider2D edgeCollider;
 
     private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[8];
 
@@ -33,11 +38,17 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
     private bool isLifecyclePresent = true;
     private bool rewindEndSimulatedState;
     private bool referencesInitialized;
-    private float ageSeconds;
+    private float generationElapsedSeconds;
+    private float lifetimeElapsedSeconds;
     private Vector2 moveDirection = Vector2.right;
 
     public bool IsSpawnedInTimeline => isSpawnedInTimeline;
     public bool IsActiveInTimeline => isSpawnedInTimeline && isLifecyclePresent;
+    public bool IsGenerating => IsActiveInTimeline && generationElapsedSeconds < generationDurationSeconds;
+    public bool IsFullyGenerated => IsActiveInTimeline && !IsGenerating;
+    public float CurrentVisibleLength => !IsActiveInTimeline
+        ? 0f
+        : Mathf.Lerp(initialVisibleLength, fullVisibleLength, GetGenerationProgress());
     public Vector2 CurrentVelocity => IsActiveInTimeline
         ? new Vector2(GetHorizontalSign() * moveSpeed, 0f)
         : Vector2.zero;
@@ -83,14 +94,25 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
             return;
         }
 
+        AdvanceGeneration();
+        ApplyVisualState();
+
         if (destroyOnSolidObstacle && WillHitSolidObstacle())
         {
             DeactivateLifecycle();
             return;
         }
 
-        ageSeconds += Time.fixedDeltaTime;
-        if (lifetimeSeconds > 0f && ageSeconds >= lifetimeSeconds)
+        body.linearVelocity = CurrentVelocity;
+        body.angularVelocity = 0f;
+
+        if (!IsFullyGenerated)
+        {
+            return;
+        }
+
+        lifetimeElapsedSeconds += Time.fixedDeltaTime;
+        if (lifetimeSeconds > 0f && lifetimeElapsedSeconds >= lifetimeSeconds)
         {
             DeactivateLifecycle();
             return;
@@ -102,7 +124,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
             return;
         }
 
-        body.linearVelocity = new Vector2(GetHorizontalSign() * moveSpeed, 0f);
+        body.linearVelocity = CurrentVelocity;
         body.angularVelocity = 0f;
     }
 
@@ -112,10 +134,11 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
         moveDirection = direction.x < 0f ? Vector2.left : Vector2.right;
         moveSpeed = Mathf.Max(0f, speed);
         lifetimeSeconds = Mathf.Max(0f, lifetime);
-        ageSeconds = 0f;
+        generationElapsedSeconds = 0f;
+        lifetimeElapsedSeconds = 0f;
         isSpawnedInTimeline = true;
         isLifecyclePresent = true;
-        body.linearVelocity = new Vector2(GetHorizontalSign() * moveSpeed, 0f);
+        body.linearVelocity = Vector2.zero;
         body.angularVelocity = 0f;
         ApplyRuntimeState();
     }
@@ -142,7 +165,8 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
             Rotation = transform.rotation,
             LinearVelocity = body.linearVelocity,
             AngularVelocity = body.angularVelocity,
-            AgeSeconds = ageSeconds,
+            GenerationElapsedSeconds = generationElapsedSeconds,
+            LifetimeElapsedSeconds = lifetimeElapsedSeconds,
             IsLifecyclePresent = isLifecyclePresent,
             Simulated = body.simulated
         });
@@ -189,7 +213,8 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
         transform.SetPositionAndRotation(snapshot.Position, snapshot.Rotation);
         body.linearVelocity = snapshot.LinearVelocity;
         body.angularVelocity = snapshot.AngularVelocity;
-        ageSeconds = snapshot.AgeSeconds;
+        generationElapsedSeconds = snapshot.GenerationElapsedSeconds;
+        lifetimeElapsedSeconds = snapshot.LifetimeElapsedSeconds;
         isLifecyclePresent = snapshot.IsLifecyclePresent;
         rewindEndSimulatedState = snapshot.Simulated;
         ApplyRuntimeState();
@@ -226,6 +251,8 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
             spriteRenderer.enabled = shouldBeActive;
         }
 
+        ApplyVisualState();
+
         var manager = TimeRewindManager.Instance;
         body.simulated = shouldBeActive &&
             rewindEndSimulatedState &&
@@ -234,7 +261,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
 
     private bool WillHitSolidObstacle()
     {
-        if (bodyCollider == null || moveSpeed <= 0f)
+        if (bodyCollider == null || CurrentVisibleLength <= 0f)
         {
             return false;
         }
@@ -257,6 +284,39 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
         }
 
         return false;
+    }
+
+    private void AdvanceGeneration()
+    {
+        if (IsFullyGenerated)
+        {
+            generationElapsedSeconds = generationDurationSeconds;
+            return;
+        }
+
+        generationElapsedSeconds = Mathf.Min(
+            generationDurationSeconds,
+            generationElapsedSeconds + Time.fixedDeltaTime);
+    }
+
+    private void ApplyVisualState()
+    {
+        var visibleLength = CurrentVisibleLength;
+        if (spriteRenderer != null)
+        {
+            spriteRenderer.drawMode = SpriteDrawMode.Tiled;
+            spriteRenderer.size = new Vector2(Mathf.Max(0f, visibleLength), 1f);
+            spriteRenderer.transform.localPosition = new Vector3(GetVisualCenterX(visibleLength), 0f, 0f);
+        }
+
+        if (edgeCollider != null)
+        {
+            edgeCollider.points = new[]
+            {
+                new Vector2(GetVisibleStartX(visibleLength), 0.5f),
+                new Vector2(GetVisibleEndX(visibleLength), 0.5f)
+            };
+        }
     }
 
     private static bool ShouldIgnoreObstacle(Collider2D hitCollider)
@@ -287,6 +347,31 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
     private int GetHorizontalSign()
     {
         return moveDirection.x < 0f ? -1 : 1;
+    }
+
+    private float GetGenerationProgress()
+    {
+        if (generationDurationSeconds <= 0f)
+        {
+            return 1f;
+        }
+
+        return Mathf.Clamp01(generationElapsedSeconds / generationDurationSeconds);
+    }
+
+    private float GetVisibleStartX(float visibleLength)
+    {
+        return GetHorizontalSign() > 0 ? -visibleLength : 0f;
+    }
+
+    private float GetVisibleEndX(float visibleLength)
+    {
+        return GetHorizontalSign() > 0 ? 0f : visibleLength;
+    }
+
+    private float GetVisualCenterX(float visibleLength)
+    {
+        return (GetVisibleStartX(visibleLength) + GetVisibleEndX(visibleLength)) * 0.5f;
     }
 
     private void NormalizeDirection()
@@ -325,6 +410,11 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
             bodyCollider = GetComponent<Collider2D>();
         }
 
+        if (edgeCollider == null)
+        {
+            edgeCollider = GetComponent<EdgeCollider2D>();
+        }
+
         if (spriteRenderer == null)
         {
             spriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
@@ -340,9 +430,13 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable
 
     private void OnValidate()
     {
+        initialVisibleLength = Mathf.Max(0.01f, initialVisibleLength);
+        fullVisibleLength = Mathf.Max(initialVisibleLength, fullVisibleLength);
+        generationDurationSeconds = Mathf.Max(0.01f, generationDurationSeconds);
         moveSpeed = Mathf.Max(0f, moveSpeed);
         lifetimeSeconds = Mathf.Max(0f, lifetimeSeconds);
         obstacleCheckDistance = Mathf.Max(0.01f, obstacleCheckDistance);
         NormalizeDirection();
+        ApplyVisualState();
     }
 }
