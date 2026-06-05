@@ -277,14 +277,14 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
         return Mathf.Max(0f, spawnInterval - windupDuration);
     }
 
-    private float GetWindupProgress()
+    private float GetFuseCycleProgress()
     {
-        if (!isPreparingToFire || windupDuration <= Mathf.Epsilon)
+        if (spawnInterval <= Mathf.Epsilon)
         {
             return 0f;
         }
 
-        return Mathf.Clamp01((spawnTimer - GetPrepareStartTime()) / windupDuration);
+        return Mathf.Clamp01(spawnTimer / spawnInterval);
     }
 
     private void SyncFuseVisualState()
@@ -294,13 +294,12 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
             return;
         }
 
-        if (isPreparingToFire)
-        {
-            fuseController.SetFuseProgress(GetWindupProgress());
-        }
-        else
+        if (enemyPrefab == null || muzzleTransform == null)
         {
             fuseController.HideFuseImmediate();
+            return;
         }
+
+        fuseController.SetFuseProgress(GetFuseCycleProgress());
     }
 }
