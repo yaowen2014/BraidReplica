@@ -1,35 +1,87 @@
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
+[ExecuteAlways]
 [DisallowMultipleComponent]
 public sealed class CannonFuseController : MonoBehaviour
 {
     private const string DefaultFuseAnchorPath = "Barrel/FuseAnchor";
+    private const float PreviewProgress = 0f;
 
     [SerializeField] private FuseBurnEffect fuseEffectPrefab;
     [SerializeField] private Transform fuseAnchor;
 
     private FuseBurnEffect fuseEffectInstance;
+    private FuseBurnEffect effectSourcePrefab;
+    private bool isPreviewInstance;
+    private bool previewDirty;
 
     private void Awake()
     {
         TryAutoAssignReferences();
-        HideFuseImmediate();
+        if (Application.isPlaying)
+        {
+            RefreshEffectState();
+            return;
+        }
+
+        MarkPreviewDirty();
     }
 
     private void OnEnable()
     {
         TryAutoAssignReferences();
-        HideFuseImmediate();
+        if (Application.isPlaying)
+        {
+            RefreshEffectState();
+            return;
+        }
+
+        MarkPreviewDirty();
     }
 
     private void OnDisable()
     {
-        HideFuseImmediate();
+        if (Application.isPlaying)
+        {
+            HideFuseImmediate();
+            return;
+        }
+
+        DestroyEffectInstanceImmediate();
     }
 
     private void OnValidate()
     {
         TryAutoAssignReferences();
+        MarkPreviewDirty();
+    }
+
+    private void LateUpdate()
+    {
+        if (Application.isPlaying)
+        {
+            return;
+        }
+
+        if (!previewDirty)
+        {
+            return;
+        }
+
+        RefreshEffectState();
+    }
+
+    private void OnTransformParentChanged()
+    {
+        if (Application.isPlaying)
+        {
+            return;
+        }
+
+        MarkPreviewDirty();
     }
 
     public void SetFuseProgress(float progress)
@@ -66,20 +118,40 @@ public sealed class CannonFuseController : MonoBehaviour
     {
         if (TryGetExistingEffectInstance(out effectInstance))
         {
-            return true;
+            if (Application.isPlaying && isPreviewInstance)
+            {
+                DestroyEffectInstanceImmediate();
+                effectInstance = null;
+            }
+            else
+            {
+                return true;
+            }
         }
 
-        if (fuseEffectPrefab == null || fuseAnchor == null || !Application.isPlaying)
+        if (fuseEffectPrefab == null || fuseAnchor == null)
         {
+            effectInstance = null;
             return false;
         }
 
         fuseEffectInstance = Instantiate(fuseEffectPrefab, fuseAnchor);
         fuseEffectInstance.name = fuseEffectPrefab.name;
         effectInstance = fuseEffectInstance;
+        effectSourcePrefab = fuseEffectPrefab;
+        isPreviewInstance = !Application.isPlaying;
         SyncEffectTransform(effectInstance.transform);
-        effectInstance.ResetBurn();
-        effectInstance.gameObject.SetActive(false);
+
+        if (isPreviewInstance)
+        {
+            ConfigureEditorPreview(effectInstance);
+        }
+        else
+        {
+            effectInstance.ResetBurn();
+            effectInstance.gameObject.SetActive(false);
+        }
+
         return true;
     }
 
@@ -102,6 +174,11 @@ public sealed class CannonFuseController : MonoBehaviour
             return;
         }
 
+        if (fuseAnchor != null && effectTransform.parent != fuseAnchor)
+        {
+            effectTransform.SetParent(fuseAnchor, false);
+        }
+
         effectTransform.localPosition = Vector3.zero;
         effectTransform.localRotation = Quaternion.identity;
         effectTransform.localScale = Vector3.one;
@@ -117,5 +194,137 @@ public sealed class CannonFuseController : MonoBehaviour
                 fuseAnchor = foundAnchor;
             }
         }
+    }
+
+    private void RefreshEffectState()
+    {
+        previewDirty = false;
+
+        if (Application.isPlaying)
+        {
+            if (isPreviewInstance)
+            {
+                DestroyEffectInstanceImmediate();
+            }
+
+            return;
+        }
+
+        if (!IsEditorPreviewContextValid())
+        {
+            DestroyEffectInstanceImmediate();
+            return;
+        }
+
+        if (fuseEffectPrefab == null || fuseAnchor == null)
+        {
+            DestroyEffectInstanceImmediate();
+            return;
+        }
+
+        if (fuseEffectInstance != null &&
+            (effectSourcePrefab != fuseEffectPrefab || fuseEffectInstance.transform.parent != fuseAnchor))
+        {
+            DestroyEffectInstanceImmediate();
+        }
+
+        if (!TryGetEffectInstance(out var effectInstance))
+        {
+            return;
+        }
+
+        ConfigureEditorPreview(effectInstance);
+    }
+
+    private void ConfigureEditorPreview(FuseBurnEffect effectInstance)
+    {
+        if (effectInstance == null)
+        {
+            return;
+        }
+
+        isPreviewInstance = true;
+        SyncEffectTransform(effectInstance.transform);
+        ApplyEditorOnlyHideFlags(effectInstance.gameObject);
+        if (!effectInstance.gameObject.activeSelf)
+        {
+            effectInstance.gameObject.SetActive(true);
+        }
+
+        effectInstance.SetProgress(PreviewProgress);
+    }
+
+    private void MarkPreviewDirty()
+    {
+        previewDirty = true;
+    }
+
+    private void DestroyEffectInstanceImmediate()
+    {
+        if (fuseEffectInstance == null)
+        {
+            isPreviewInstance = false;
+            return;
+        }
+
+        if (Application.isPlaying)
+        {
+            Destroy(fuseEffectInstance.gameObject);
+        }
+        else
+        {
+            DestroyImmediate(fuseEffectInstance.gameObject);
+        }
+
+        fuseEffectInstance = null;
+        effectSourcePrefab = null;
+        isPreviewInstance = false;
+    }
+
+    private static void ApplyEditorOnlyHideFlags(GameObject root)
+    {
+        if (root == null || Application.isPlaying)
+        {
+            return;
+        }
+
+        ApplyHideFlagsRecursively(root.transform, HideFlags.HideAndDontSave);
+    }
+
+    private static void ApplyHideFlagsRecursively(Transform current, HideFlags hideFlags)
+    {
+        if (current == null)
+        {
+            return;
+        }
+
+        current.gameObject.hideFlags = hideFlags;
+        var components = current.GetComponents<Component>();
+        for (var i = 0; i < components.Length; i++)
+        {
+            if (components[i] == null)
+            {
+                continue;
+            }
+
+            components[i].hideFlags = hideFlags;
+        }
+
+        for (var i = 0; i < current.childCount; i++)
+        {
+            ApplyHideFlagsRecursively(current.GetChild(i), hideFlags);
+        }
+    }
+
+    private bool IsEditorPreviewContextValid()
+    {
+#if UNITY_EDITOR
+        if (EditorUtility.IsPersistent(this) || EditorUtility.IsPersistent(gameObject))
+        {
+            return false;
+        }
+#endif
+
+        return gameObject.scene.IsValid() && gameObject.scene.isLoaded;
     }
 }
