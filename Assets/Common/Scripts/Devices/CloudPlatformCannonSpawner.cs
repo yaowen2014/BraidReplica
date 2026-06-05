@@ -6,34 +6,49 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
     private struct Snapshot
     {
         public float SpawnTimer;
+        public bool IsPreparingToFire;
         public int SpawnedPlatformCount;
     }
 
     [SerializeField] private CloudPlatform cloudPlatformPrefab;
     [SerializeField, Min(0.1f)] private float spawnInterval = 2f;
+    [SerializeField, Min(0f)] private float windupDuration = 0.75f;
     [SerializeField] private Transform muzzleTransform;
     [SerializeField] private Vector2 defaultMoveDirection = Vector2.right;
     [SerializeField, Min(0f)] private float defaultMoveSpeed = 3f;
     [SerializeField, Min(0f)] private float defaultLifetime = 5f;
+    [SerializeField] private CannonFuseController fuseController;
 
     private readonly List<CloudPlatform> spawnedPlatforms = new();
 
     private RewindBuffer<Snapshot> buffer;
+    private bool isPreparingToFire;
     private bool registeredWithManager;
     private float spawnTimer;
 
     private void Awake()
     {
         TryInitializeRewind();
+        ResolveReferences();
+        RefreshPreparingState();
+        SyncFuseVisualState();
     }
 
     private void OnEnable()
     {
         TryInitializeRewind();
+        ResolveReferences();
+        RefreshPreparingState();
+        SyncFuseVisualState();
     }
 
     private void OnDisable()
     {
+        if (fuseController != null)
+        {
+            fuseController.HideFuseImmediate();
+        }
+
         if (registeredWithManager && TimeRewindManager.Instance != null)
         {
             TimeRewindManager.Instance.Unregister(this);
@@ -45,6 +60,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
     private void Update()
     {
         TryInitializeRewind();
+        ResolveReferences();
         CleanupSpawnedPlatforms();
         var manager = TimeRewindManager.Instance;
         if (manager != null && manager.IsRewindingFor(this))
@@ -57,12 +73,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
             return;
         }
 
-        spawnTimer += Time.deltaTime;
-        while (spawnTimer >= spawnInterval)
-        {
-            spawnTimer -= spawnInterval;
-            SpawnPlatform();
-        }
+        AdvanceShotCycle(Time.deltaTime);
     }
 
     public void CaptureSnapshot()
@@ -77,6 +88,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
         buffer.Push(new Snapshot
         {
             SpawnTimer = spawnTimer,
+            IsPreparingToFire = isPreparingToFire,
             SpawnedPlatformCount = spawnedPlatforms.Count
         });
     }
@@ -110,12 +122,16 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
     public void OnRewindEnd()
     {
         DiscardHiddenFuturePlatforms();
+        SyncFuseVisualState();
     }
 
     private void ApplySnapshot(in Snapshot snapshot)
     {
         spawnTimer = snapshot.SpawnTimer;
+        isPreparingToFire = snapshot.IsPreparingToFire;
         SyncSpawnedPlatformPresence(snapshot.SpawnedPlatformCount);
+        RefreshPreparingState();
+        SyncFuseVisualState();
     }
 
     private void SpawnPlatform()
@@ -225,6 +241,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
     private void OnValidate()
     {
         spawnInterval = Mathf.Max(0.1f, spawnInterval);
+        windupDuration = Mathf.Clamp(windupDuration, 0f, spawnInterval);
         defaultMoveSpeed = Mathf.Max(0f, defaultMoveSpeed);
         defaultLifetime = Mathf.Max(0f, defaultLifetime);
         if (Mathf.Abs(defaultMoveDirection.x) <= 0.001f)
@@ -234,6 +251,65 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
         else
         {
             defaultMoveDirection = defaultMoveDirection.x < 0f ? Vector2.left : Vector2.right;
+        }
+
+        ResolveReferences();
+    }
+
+    private void ResolveReferences()
+    {
+        muzzleTransform = muzzleTransform != null ? muzzleTransform : transform.Find("Barrel/Muzzle");
+        fuseController = fuseController != null ? fuseController : GetComponent<CannonFuseController>();
+    }
+
+    private void AdvanceShotCycle(float deltaTime)
+    {
+        spawnTimer += deltaTime;
+
+        while (spawnTimer >= spawnInterval)
+        {
+            spawnTimer -= spawnInterval;
+            SpawnPlatform();
+        }
+
+        RefreshPreparingState();
+        SyncFuseVisualState();
+    }
+
+    private void RefreshPreparingState()
+    {
+        isPreparingToFire = windupDuration > 0f && spawnTimer >= GetPrepareStartTime() && spawnTimer < spawnInterval;
+    }
+
+    private float GetPrepareStartTime()
+    {
+        return Mathf.Max(0f, spawnInterval - windupDuration);
+    }
+
+    private float GetWindupProgress()
+    {
+        if (!isPreparingToFire || windupDuration <= Mathf.Epsilon)
+        {
+            return 0f;
+        }
+
+        return Mathf.Clamp01((spawnTimer - GetPrepareStartTime()) / windupDuration);
+    }
+
+    private void SyncFuseVisualState()
+    {
+        if (fuseController == null)
+        {
+            return;
+        }
+
+        if (isPreparingToFire)
+        {
+            fuseController.SetFuseProgress(GetWindupProgress());
+        }
+        else
+        {
+            fuseController.HideFuseImmediate();
         }
     }
 }

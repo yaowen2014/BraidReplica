@@ -5,31 +5,46 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
     private struct Snapshot
     {
         public float SpawnTimer;
+        public bool IsPreparingToFire;
         public int SpawnedEnemyCount;
     }
 
     [SerializeField] private EnemyPatrol enemyPrefab;
     [SerializeField, Min(0.1f)] private float spawnInterval = 2f;
+    [SerializeField, Min(0f)] private float windupDuration = 0.75f;
     [SerializeField] private float initialSpeed = 5f;
     [SerializeField] private Transform muzzleTransform;
+    [SerializeField] private CannonFuseController fuseController;
 
     private readonly System.Collections.Generic.List<EnemyPatrol> spawnedEnemies = new();
     private RewindBuffer<Snapshot> buffer;
+    private bool isPreparingToFire;
     private bool registeredWithManager;
     private float spawnTimer;
 
     private void Awake()
     {
         TryInitializeRewind();
+        ResolveReferences();
+        RefreshPreparingState();
+        SyncFuseVisualState();
     }
 
     private void OnEnable()
     {
         TryInitializeRewind();
+        ResolveReferences();
+        RefreshPreparingState();
+        SyncFuseVisualState();
     }
 
     private void OnDisable()
     {
+        if (fuseController != null)
+        {
+            fuseController.HideFuseImmediate();
+        }
+
         if (registeredWithManager && TimeRewindManager.Instance != null)
         {
             TimeRewindManager.Instance.Unregister(this);
@@ -41,6 +56,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
     private void Update()
     {
         TryInitializeRewind();
+        ResolveReferences();
         CleanupSpawnedEnemies();
         var manager = TimeRewindManager.Instance;
         if (manager != null && manager.IsRewindingFor(this))
@@ -53,12 +69,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
             return;
         }
 
-        spawnTimer += Time.deltaTime;
-        while (spawnTimer >= spawnInterval)
-        {
-            spawnTimer -= spawnInterval;
-            SpawnEnemy();
-        }
+        AdvanceShotCycle(Time.deltaTime);
     }
 
     public void CaptureSnapshot()
@@ -73,6 +84,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
         buffer.Push(new Snapshot
         {
             SpawnTimer = spawnTimer,
+            IsPreparingToFire = isPreparingToFire,
             SpawnedEnemyCount = GetPresentEnemyCount()
         });
     }
@@ -106,20 +118,23 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
     public void OnRewindEnd()
     {
         DiscardHiddenFutureEnemies();
+        SyncFuseVisualState();
     }
 
     private void ApplySnapshot(in Snapshot snapshot)
     {
         spawnTimer = snapshot.SpawnTimer;
+        isPreparingToFire = snapshot.IsPreparingToFire;
         SyncSpawnedEnemyPresence(snapshot.SpawnedEnemyCount);
+        RefreshPreparingState();
+        SyncFuseVisualState();
     }
 
     private void OnValidate()
     {
-        if (spawnInterval < 0.1f)
-        {
-            spawnInterval = 0.1f;
-        }
+        spawnInterval = Mathf.Max(0.1f, spawnInterval);
+        windupDuration = Mathf.Clamp(windupDuration, 0f, spawnInterval);
+        ResolveReferences();
     }
 
     private void SpawnEnemy()
@@ -229,6 +244,63 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
             {
                 spawnedEnemies.RemoveAt(i);
             }
+        }
+    }
+
+    private void ResolveReferences()
+    {
+        muzzleTransform = muzzleTransform != null ? muzzleTransform : transform.Find("Barrel/Muzzle");
+        fuseController = fuseController != null ? fuseController : GetComponent<CannonFuseController>();
+    }
+
+    private void AdvanceShotCycle(float deltaTime)
+    {
+        spawnTimer += deltaTime;
+
+        while (spawnTimer >= spawnInterval)
+        {
+            spawnTimer -= spawnInterval;
+            SpawnEnemy();
+        }
+
+        RefreshPreparingState();
+        SyncFuseVisualState();
+    }
+
+    private void RefreshPreparingState()
+    {
+        isPreparingToFire = windupDuration > 0f && spawnTimer >= GetPrepareStartTime() && spawnTimer < spawnInterval;
+    }
+
+    private float GetPrepareStartTime()
+    {
+        return Mathf.Max(0f, spawnInterval - windupDuration);
+    }
+
+    private float GetWindupProgress()
+    {
+        if (!isPreparingToFire || windupDuration <= Mathf.Epsilon)
+        {
+            return 0f;
+        }
+
+        return Mathf.Clamp01((spawnTimer - GetPrepareStartTime()) / windupDuration);
+    }
+
+    private void SyncFuseVisualState()
+    {
+        if (fuseController == null)
+        {
+            return;
+        }
+
+        if (isPreparingToFire)
+        {
+            fuseController.SetFuseProgress(GetWindupProgress());
+        }
+        else
+        {
+            fuseController.HideFuseImmediate();
         }
     }
 }

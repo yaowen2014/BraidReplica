@@ -1,0 +1,161 @@
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public static class KC020CannonFuseBurnEffectBuilder
+{
+    private const string CheckRoot = "Assets/KnowledgeChecks/Checks/KC020_CannonFuseBurnEffect";
+    private const string SceneDirectory = CheckRoot + "/Scenes";
+    private const string ScenePath = SceneDirectory + "/KC020_CannonFuseBurnEffect.unity";
+    private const string CannonPrefabPath = "Assets/Common/Prefabs/Devices/Cannon.prefab";
+    private const string CloudPlatformCannonPrefabPath = "Assets/Common/Prefabs/Devices/CloudPlatformCannon.prefab";
+    private const string SolidObstaclePrefabPath = "Assets/Common/Prefabs/Environment/SolidObstacle.prefab";
+    private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
+    private const string TimeRewindManagerPrefabPath = "Assets/Common/Prefabs/Systems/TimeRewindManager.prefab";
+
+    [MenuItem("Tools/KC020/Build Or Rebuild Cannon Fuse Burn Effect Validation Scene")]
+    public static void BuildOrRebuild()
+    {
+        EnsureDirectories();
+        BuildScene();
+        EnsureSceneInBuildSettings();
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+    }
+
+    private static void EnsureDirectories()
+    {
+        Directory.CreateDirectory(SceneDirectory);
+    }
+
+    private static void BuildScene()
+    {
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        scene.name = "KC020_CannonFuseBurnEffect";
+
+        CreateMainCamera();
+        PrefabUtility.InstantiatePrefab(LoadPrefab(TimeRewindManagerPrefabPath));
+
+        var player = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(PlayerPrefabPath));
+        player.name = "Player";
+        player.transform.position = new Vector3(-9f, -1.55f, 0f);
+
+        CreateGround("Ground_Left", new Vector3(-6.5f, -3f, 0f), new Vector3(10f, 1f, 1f));
+        CreateGround("Ground_Right", new Vector3(6.5f, -3f, 0f), new Vector3(10f, 1f, 1f));
+        CreateGround("Mid_Block", new Vector3(0f, -0.75f, 0f), new Vector3(1.5f, 3.5f, 1f));
+        CreateGround("Far_Right_Stop", new Vector3(10.5f, -0.5f, 0f), new Vector3(1f, 4f, 1f));
+
+        var enemyCannon = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(CannonPrefabPath));
+        enemyCannon.name = "EnemyCannon_Right";
+        enemyCannon.transform.position = new Vector3(-7f, -1.75f, 0f);
+        ConfigureEnemyCannon(enemyCannon, 2.2f, 0.55f, 20f);
+
+        var cloudCannon = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(CloudPlatformCannonPrefabPath));
+        cloudCannon.name = "CloudCannon_Left";
+        cloudCannon.transform.position = new Vector3(7f, -1.75f, 0f);
+        cloudCannon.transform.localScale = new Vector3(-1f, 1f, 1f);
+        ConfigureCloudCannon(cloudCannon, Vector2.left, 3f, 1.1f, 2.8f, 5f, true);
+
+        EditorSceneManager.SaveScene(scene, ScenePath);
+    }
+
+    private static void ConfigureEnemyCannon(GameObject cannon, float spawnInterval, float windupDuration, float initialSpeed)
+    {
+        var spawner = cannon.GetComponent<CannonSpawner>();
+        if (spawner == null)
+        {
+            return;
+        }
+
+        var serializedObject = new SerializedObject(spawner);
+        serializedObject.FindProperty("spawnInterval").floatValue = spawnInterval;
+        serializedObject.FindProperty("windupDuration").floatValue = windupDuration;
+        serializedObject.FindProperty("initialSpeed").floatValue = initialSpeed;
+        serializedObject.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static void ConfigureCloudCannon(
+        GameObject cannon,
+        Vector2 moveDirection,
+        float spawnInterval,
+        float windupDuration,
+        float moveSpeed,
+        float lifetime,
+        bool mirrorBarrel)
+    {
+        var spawner = cannon.GetComponent<CloudPlatformCannonSpawner>();
+        if (spawner != null)
+        {
+            var serializedObject = new SerializedObject(spawner);
+            serializedObject.FindProperty("spawnInterval").floatValue = spawnInterval;
+            serializedObject.FindProperty("windupDuration").floatValue = windupDuration;
+            serializedObject.FindProperty("defaultMoveDirection").vector2Value = moveDirection;
+            serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
+            serializedObject.FindProperty("defaultLifetime").floatValue = lifetime;
+            serializedObject.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        var barrel = cannon.transform.Find("Barrel");
+        if (barrel == null)
+        {
+            return;
+        }
+
+        barrel.localRotation = mirrorBarrel ? Quaternion.Euler(0f, 0f, 180f) : Quaternion.identity;
+    }
+
+    private static void EnsureSceneInBuildSettings()
+    {
+        var existingScenes = EditorBuildSettings.scenes.ToList();
+        for (var i = 0; i < existingScenes.Count; i++)
+        {
+            if (existingScenes[i].path != ScenePath)
+            {
+                continue;
+            }
+
+            existingScenes[i] = new EditorBuildSettingsScene(ScenePath, true);
+            EditorBuildSettings.scenes = existingScenes.ToArray();
+            return;
+        }
+
+        existingScenes.Add(new EditorBuildSettingsScene(ScenePath, true));
+        EditorBuildSettings.scenes = existingScenes.ToArray();
+    }
+
+    private static void CreateGround(string name, Vector3 position, Vector3 scale)
+    {
+        var ground = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(SolidObstaclePrefabPath));
+        ground.name = name;
+        ground.transform.position = position;
+        ground.transform.localScale = scale;
+    }
+
+    private static GameObject LoadPrefab(string path)
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (prefab == null)
+        {
+            throw new FileNotFoundException($"Missing prefab at path: {path}");
+        }
+
+        return prefab;
+    }
+
+    private static void CreateMainCamera()
+    {
+        var cameraObject = new GameObject("Main Camera");
+        cameraObject.tag = "MainCamera";
+        cameraObject.transform.position = new Vector3(0f, -0.2f, -10f);
+
+        var camera = cameraObject.AddComponent<Camera>();
+        camera.orthographic = true;
+        camera.orthographicSize = 5f;
+        camera.backgroundColor = new Color(0.12f, 0.12f, 0.16f, 1f);
+
+        cameraObject.AddComponent<AudioListener>();
+    }
+}

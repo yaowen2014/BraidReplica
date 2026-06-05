@@ -222,6 +222,11 @@ public sealed class FuseBurnEffect : MonoBehaviour
         RefreshVisuals(currentProgress, currentProgress > 0f && currentProgress < 1f);
     }
 
+    public void SetBurnDuration(float duration)
+    {
+        burnDuration = Mathf.Max(0.01f, duration);
+    }
+
     private void CompleteBurn()
     {
         isBurning = false;
