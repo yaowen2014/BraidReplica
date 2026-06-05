@@ -182,7 +182,31 @@ public sealed class CannonFuseController : MonoBehaviour
 
         effectTransform.localPosition = Vector3.zero;
         effectTransform.localRotation = Quaternion.identity;
-        effectTransform.localScale = Vector3.one;
+        effectTransform.localScale = GetScaleCompensation(fuseAnchor);
+    }
+
+    private static Vector3 GetScaleCompensation(Transform parentTransform)
+    {
+        if (parentTransform == null)
+        {
+            return Vector3.one;
+        }
+
+        var parentLossyScale = parentTransform.lossyScale;
+        return new Vector3(
+            GetAxisScaleCompensation(parentLossyScale.x),
+            GetAxisScaleCompensation(parentLossyScale.y),
+            GetAxisScaleCompensation(parentLossyScale.z));
+    }
+
+    private static float GetAxisScaleCompensation(float axisScale)
+    {
+        if (Mathf.Abs(axisScale) <= Mathf.Epsilon)
+        {
+            return 1f;
+        }
+
+        return axisScale < 0f ? -1f : 1f;
     }
 
     private void TryAutoAssignReferences()
