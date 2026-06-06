@@ -24,9 +24,6 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     }
 
     [SerializeField] private float moveSpeed = 2.5f;
-    [SerializeField] private float leftBoundary = -9f;
-    [SerializeField] private float rightResetX = 9f;
-    [SerializeField] private bool wrapAtBoundary = true;
     [SerializeField] private float groundCheckDistance = 0.12f;
     [SerializeField] private float obstacleCheckDistance = 0.08f;
     [SerializeField] private float verticalConnectivityTolerance = 4f;
@@ -41,7 +38,6 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     private Rigidbody2D body;
     private Collider2D bodyCollider;
     private PlatformRider2D platformRider;
-    private Vector3 spawnPosition;
     private bool isPresentInTimeline = true;
     private bool rewindEndSimulatedState;
     private bool referencesInitialized;
@@ -83,11 +79,6 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         if ((manager != null && manager.IsRewindingFor(this)) || IsDead || !isPresentInTimeline)
         {
             return;
-        }
-
-        if (wrapAtBoundary && facingDirection == HorizontalDirection.Left && transform.position.x < leftBoundary)
-        {
-            ResetToRightBoundary();
         }
 
         var velocity = body.linearVelocity;
@@ -292,14 +283,6 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         }
     }
 
-    private void ResetToRightBoundary()
-    {
-        transform.position = new Vector3(rightResetX, spawnPosition.y, spawnPosition.z);
-        body.linearVelocity = new Vector2(moveSpeed * GetFacingSign(), 0f);
-        body.angularVelocity = 0f;
-        hadGroundMovementSupportLastFrame = false;
-    }
-
     private bool HasGroundMovementSupport()
     {
         return GroundConnectivity2D.HasContinuousGroundSupport(
@@ -446,7 +429,6 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             }
         }
 
-        spawnPosition = transform.position;
         if (body != null)
         {
             rewindEndSimulatedState = body.simulated;
