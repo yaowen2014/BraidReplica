@@ -18,12 +18,15 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField] private float jumpVelocity = 9.5f;
     [SerializeField] private float stompBounceVelocity = 6.5f;
     [SerializeField] private float groundCheckDistance = 0.12f;
+    [SerializeField] private float verticalConnectivityTolerance = 4f;
+    [SerializeField] private float verticalConnectivityProbeInset = 0.05f;
     [SerializeField] private bool enableClimbDebug;
     [SerializeField] private Color groundedColor = new(0.25f, 0.7f, 1f);
     [SerializeField] private Color airborneColor = new(0.55f, 0.9f, 1f);
     [SerializeField] private Color climbingColor = new(0.9f, 0.95f, 0.55f);
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
+    private readonly RaycastHit2D[] supportHits = new RaycastHit2D[8];
     private readonly Collider2D[] climbZoneOverlapResults = new Collider2D[MaxClimbZoneOverlapResults];
 
     private Rigidbody2D body;
@@ -40,6 +43,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private int detachDirection;
     private float defaultGravityScale;
     private ClimbableZone activeClimbZone;
+    private bool hasGroundMovementSupport;
+    private bool hadGroundMovementSupportLastFrame;
 
     private void Awake()
     {
@@ -154,11 +159,38 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             body.gravityScale = 0f;
             body.linearVelocity = activeClimbZone.GetClimbVelocity(horizontalInput, verticalInput);
             jumpQueued = false;
+            hasGroundMovementSupport = false;
+            hadGroundMovementSupportLastFrame = false;
             UpdateVisuals();
             return;
         }
 
-        var grounded = IsGrounded();
+        var horizontalSign = GetGroundConnectivityHorizontalSign();
+        var grounded = GroundConnectivity2D.HasContinuousGroundSupport(
+            body,
+            bodyCollider,
+            groundCheckDistance,
+            verticalConnectivityTolerance,
+            verticalConnectivityProbeInset,
+            hadGroundMovementSupportLastFrame,
+            horizontalSign,
+            verticalConnectivityProbeInset,
+            groundHits,
+            supportHits);
+
+        if (grounded && horizontalSign != 0)
+        {
+            GroundConnectivity2D.TryTraverseConnectedStepAhead(
+                body,
+                bodyCollider,
+                groundCheckDistance,
+                verticalConnectivityTolerance,
+                verticalConnectivityProbeInset,
+                horizontalSign,
+                verticalConnectivityProbeInset,
+                supportHits);
+        }
+
         var velocity = body.linearVelocity;
         velocity.x = InputDrivenHorizontalSpeed + GetPlatformCompensationVelocityX();
 
@@ -170,6 +202,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         body.linearVelocity = velocity;
         jumpQueued = false;
         body.gravityScale = defaultGravityScale;
+        hasGroundMovementSupport = grounded;
+        hadGroundMovementSupportLastFrame = grounded;
 
         UpdateVisuals(grounded);
     }
@@ -179,6 +213,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     public bool HasActiveHorizontalInput => Mathf.Abs(horizontalInput) > 0.01f;
     public float InputDrivenHorizontalSpeed => horizontalInput * moveSpeed;
     public float PlatformCompensationSpeed => GetPlatformCompensationVelocityX();
+    public bool HasGroundMovementSupport => hasGroundMovementSupport;
 
     private void UpdateClimbState()
     {
@@ -494,30 +529,19 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         verticalInput = 0f;
         jumpQueued = false;
         detachFromClimbQueued = false;
+        hasGroundMovementSupport = false;
+        hadGroundMovementSupportLastFrame = false;
     }
 
     public void OnRewindEnd()
     {
+        hasGroundMovementSupport = false;
+        hadGroundMovementSupportLastFrame = false;
     }
 
     private bool IsGrounded()
     {
-        var filter = new ContactFilter2D
-        {
-            useTriggers = false
-        };
-
-        var hitCount = bodyCollider.Cast(Vector2.down, filter, groundHits, groundCheckDistance);
-
-        for (var i = 0; i < hitCount; i++)
-        {
-            if (groundHits[i].normal.y > 0.2f)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return GroundConnectivity2D.IsGrounded(bodyCollider, groundCheckDistance, groundHits);
     }
 
     private bool IsStompCollision(Collision2D collision, EnemyPatrol enemy)
@@ -567,6 +591,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         isDead = true;
         horizontalInput = 0f;
         jumpQueued = false;
+        hasGroundMovementSupport = false;
+        hadGroundMovementSupportLastFrame = false;
         body.linearVelocity = Vector2.zero;
         body.angularVelocity = 0f;
         body.simulated = false;
@@ -604,5 +630,31 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         return platformRider != null ? platformRider.CurrentPlatformVelocity.x : 0f;
+    }
+
+    private int GetGroundConnectivityHorizontalSign()
+    {
+        if (horizontalInput > 0.01f)
+        {
+            return 1;
+        }
+
+        if (horizontalInput < -0.01f)
+        {
+            return -1;
+        }
+
+        var effectiveHorizontalVelocity = body != null ? body.linearVelocity.x : 0f;
+        if (effectiveHorizontalVelocity > 0.01f)
+        {
+            return 1;
+        }
+
+        if (effectiveHorizontalVelocity < -0.01f)
+        {
+            return -1;
+        }
+
+        return 0;
     }
 }

@@ -29,11 +29,14 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     [SerializeField] private bool wrapAtBoundary = true;
     [SerializeField] private float groundCheckDistance = 0.12f;
     [SerializeField] private float obstacleCheckDistance = 0.08f;
+    [SerializeField] private float verticalConnectivityTolerance = 4f;
+    [SerializeField] private float verticalConnectivityProbeInset = 0.05f;
     [SerializeField] private HorizontalDirection facingDirection = HorizontalDirection.Left;
     [SerializeField] private SpriteRenderer spriteRenderer;
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[4];
+    private readonly RaycastHit2D[] supportHits = new RaycastHit2D[8];
     private RewindBuffer<Snapshot> buffer;
     private Rigidbody2D body;
     private Collider2D bodyCollider;
@@ -42,6 +45,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     private bool isPresentInTimeline = true;
     private bool rewindEndSimulatedState;
     private bool referencesInitialized;
+    private bool hadGroundMovementSupportLastFrame;
 
     public bool IsDead { get; private set; }
     public bool IsPresentInTimeline => isPresentInTimeline;
@@ -87,17 +91,22 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         }
 
         var velocity = body.linearVelocity;
-        if (IsGrounded())
+        var hasGroundMovementSupport = HasGroundMovementSupport();
+        if (hasGroundMovementSupport)
         {
             if (IsBlockedAhead())
             {
-                SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
+                if (!TryTraverseConnectedStepAhead())
+                {
+                    SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
+                }
             }
 
             velocity.x = moveSpeed * GetFacingSign() + GetPlatformCompensationVelocityX();
         }
 
         body.linearVelocity = velocity;
+        hadGroundMovementSupportLastFrame = hasGroundMovementSupport;
     }
 
     public void SetFacingDirection(Vector2 direction)
@@ -127,6 +136,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
         body.linearVelocity = launchDirection * initialSpeed;
         body.angularVelocity = 0f;
+        hadGroundMovementSupportLastFrame = false;
     }
 
     public void SetTimelinePresence(bool shouldBePresent)
@@ -258,12 +268,14 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         body.linearVelocity = Vector2.zero;
         body.angularVelocity = 0f;
         body.simulated = false;
+        hadGroundMovementSupportLastFrame = false;
     }
 
     public void OnRewindEnd()
     {
         EnsureReferences();
         body.simulated = rewindEndSimulatedState && !IsDead && isPresentInTimeline;
+        hadGroundMovementSupportLastFrame = false;
     }
 
     private void EnsureBuffer()
@@ -285,42 +297,48 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         transform.position = new Vector3(rightResetX, spawnPosition.y, spawnPosition.z);
         body.linearVelocity = new Vector2(moveSpeed * GetFacingSign(), 0f);
         body.angularVelocity = 0f;
+        hadGroundMovementSupportLastFrame = false;
+    }
+
+    private bool HasGroundMovementSupport()
+    {
+        return GroundConnectivity2D.HasContinuousGroundSupport(
+            body,
+            bodyCollider,
+            groundCheckDistance,
+            verticalConnectivityTolerance,
+            verticalConnectivityProbeInset,
+            hadGroundMovementSupportLastFrame,
+            GetFacingSign(),
+            obstacleCheckDistance,
+            groundHits,
+            supportHits,
+            ShouldIgnoreGroundHit);
+    }
+
+    private bool TryTraverseConnectedStepAhead()
+    {
+        var traversed = GroundConnectivity2D.TryTraverseConnectedStepAhead(
+            body,
+            bodyCollider,
+            groundCheckDistance,
+            verticalConnectivityTolerance,
+            verticalConnectivityProbeInset,
+            GetFacingSign(),
+            obstacleCheckDistance,
+            supportHits,
+            ShouldIgnoreGroundHit);
+        if (traversed)
+        {
+            hadGroundMovementSupportLastFrame = true;
+        }
+
+        return traversed;
     }
 
     private bool IsGrounded()
     {
-        EnsureReferences();
-        if (bodyCollider == null)
-        {
-            return false;
-        }
-
-        var filter = new ContactFilter2D
-        {
-            useTriggers = false
-        };
-
-        var hitCount = bodyCollider.Cast(Vector2.down, filter, groundHits, groundCheckDistance);
-        for (var i = 0; i < hitCount; i++)
-        {
-            var hitCollider = groundHits[i].collider;
-            if (hitCollider == null)
-            {
-                continue;
-            }
-
-            if (hitCollider.GetComponent<EnemyPatrol>() != null)
-            {
-                continue;
-            }
-
-            if (groundHits[i].normal.y > 0.2f)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return GroundConnectivity2D.IsGrounded(bodyCollider, groundCheckDistance, groundHits, ShouldIgnoreGroundHit);
     }
 
     private bool IsBlockedAhead()
@@ -367,6 +385,21 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         }
 
         return false;
+    }
+
+    private bool ShouldIgnoreGroundHit(Collider2D hitCollider)
+    {
+        if (hitCollider == null)
+        {
+            return true;
+        }
+
+        if (hitCollider == bodyCollider)
+        {
+            return true;
+        }
+
+        return hitCollider.GetComponent<EnemyPatrol>() != null;
     }
 
     private int GetFacingSign()

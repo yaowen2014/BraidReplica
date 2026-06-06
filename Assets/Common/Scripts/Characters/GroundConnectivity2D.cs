@@ -1,0 +1,384 @@
+using System;
+using UnityEngine;
+
+public static class GroundConnectivity2D
+{
+    private const float MinGroundNormalY = 0.2f;
+    private const float VerticalVelocityTolerance = 0.01f;
+    private const float SurfaceHeightTolerance = 0.01f;
+
+    public static bool IsGrounded(
+        Collider2D bodyCollider,
+        float groundCheckDistance,
+        RaycastHit2D[] groundHits,
+        Predicate<Collider2D> shouldIgnoreCollider = null)
+    {
+        if (bodyCollider == null)
+        {
+            return false;
+        }
+
+        var hitCount = bodyCollider.Cast(Vector2.down, CreateContactFilter(), groundHits, groundCheckDistance);
+        for (var i = 0; i < hitCount; i++)
+        {
+            var hit = groundHits[i];
+            if (shouldIgnoreCollider != null && shouldIgnoreCollider(hit.collider))
+            {
+                continue;
+            }
+
+            if (hit.normal.y > MinGroundNormalY)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool HasContinuousGroundSupport(
+        Rigidbody2D body,
+        Collider2D bodyCollider,
+        float groundCheckDistance,
+        float verticalConnectivityTolerance,
+        float probeInset,
+        bool hadGroundSupportLastFrame,
+        int horizontalSign,
+        float forwardProbeDistance,
+        RaycastHit2D[] groundHits,
+        RaycastHit2D[] supportHits,
+        Predicate<Collider2D> shouldIgnoreCollider = null)
+    {
+        if (IsGrounded(bodyCollider, groundCheckDistance, groundHits, shouldIgnoreCollider))
+        {
+            return true;
+        }
+
+        if (!hadGroundSupportLastFrame || verticalConnectivityTolerance <= 0f || body == null || bodyCollider == null)
+        {
+            return false;
+        }
+
+        if (body.linearVelocity.y > VerticalVelocityTolerance)
+        {
+            return false;
+        }
+
+        return TryGetForwardSupportSurfaceY(
+                bodyCollider,
+                bodyCollider.bounds.min.y,
+                bodyCollider.bounds.min.y,
+                GetLeadingGroundSampleX(bodyCollider, horizontalSign, probeInset, forwardProbeDistance),
+                groundCheckDistance,
+                verticalConnectivityTolerance,
+                probeInset,
+                supportHits,
+                out var supportY,
+                shouldIgnoreCollider) &&
+            bodyCollider.bounds.min.y - supportY <= verticalConnectivityTolerance + SurfaceHeightTolerance;
+    }
+
+    public static bool TryTraverseConnectedStepAhead(
+        Rigidbody2D body,
+        Collider2D bodyCollider,
+        float groundCheckDistance,
+        float verticalConnectivityTolerance,
+        float probeInset,
+        int horizontalSign,
+        float forwardProbeDistance,
+        RaycastHit2D[] supportHits,
+        Predicate<Collider2D> shouldIgnoreCollider = null)
+    {
+        if (verticalConnectivityTolerance <= 0f || body == null || bodyCollider == null || horizontalSign == 0)
+        {
+            return false;
+        }
+
+        if (!TryGetCurrentSupportSurfaceY(
+                bodyCollider,
+                groundCheckDistance,
+                verticalConnectivityTolerance,
+                probeInset,
+                horizontalSign,
+                forwardProbeDistance,
+                supportHits,
+                out var currentSupportY,
+                shouldIgnoreCollider) ||
+            !TryGetForwardSupportSurfaceY(
+                bodyCollider,
+                bodyCollider.bounds.min.y,
+                currentSupportY,
+                GetLeadingGroundSampleX(bodyCollider, horizontalSign, probeInset, forwardProbeDistance),
+                groundCheckDistance,
+                verticalConnectivityTolerance,
+                probeInset,
+                supportHits,
+                out var targetSupportY,
+                shouldIgnoreCollider))
+        {
+            return false;
+        }
+
+        var climbHeight = targetSupportY - currentSupportY;
+        if (climbHeight <= SurfaceHeightTolerance || climbHeight > verticalConnectivityTolerance + SurfaceHeightTolerance)
+        {
+            return false;
+        }
+
+        body.position += Vector2.up * climbHeight;
+        return true;
+    }
+
+    private static bool TryGetCurrentSupportSurfaceY(
+        Collider2D bodyCollider,
+        float groundCheckDistance,
+        float verticalConnectivityTolerance,
+        float probeInset,
+        int horizontalSign,
+        float forwardProbeDistance,
+        RaycastHit2D[] supportHits,
+        out float supportY,
+        Predicate<Collider2D> shouldIgnoreCollider)
+    {
+        supportY = 0f;
+        if (bodyCollider == null)
+        {
+            return false;
+        }
+
+        var bounds = bodyCollider.bounds;
+        if (TryGetCurrentSupportSurfaceYAtSample(
+                bodyCollider,
+                bounds.min.y,
+                bounds.center.x,
+                groundCheckDistance,
+                verticalConnectivityTolerance,
+                probeInset,
+                supportHits,
+                out supportY,
+                shouldIgnoreCollider))
+        {
+            return true;
+        }
+
+        return TryGetCurrentSupportSurfaceYAtSample(
+            bodyCollider,
+            bounds.min.y,
+            GetLeadingGroundSampleX(bodyCollider, horizontalSign, probeInset, forwardProbeDistance),
+            groundCheckDistance,
+            verticalConnectivityTolerance,
+            probeInset,
+            supportHits,
+            out supportY,
+            shouldIgnoreCollider);
+    }
+
+    private static bool TryGetCurrentSupportSurfaceYAtSample(
+        Collider2D bodyCollider,
+        float bodyBottomY,
+        float sampleX,
+        float groundCheckDistance,
+        float verticalConnectivityTolerance,
+        float probeInset,
+        RaycastHit2D[] supportHits,
+        out float supportY,
+        Predicate<Collider2D> shouldIgnoreCollider)
+    {
+        supportY = 0f;
+        if (bodyCollider == null)
+        {
+            return false;
+        }
+
+        var hitCount = RaycastSupportHits(bodyCollider, sampleX, groundCheckDistance, verticalConnectivityTolerance, probeInset, supportHits);
+        var foundSupportBelowFeet = false;
+        var bestBelowFeetY = float.NegativeInfinity;
+        var fallbackClosestDelta = float.PositiveInfinity;
+        var fallbackSupportY = 0f;
+
+        for (var i = 0; i < hitCount; i++)
+        {
+            var hit = supportHits[i];
+            if (shouldIgnoreCollider != null && shouldIgnoreCollider(hit.collider))
+            {
+                continue;
+            }
+
+            if (hit.normal.y <= MinGroundNormalY)
+            {
+                continue;
+            }
+
+            var candidateY = hit.point.y;
+            var deltaToFeet = bodyBottomY - candidateY;
+            if (deltaToFeet >= -SurfaceHeightTolerance)
+            {
+                if (!foundSupportBelowFeet || candidateY > bestBelowFeetY)
+                {
+                    bestBelowFeetY = candidateY;
+                    foundSupportBelowFeet = true;
+                }
+            }
+
+            var absDeltaToFeet = Mathf.Abs(deltaToFeet);
+            if (absDeltaToFeet < fallbackClosestDelta)
+            {
+                fallbackClosestDelta = absDeltaToFeet;
+                fallbackSupportY = candidateY;
+            }
+        }
+
+        if (foundSupportBelowFeet)
+        {
+            supportY = bestBelowFeetY;
+            return true;
+        }
+
+        if (fallbackClosestDelta < float.PositiveInfinity)
+        {
+            supportY = fallbackSupportY;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryGetForwardSupportSurfaceY(
+        Collider2D bodyCollider,
+        float bodyBottomY,
+        float currentSupportY,
+        float sampleX,
+        float groundCheckDistance,
+        float verticalConnectivityTolerance,
+        float probeInset,
+        RaycastHit2D[] supportHits,
+        out float supportY,
+        Predicate<Collider2D> shouldIgnoreCollider)
+    {
+        supportY = 0f;
+        if (bodyCollider == null)
+        {
+            return false;
+        }
+
+        var hitCount = RaycastSupportHits(bodyCollider, sampleX, groundCheckDistance, verticalConnectivityTolerance, probeInset, supportHits);
+        var foundHigherSupport = false;
+        var bestHigherDelta = float.PositiveInfinity;
+        var bestHigherY = 0f;
+        var foundLowerOrEqualSupport = false;
+        var bestLowerDelta = float.PositiveInfinity;
+        var bestLowerY = 0f;
+        var foundClosestToFeet = false;
+        var closestToFeetDelta = float.PositiveInfinity;
+        var closestToFeetY = 0f;
+
+        for (var i = 0; i < hitCount; i++)
+        {
+            var hit = supportHits[i];
+            if (shouldIgnoreCollider != null && shouldIgnoreCollider(hit.collider))
+            {
+                continue;
+            }
+
+            if (hit.normal.y <= MinGroundNormalY)
+            {
+                continue;
+            }
+
+            var candidateY = hit.point.y;
+            var supportDelta = candidateY - currentSupportY;
+            if (supportDelta > SurfaceHeightTolerance && supportDelta <= verticalConnectivityTolerance + SurfaceHeightTolerance)
+            {
+                if (!foundHigherSupport || supportDelta < bestHigherDelta)
+                {
+                    foundHigherSupport = true;
+                    bestHigherDelta = supportDelta;
+                    bestHigherY = candidateY;
+                }
+            }
+            else if (supportDelta >= -verticalConnectivityTolerance - SurfaceHeightTolerance &&
+                supportDelta <= SurfaceHeightTolerance)
+            {
+                var lowerDelta = Mathf.Abs(supportDelta);
+                if (!foundLowerOrEqualSupport || lowerDelta < bestLowerDelta || (Mathf.Approximately(lowerDelta, bestLowerDelta) && candidateY > bestLowerY))
+                {
+                    foundLowerOrEqualSupport = true;
+                    bestLowerDelta = lowerDelta;
+                    bestLowerY = candidateY;
+                }
+            }
+
+            var deltaToFeet = Mathf.Abs(bodyBottomY - candidateY);
+            if (!foundClosestToFeet || deltaToFeet < closestToFeetDelta)
+            {
+                foundClosestToFeet = true;
+                closestToFeetDelta = deltaToFeet;
+                closestToFeetY = candidateY;
+            }
+        }
+
+        if (foundHigherSupport)
+        {
+            supportY = bestHigherY;
+            return true;
+        }
+
+        if (foundLowerOrEqualSupport)
+        {
+            supportY = bestLowerY;
+            return true;
+        }
+
+        if (foundClosestToFeet)
+        {
+            supportY = closestToFeetY;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static int RaycastSupportHits(
+        Collider2D bodyCollider,
+        float sampleX,
+        float groundCheckDistance,
+        float verticalConnectivityTolerance,
+        float probeInset,
+        RaycastHit2D[] supportHits)
+    {
+        if (bodyCollider == null)
+        {
+            return 0;
+        }
+
+        var bounds = bodyCollider.bounds;
+        var origin = new Vector2(sampleX, bounds.max.y + probeInset);
+        var rayDistance = bounds.size.y + Mathf.Max(groundCheckDistance, verticalConnectivityTolerance) + probeInset;
+        return Physics2D.Raycast(origin, Vector2.down, CreateContactFilter(), supportHits, rayDistance);
+    }
+
+    private static float GetLeadingGroundSampleX(Collider2D bodyCollider, int horizontalSign, float probeInset, float forwardProbeDistance)
+    {
+        var bounds = bodyCollider.bounds;
+        var extraDistance = Mathf.Max(probeInset, forwardProbeDistance);
+        if (horizontalSign > 0)
+        {
+            return bounds.max.x + extraDistance;
+        }
+
+        if (horizontalSign < 0)
+        {
+            return bounds.min.x - extraDistance;
+        }
+
+        return bounds.center.x;
+    }
+
+    private static ContactFilter2D CreateContactFilter()
+    {
+        return new ContactFilter2D
+        {
+            useTriggers = false
+        };
+    }
+}

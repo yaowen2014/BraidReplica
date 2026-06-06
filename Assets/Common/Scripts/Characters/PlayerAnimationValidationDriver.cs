@@ -98,6 +98,12 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
 
     private bool IsGrounded()
     {
+        var connectivityGrounded = GetPlayerBoolProperty("HasGroundMovementSupport", false);
+        if (connectivityGrounded)
+        {
+            return true;
+        }
+
         if (bodyCollider == null)
         {
             return false;

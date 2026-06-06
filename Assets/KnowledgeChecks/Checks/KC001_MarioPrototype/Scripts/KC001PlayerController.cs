@@ -8,11 +8,14 @@ public sealed class KC001PlayerController : MonoBehaviour
     [SerializeField] private float jumpVelocity = 9f;
     [SerializeField] private float stompBounceVelocity = 6.5f;
     [SerializeField] private float groundCheckDistance = 0.1f;
+    [SerializeField] private float verticalConnectivityTolerance = 4f;
+    [SerializeField] private float verticalConnectivityProbeInset = 0.05f;
     [SerializeField] private float deathReloadDelay = 0.6f;
     [SerializeField] private Color groundedColor = new(0.25f, 0.7f, 1f);
     [SerializeField] private Color airborneColor = new(0.55f, 0.9f, 1f);
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
+    private readonly RaycastHit2D[] supportHits = new RaycastHit2D[8];
 
     private Rigidbody2D body;
     private Collider2D bodyCollider;
@@ -21,6 +24,8 @@ public sealed class KC001PlayerController : MonoBehaviour
     private float horizontalInput;
     private bool jumpQueued;
     private bool isDead;
+    private bool hasGroundMovementSupport;
+    private bool hadGroundMovementSupportLastFrame;
 
     private void Awake()
     {
@@ -73,7 +78,32 @@ public sealed class KC001PlayerController : MonoBehaviour
             return;
         }
 
-        var grounded = IsGrounded();
+        var horizontalSign = GetGroundConnectivityHorizontalSign();
+        var grounded = GroundConnectivity2D.HasContinuousGroundSupport(
+            body,
+            bodyCollider,
+            groundCheckDistance,
+            verticalConnectivityTolerance,
+            verticalConnectivityProbeInset,
+            hadGroundMovementSupportLastFrame,
+            horizontalSign,
+            verticalConnectivityProbeInset,
+            groundHits,
+            supportHits);
+
+        if (grounded && horizontalSign != 0)
+        {
+            GroundConnectivity2D.TryTraverseConnectedStepAhead(
+                body,
+                bodyCollider,
+                groundCheckDistance,
+                verticalConnectivityTolerance,
+                verticalConnectivityProbeInset,
+                horizontalSign,
+                verticalConnectivityProbeInset,
+                supportHits);
+        }
+
         var velocity = body.linearVelocity;
         velocity.x = horizontalInput * moveSpeed;
 
@@ -84,6 +114,8 @@ public sealed class KC001PlayerController : MonoBehaviour
 
         body.linearVelocity = velocity;
         jumpQueued = false;
+        hasGroundMovementSupport = grounded;
+        hadGroundMovementSupportLastFrame = grounded;
 
         if (spriteRenderer != null)
         {
@@ -124,6 +156,8 @@ public sealed class KC001PlayerController : MonoBehaviour
         body.simulated = true;
         horizontalInput = 0f;
         jumpQueued = false;
+        hasGroundMovementSupport = false;
+        hadGroundMovementSupportLastFrame = false;
 
         if (bodyCollider != null)
         {
@@ -138,22 +172,7 @@ public sealed class KC001PlayerController : MonoBehaviour
 
     private bool IsGrounded()
     {
-        var filter = new ContactFilter2D
-        {
-            useTriggers = false
-        };
-
-        var hitCount = bodyCollider.Cast(Vector2.down, filter, groundHits, groundCheckDistance);
-
-        for (var i = 0; i < hitCount; i++)
-        {
-            if (groundHits[i].normal.y > 0.2f)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return GroundConnectivity2D.IsGrounded(bodyCollider, groundCheckDistance, groundHits);
     }
 
     private bool IsStompCollision(Collision2D collision, KC001EnemyPatrol enemy)
@@ -203,6 +222,8 @@ public sealed class KC001PlayerController : MonoBehaviour
         isDead = true;
         horizontalInput = 0f;
         jumpQueued = false;
+        hasGroundMovementSupport = false;
+        hadGroundMovementSupportLastFrame = false;
         body.linearVelocity = Vector2.zero;
         body.angularVelocity = 0f;
         body.simulated = false;
@@ -230,5 +251,31 @@ public sealed class KC001PlayerController : MonoBehaviour
         }
 
         ResetCheck();
+    }
+
+    private int GetGroundConnectivityHorizontalSign()
+    {
+        if (horizontalInput > 0.01f)
+        {
+            return 1;
+        }
+
+        if (horizontalInput < -0.01f)
+        {
+            return -1;
+        }
+
+        var effectiveHorizontalVelocity = body != null ? body.linearVelocity.x : 0f;
+        if (effectiveHorizontalVelocity > 0.01f)
+        {
+            return 1;
+        }
+
+        if (effectiveHorizontalVelocity < -0.01f)
+        {
+            return -1;
+        }
+
+        return 0;
     }
 }
