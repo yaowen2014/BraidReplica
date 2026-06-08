@@ -167,7 +167,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         {
             UpdateClimbDownOneWayPlatformPassThrough();
             body.gravityScale = 0f;
-            body.linearVelocity = activeClimbZone.GetClimbVelocity(horizontalInput, verticalInput);
+            body.linearVelocity = ConstrainClimbVelocityToZoneBounds(
+                activeClimbZone.GetClimbVelocity(horizontalInput, verticalInput));
             jumpQueued = false;
             hasGroundMovementSupport = false;
             hadGroundMovementSupportLastFrame = false;
@@ -552,6 +553,54 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         return climbAlignmentAssistDirection * moveSpeed;
+    }
+
+    private Vector2 ConstrainClimbVelocityToZoneBounds(Vector2 climbVelocity)
+    {
+        if (activeClimbZone == null || body == null || bodyCollider == null || climbVelocity.y >= -0.0001f)
+        {
+            return climbVelocity;
+        }
+
+        var zoneBottomY = activeClimbZone.GetBottomY();
+        if (float.IsNegativeInfinity(zoneBottomY))
+        {
+            return climbVelocity;
+        }
+
+        var playerBounds = bodyCollider.bounds;
+        var allowedDownDistance = playerBounds.min.y - zoneBottomY;
+        if (allowedDownDistance <= 0f)
+        {
+            SnapPlayerBottomToY(zoneBottomY);
+            climbVelocity.y = 0f;
+            return climbVelocity;
+        }
+
+        var maxDownwardSpeed = allowedDownDistance / Time.fixedDeltaTime;
+        climbVelocity.y = Mathf.Max(climbVelocity.y, -maxDownwardSpeed);
+        return climbVelocity;
+    }
+
+    private void SnapPlayerBottomToY(float targetBottomY)
+    {
+        if (body == null || bodyCollider == null)
+        {
+            return;
+        }
+
+        var currentBounds = bodyCollider.bounds;
+        var deltaY = targetBottomY - currentBounds.min.y;
+        if (Mathf.Abs(deltaY) <= 0.0001f)
+        {
+            return;
+        }
+
+        transform.position = new Vector3(transform.position.x, transform.position.y + deltaY, transform.position.z);
+        body.position = new Vector2(body.position.x, body.position.y + deltaY);
+        Physics2D.SyncTransforms();
+        LogClimbDebug(
+            $"SnapPlayerBottomToY targetBottom={targetBottomY:F3} playerBounds={bodyCollider.bounds} zoneBounds={GetZoneBounds(activeClimbZone)}");
     }
 
     private void UpdateClimbDownOneWayPlatformPassThrough()

@@ -86,6 +86,12 @@ public sealed class ClimbableZone : MonoBehaviour
         return new Vector2(xVelocity, verticalInput * verticalClimbSpeed);
     }
 
+    public float GetBottomY()
+    {
+        EnsureTriggerCollider();
+        return triggerCollider != null ? triggerCollider.bounds.min.y : float.NegativeInfinity;
+    }
+
     public bool Overlaps(Bounds playerBounds)
     {
         EnsureTriggerCollider();
