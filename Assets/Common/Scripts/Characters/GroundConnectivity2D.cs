@@ -129,6 +129,51 @@ public static class GroundConnectivity2D
         return true;
     }
 
+    public static bool HasConnectedGroundAhead(
+        Collider2D bodyCollider,
+        float groundCheckDistance,
+        float verticalConnectivityTolerance,
+        float probeInset,
+        int horizontalSign,
+        float forwardProbeDistance,
+        RaycastHit2D[] supportHits,
+        Predicate<Collider2D> shouldIgnoreCollider = null)
+    {
+        if (bodyCollider == null || verticalConnectivityTolerance < 0f || horizontalSign == 0)
+        {
+            return false;
+        }
+
+        if (!TryGetCurrentSupportSurfaceY(
+                bodyCollider,
+                groundCheckDistance,
+                verticalConnectivityTolerance,
+                probeInset,
+                horizontalSign,
+                forwardProbeDistance,
+                supportHits,
+                out var currentSupportY,
+                shouldIgnoreCollider) ||
+            !TryGetForwardSupportSurfaceY(
+                bodyCollider,
+                bodyCollider.bounds.min.y,
+                currentSupportY,
+                GetLeadingGroundSampleX(bodyCollider, horizontalSign, probeInset, forwardProbeDistance),
+                groundCheckDistance,
+                verticalConnectivityTolerance,
+                probeInset,
+                supportHits,
+                out var targetSupportY,
+                shouldIgnoreCollider))
+        {
+            return false;
+        }
+
+        var supportDelta = targetSupportY - currentSupportY;
+        return supportDelta >= -verticalConnectivityTolerance - SurfaceHeightTolerance &&
+            supportDelta <= verticalConnectivityTolerance + SurfaceHeightTolerance;
+    }
+
     private static bool TryGetCurrentSupportSurfaceY(
         Collider2D bodyCollider,
         float groundCheckDistance,

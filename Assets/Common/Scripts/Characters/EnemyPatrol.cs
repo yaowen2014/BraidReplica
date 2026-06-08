@@ -9,6 +9,12 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         Right = 1
     }
 
+    public enum PlatformEdgeBehavior
+    {
+        WalkOff = 0,
+        TurnBack = 1
+    }
+
     private struct Snapshot
     {
         public Vector3 Position;
@@ -28,6 +34,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     [SerializeField] private float obstacleCheckDistance = 0.08f;
     [SerializeField] private float verticalConnectivityTolerance = 4f;
     [SerializeField] private float verticalConnectivityProbeInset = 0.05f;
+    [SerializeField] private PlatformEdgeBehavior platformEdgeBehavior = PlatformEdgeBehavior.WalkOff;
     [SerializeField] private HorizontalDirection facingDirection = HorizontalDirection.Left;
     [SerializeField] private SpriteRenderer spriteRenderer;
 
@@ -85,12 +92,21 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         var hasGroundMovementSupport = HasGroundMovementSupport();
         if (hasGroundMovementSupport)
         {
+            var traversedConnectedStepAhead = false;
             if (IsBlockedAhead())
             {
-                if (!TryTraverseConnectedStepAhead())
+                traversedConnectedStepAhead = TryTraverseConnectedStepAhead();
+                if (!traversedConnectedStepAhead)
                 {
                     SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
                 }
+            }
+
+            if (!traversedConnectedStepAhead &&
+                platformEdgeBehavior == PlatformEdgeBehavior.TurnBack &&
+                !HasConnectedGroundAhead())
+            {
+                SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
             }
 
             velocity.x = moveSpeed * GetFacingSign() + GetPlatformCompensationVelocityX();
@@ -295,6 +311,19 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             GetFacingSign(),
             obstacleCheckDistance,
             groundHits,
+            supportHits,
+            ShouldIgnoreGroundHit);
+    }
+
+    private bool HasConnectedGroundAhead()
+    {
+        return GroundConnectivity2D.HasConnectedGroundAhead(
+            bodyCollider,
+            groundCheckDistance,
+            verticalConnectivityTolerance,
+            verticalConnectivityProbeInset,
+            GetFacingSign(),
+            obstacleCheckDistance,
             supportHits,
             ShouldIgnoreGroundHit);
     }
