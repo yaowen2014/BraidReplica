@@ -3,7 +3,8 @@ using UnityEngine;
 [RequireComponent(typeof(BoxCollider2D))]
 public sealed class ClimbableZone : MonoBehaviour
 {
-    private const float AutoAttachCoverageThreshold = 0.9f;
+    private const float AutoAttachAreaCoverageThreshold = 0.35f;
+    private const float AutoAttachHorizontalCoverageThreshold = 0.75f;
 
     public enum ClimbMovementMode
     {
@@ -93,7 +94,14 @@ public sealed class ClimbableZone : MonoBehaviour
 
     public bool MeetsAutoAttachCoverage(Bounds playerBounds)
     {
-        return GetAutoAttachCoverage(playerBounds) >= AutoAttachCoverageThreshold;
+        var areaCoverage = GetAutoAttachCoverage(playerBounds);
+        var horizontalCoverage = GetHorizontalOverlapCoverage(playerBounds);
+        var result = areaCoverage >= AutoAttachAreaCoverageThreshold &&
+                     horizontalCoverage >= AutoAttachHorizontalCoverageThreshold;
+
+        LogClimbDebug(
+            $"MeetsAutoAttachCoverage area={areaCoverage:F2} horizontal={horizontalCoverage:F2} result={result}");
+        return result;
     }
 
     public float GetAutoAttachCoverage(Bounds playerBounds)
@@ -121,6 +129,24 @@ public sealed class ClimbableZone : MonoBehaviour
 
         var overlapArea = overlapWidth * overlapHeight;
         return overlapArea / playerArea;
+    }
+
+    public float GetHorizontalOverlapCoverage(Bounds playerBounds)
+    {
+        EnsureTriggerCollider();
+        if (triggerCollider == null)
+        {
+            return 0f;
+        }
+
+        var overlapWidth = Mathf.Min(playerBounds.max.x, triggerCollider.bounds.max.x) -
+                           Mathf.Max(playerBounds.min.x, triggerCollider.bounds.min.x);
+        if (overlapWidth <= 0f || playerBounds.size.x <= 0f)
+        {
+            return 0f;
+        }
+
+        return overlapWidth / playerBounds.size.x;
     }
 
     public float GetHorizontalSnapX(Bounds playerBounds)

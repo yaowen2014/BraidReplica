@@ -362,12 +362,12 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
                 continue;
             }
 
-            var coverage = zone.GetAutoAttachCoverage(playerBounds);
-            if (coverage < 0.9f)
+            if (!zone.MeetsAutoAttachCoverage(playerBounds))
             {
                 continue;
             }
 
+            var coverage = zone.GetAutoAttachCoverage(playerBounds);
             var centerDistanceSqr = (zone.transform.position - transform.position).sqrMagnitude;
             if (coverage > bestCoverage || (Mathf.Approximately(coverage, bestCoverage) && centerDistanceSqr < bestCenterDistanceSqr))
             {
