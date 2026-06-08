@@ -6,6 +6,7 @@ using System.Collections.Generic;
 public sealed class PlayerController : MonoBehaviour, IRewindable
 {
     private const int MaxClimbZoneOverlapResults = 8;
+    private const float ClimbDownOneWayPlatformPassThroughCheckDistance = 0.08f;
 
     private struct Snapshot
     {
@@ -28,6 +29,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] supportHits = new RaycastHit2D[8];
     private readonly Collider2D[] climbZoneOverlapResults = new Collider2D[MaxClimbZoneOverlapResults];
+    private readonly HashSet<Collider2D> ignoredOneWayPlatformColliders = new();
+    private readonly HashSet<Collider2D> activeOneWayPlatformPassThroughColliders = new();
+    private readonly List<Collider2D> oneWayPlatformCollidersToRestore = new();
 
     private Rigidbody2D body;
     private Collider2D bodyCollider;
@@ -73,6 +77,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private void OnDisable()
     {
+        RestoreIgnoredOneWayPlatformCollisions();
+
         if (TimeRewindManager.Instance != null)
         {
             TimeRewindManager.Instance.Unregister(this);
@@ -156,6 +162,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         if (isClimbing && activeClimbZone != null)
         {
+            UpdateClimbDownOneWayPlatformPassThrough();
             body.gravityScale = 0f;
             body.linearVelocity = activeClimbZone.GetClimbVelocity(horizontalInput, verticalInput);
             jumpQueued = false;
@@ -295,6 +302,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             $"StopClimbing active={GetZoneName(activeClimbZone)} playerPos={transform.position}");
         isClimbing = false;
         body.gravityScale = defaultGravityScale;
+        RestoreIgnoredOneWayPlatformCollisions();
     }
 
     private void QueueClimbDetach(int direction)
@@ -399,6 +407,148 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         LogClimbDebug(
             $"SnapHorizontallyIntoClimbZone zone={zone.name} snappedX={snappedX:F3} " +
             $"playerBounds={bodyCollider.bounds} zoneBounds={GetZoneBounds(zone)}");
+    }
+
+    private void UpdateClimbDownOneWayPlatformPassThrough()
+    {
+        if (bodyCollider == null)
+        {
+            RestoreIgnoredOneWayPlatformCollisions();
+            return;
+        }
+
+        if (!ShouldPassDownThroughOneWayPlatforms())
+        {
+            RestoreIgnoredOneWayPlatformCollisions();
+            return;
+        }
+
+        activeOneWayPlatformPassThroughColliders.Clear();
+
+        var playerBounds = bodyCollider.bounds;
+        var castDistance = Mathf.Max(groundCheckDistance, ClimbDownOneWayPlatformPassThroughCheckDistance);
+        CollectOneWayPlatformPassThroughCandidates(playerBounds, castDistance);
+
+        foreach (var platformCollider in activeOneWayPlatformPassThroughColliders)
+        {
+            if (platformCollider == null || ignoredOneWayPlatformColliders.Contains(platformCollider))
+            {
+                continue;
+            }
+
+            Physics2D.IgnoreCollision(bodyCollider, platformCollider, true);
+            ignoredOneWayPlatformColliders.Add(platformCollider);
+        }
+
+        oneWayPlatformCollidersToRestore.Clear();
+        foreach (var ignoredCollider in ignoredOneWayPlatformColliders)
+        {
+            if (ignoredCollider == null || activeOneWayPlatformPassThroughColliders.Contains(ignoredCollider))
+            {
+                continue;
+            }
+
+            oneWayPlatformCollidersToRestore.Add(ignoredCollider);
+        }
+
+        RestoreQueuedOneWayPlatformCollisions();
+    }
+
+    private bool ShouldPassDownThroughOneWayPlatforms()
+    {
+        return isClimbing && activeClimbZone != null && verticalInput < -0.01f;
+    }
+
+    private void AddOneWayPlatformPassThroughCandidate(Collider2D collider)
+    {
+        if (!IsOneWayPlatformCollider(collider))
+        {
+            return;
+        }
+
+        activeOneWayPlatformPassThroughColliders.Add(collider);
+    }
+
+    private void CollectOneWayPlatformPassThroughCandidates(Bounds playerBounds, float castDistance)
+    {
+        var checkBounds = new Bounds(
+            new Vector3(playerBounds.center.x, playerBounds.center.y - castDistance, playerBounds.center.z),
+            new Vector3(playerBounds.size.x, playerBounds.size.y + castDistance * 2f, playerBounds.size.z));
+
+        var effectors = Object.FindObjectsByType<PlatformEffector2D>(FindObjectsSortMode.None);
+        for (var i = 0; i < effectors.Length; i++)
+        {
+            var effector = effectors[i];
+            if (effector == null || !effector.enabled || !effector.useOneWay)
+            {
+                continue;
+            }
+
+            var colliders = effector.GetComponents<Collider2D>();
+            for (var colliderIndex = 0; colliderIndex < colliders.Length; colliderIndex++)
+            {
+                var collider = colliders[colliderIndex];
+                if (collider == null || !collider.usedByEffector)
+                {
+                    continue;
+                }
+
+                if (checkBounds.Intersects(collider.bounds))
+                {
+                    activeOneWayPlatformPassThroughColliders.Add(collider);
+                }
+            }
+        }
+    }
+
+    private static bool IsOneWayPlatformCollider(Collider2D collider)
+    {
+        if (collider == null || !collider.usedByEffector)
+        {
+            return false;
+        }
+
+        var effector = collider.GetComponent<PlatformEffector2D>() ??
+                       collider.GetComponentInParent<PlatformEffector2D>();
+        return effector != null && effector.enabled && effector.useOneWay;
+    }
+
+    private void RestoreIgnoredOneWayPlatformCollisions()
+    {
+        oneWayPlatformCollidersToRestore.Clear();
+        foreach (var ignoredCollider in ignoredOneWayPlatformColliders)
+        {
+            if (ignoredCollider != null)
+            {
+                oneWayPlatformCollidersToRestore.Add(ignoredCollider);
+            }
+        }
+
+        RestoreQueuedOneWayPlatformCollisions();
+        activeOneWayPlatformPassThroughColliders.Clear();
+    }
+
+    private void RestoreQueuedOneWayPlatformCollisions()
+    {
+        if (bodyCollider == null)
+        {
+            ignoredOneWayPlatformColliders.Clear();
+            oneWayPlatformCollidersToRestore.Clear();
+            return;
+        }
+
+        for (var i = 0; i < oneWayPlatformCollidersToRestore.Count; i++)
+        {
+            var platformCollider = oneWayPlatformCollidersToRestore[i];
+            if (platformCollider != null)
+            {
+                Physics2D.IgnoreCollision(bodyCollider, platformCollider, false);
+            }
+
+            ignoredOneWayPlatformColliders.Remove(platformCollider);
+        }
+
+        oneWayPlatformCollidersToRestore.Clear();
     }
 
     private void LogClimbDebug(string message)
@@ -531,12 +681,14 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         detachFromClimbQueued = false;
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
+        RestoreIgnoredOneWayPlatformCollisions();
     }
 
     public void OnRewindEnd()
     {
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
+        RestoreIgnoredOneWayPlatformCollisions();
     }
 
     private bool IsGrounded()
@@ -593,6 +745,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         jumpQueued = false;
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
+        RestoreIgnoredOneWayPlatformCollisions();
         body.linearVelocity = Vector2.zero;
         body.angularVelocity = 0f;
         body.simulated = false;
