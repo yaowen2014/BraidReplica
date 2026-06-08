@@ -1,31 +1,25 @@
 using UnityEngine;
 
 [RequireComponent(typeof(Collider2D), typeof(SpriteRenderer))]
-public sealed class KC003KeyPickup : MonoBehaviour, IRewindable
+public sealed class KeyDoor : MonoBehaviour, IRewindable
 {
     private struct Snapshot
     {
-        public bool IsCollected;
+        public bool IsOpen;
         public bool ColliderEnabled;
         public bool SpriteVisible;
     }
 
     private RewindBuffer<Snapshot> buffer;
-    private Collider2D triggerCollider;
+    private Collider2D doorCollider;
     private SpriteRenderer spriteRenderer;
 
-    public bool IsCollected { get; private set; }
+    public bool IsOpen { get; private set; }
 
     private void Awake()
     {
-        triggerCollider = GetComponent<Collider2D>();
+        doorCollider = GetComponent<Collider2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
-
-        if (triggerCollider != null)
-        {
-            triggerCollider.isTrigger = true;
-        }
-
         EnsureBuffer();
     }
 
@@ -47,14 +41,14 @@ public sealed class KC003KeyPickup : MonoBehaviour, IRewindable
         }
     }
 
-    private void OnTriggerEnter2D(Collider2D other)
+    private void OnCollisionEnter2D(Collision2D collision)
     {
-        TryCollect(other);
+        TryOpen(collision.gameObject);
     }
 
-    private void OnTriggerStay2D(Collider2D other)
+    private void OnCollisionStay2D(Collision2D collision)
     {
-        TryCollect(other);
+        TryOpen(collision.gameObject);
     }
 
     public void CaptureSnapshot()
@@ -67,8 +61,8 @@ public sealed class KC003KeyPickup : MonoBehaviour, IRewindable
 
         var snapshot = new Snapshot
         {
-            IsCollected = IsCollected,
-            ColliderEnabled = triggerCollider != null && triggerCollider.enabled,
+            IsOpen = IsOpen,
+            ColliderEnabled = doorCollider != null && doorCollider.enabled,
             SpriteVisible = spriteRenderer != null && spriteRenderer.enabled
         };
         buffer.Push(in snapshot);
@@ -96,11 +90,11 @@ public sealed class KC003KeyPickup : MonoBehaviour, IRewindable
 
     private void ApplySnapshot(in Snapshot snapshot)
     {
-        IsCollected = snapshot.IsCollected;
+        IsOpen = snapshot.IsOpen;
 
-        if (triggerCollider != null)
+        if (doorCollider != null)
         {
-            triggerCollider.enabled = snapshot.ColliderEnabled;
+            doorCollider.enabled = snapshot.ColliderEnabled;
         }
 
         if (spriteRenderer != null)
@@ -117,25 +111,25 @@ public sealed class KC003KeyPickup : MonoBehaviour, IRewindable
     {
     }
 
-    private void TryCollect(Collider2D other)
+    private void TryOpen(GameObject other)
     {
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && manager.IsRewindingFor(this)) || IsCollected)
+        if ((manager != null && manager.IsRewindingFor(this)) || IsOpen)
         {
             return;
         }
 
-        var keyState = other.GetComponent<KC003PlayerKeyState>();
-        if (keyState == null || !keyState.TryAcquireKey())
+        var keyState = other.GetComponent<PlayerKeyState>();
+        if (keyState == null || !keyState.ConsumeKey())
         {
             return;
         }
 
-        IsCollected = true;
+        IsOpen = true;
 
-        if (triggerCollider != null)
+        if (doorCollider != null)
         {
-            triggerCollider.enabled = false;
+            doorCollider.enabled = false;
         }
 
         if (spriteRenderer != null)

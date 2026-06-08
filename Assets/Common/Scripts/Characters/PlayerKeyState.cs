@@ -1,8 +1,10 @@
 using UnityEngine;
 
 [RequireComponent(typeof(PlayerController))]
-public sealed class KC003PlayerKeyState : MonoBehaviour, IRewindable
+public sealed class PlayerKeyState : MonoBehaviour, IRewindable
 {
+    private const string KeyMarkerName = "KeyMarker";
+
     private struct Snapshot
     {
         public bool HasKey;
@@ -123,10 +125,10 @@ public sealed class KC003PlayerKeyState : MonoBehaviour, IRewindable
             return;
         }
 
-        var marker = transform.Find("KC003KeyMarker");
+        var marker = transform.Find(KeyMarkerName);
         if (marker == null)
         {
-            var markerObject = new GameObject("KC003KeyMarker");
+            var markerObject = new GameObject(KeyMarkerName);
             marker = markerObject.transform;
             marker.SetParent(transform, false);
         }
@@ -180,7 +182,7 @@ public sealed class KC003PlayerKeyState : MonoBehaviour, IRewindable
 
     private void TrySyncMarkerAppearanceFromSceneKey()
     {
-        var keyPickup = FindObjectOfType<KC003KeyPickup>();
+        var keyPickup = FindFirstObjectByType<KeyPickup>();
         if (keyPickup == null)
         {
             return;

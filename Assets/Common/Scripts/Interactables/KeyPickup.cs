@@ -1,25 +1,31 @@
 using UnityEngine;
 
 [RequireComponent(typeof(Collider2D), typeof(SpriteRenderer))]
-public sealed class KC003Door : MonoBehaviour, IRewindable
+public sealed class KeyPickup : MonoBehaviour, IRewindable
 {
     private struct Snapshot
     {
-        public bool IsOpen;
+        public bool IsCollected;
         public bool ColliderEnabled;
         public bool SpriteVisible;
     }
 
     private RewindBuffer<Snapshot> buffer;
-    private Collider2D doorCollider;
+    private Collider2D triggerCollider;
     private SpriteRenderer spriteRenderer;
 
-    public bool IsOpen { get; private set; }
+    public bool IsCollected { get; private set; }
 
     private void Awake()
     {
-        doorCollider = GetComponent<Collider2D>();
+        triggerCollider = GetComponent<Collider2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+
+        if (triggerCollider != null)
+        {
+            triggerCollider.isTrigger = true;
+        }
+
         EnsureBuffer();
     }
 
@@ -41,14 +47,14 @@ public sealed class KC003Door : MonoBehaviour, IRewindable
         }
     }
 
-    private void OnCollisionEnter2D(Collision2D collision)
+    private void OnTriggerEnter2D(Collider2D other)
     {
-        TryOpen(collision.gameObject);
+        TryCollect(other);
     }
 
-    private void OnCollisionStay2D(Collision2D collision)
+    private void OnTriggerStay2D(Collider2D other)
     {
-        TryOpen(collision.gameObject);
+        TryCollect(other);
     }
 
     public void CaptureSnapshot()
@@ -61,8 +67,8 @@ public sealed class KC003Door : MonoBehaviour, IRewindable
 
         var snapshot = new Snapshot
         {
-            IsOpen = IsOpen,
-            ColliderEnabled = doorCollider != null && doorCollider.enabled,
+            IsCollected = IsCollected,
+            ColliderEnabled = triggerCollider != null && triggerCollider.enabled,
             SpriteVisible = spriteRenderer != null && spriteRenderer.enabled
         };
         buffer.Push(in snapshot);
@@ -90,11 +96,11 @@ public sealed class KC003Door : MonoBehaviour, IRewindable
 
     private void ApplySnapshot(in Snapshot snapshot)
     {
-        IsOpen = snapshot.IsOpen;
+        IsCollected = snapshot.IsCollected;
 
-        if (doorCollider != null)
+        if (triggerCollider != null)
         {
-            doorCollider.enabled = snapshot.ColliderEnabled;
+            triggerCollider.enabled = snapshot.ColliderEnabled;
         }
 
         if (spriteRenderer != null)
@@ -111,25 +117,25 @@ public sealed class KC003Door : MonoBehaviour, IRewindable
     {
     }
 
-    private void TryOpen(GameObject other)
+    private void TryCollect(Collider2D other)
     {
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && manager.IsRewindingFor(this)) || IsOpen)
+        if ((manager != null && manager.IsRewindingFor(this)) || IsCollected)
         {
             return;
         }
 
-        var keyState = other.GetComponent<KC003PlayerKeyState>();
-        if (keyState == null || !keyState.ConsumeKey())
+        var keyState = other.GetComponent<PlayerKeyState>();
+        if (keyState == null || !keyState.TryAcquireKey())
         {
             return;
         }
 
-        IsOpen = true;
+        IsCollected = true;
 
-        if (doorCollider != null)
+        if (triggerCollider != null)
         {
-            doorCollider.enabled = false;
+            triggerCollider.enabled = false;
         }
 
         if (spriteRenderer != null)
