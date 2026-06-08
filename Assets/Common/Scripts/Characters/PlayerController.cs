@@ -13,9 +13,12 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         public bool IsDead;
         public bool ColliderEnabled;
         public bool SpriteVisible;
+        public float PlayerDrivenHorizontalVelocity;
     }
 
     [SerializeField] private float moveSpeed = 6.5f;
+    [SerializeField, Min(0f)] private float horizontalAcceleration = 30f;
+    [SerializeField, Min(0f)] private float horizontalDeceleration = 40f;
     [SerializeField] private float jumpVelocity = 9.5f;
     [SerializeField] private float stompBounceVelocity = 6.5f;
     [SerializeField] private float groundCheckDistance = 0.12f;
@@ -40,6 +43,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private RewindBuffer<Snapshot> buffer;
     private float horizontalInput;
     private float verticalInput;
+    private float playerDrivenHorizontalVelocity;
     private bool jumpQueued;
     private bool isDead;
     private bool isClimbing;
@@ -176,6 +180,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
+        UpdatePlayerDrivenHorizontalVelocity();
         var horizontalSign = GetGroundConnectivityHorizontalSign();
         var grounded = GroundConnectivity2D.HasContinuousGroundSupport(
             body,
@@ -223,6 +228,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     public bool EnableClimbDebug => enableClimbDebug;
     public bool HasActiveHorizontalInput => Mathf.Abs(horizontalInput) > 0.01f;
     public float InputDrivenHorizontalSpeed => horizontalInput * moveSpeed;
+    public float PlayerDrivenHorizontalSpeed => playerDrivenHorizontalVelocity;
     public float PlatformCompensationSpeed => GetPlatformCompensationVelocityX();
     public bool HasGroundMovementSupport => hasGroundMovementSupport;
 
@@ -296,6 +302,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         detachFromClimbQueued = false;
         detachDirection = 0;
         jumpQueued = false;
+        playerDrivenHorizontalVelocity = 0f;
         SnapHorizontallyIntoClimbZone(zone);
         body.gravityScale = 0f;
         body.linearVelocity = Vector2.zero;
@@ -310,6 +317,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             $"StopClimbing active={GetZoneName(activeClimbZone)} playerPos={transform.position}");
         isClimbing = false;
         activeClimbZone = null;
+        playerDrivenHorizontalVelocity = 0f;
         ClearClimbAlignmentAssist();
         body.gravityScale = defaultGravityScale;
         RestoreIgnoredOneWayPlatformCollisions();
@@ -340,6 +348,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         var velocity = body.linearVelocity;
         velocity.x = detachDirection * zone.DetachHorizontalSpeed;
         velocity.y = 0f;
+        playerDrivenHorizontalVelocity = velocity.x;
         body.linearVelocity = velocity;
         LogClimbDebug(
             $"ApplyQueuedClimbDetach zone={zone.name} direction={detachDirection} velocity={velocity} " +
@@ -534,10 +543,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private float GetEffectiveGroundHorizontalVelocity()
     {
-        var inputDrivenVelocity = InputDrivenHorizontalSpeed;
-        if (Mathf.Abs(inputDrivenVelocity) > 0.01f || climbAlignmentAssistZone == null || body == null)
+        if (Mathf.Abs(playerDrivenHorizontalVelocity) > 0.01f || climbAlignmentAssistZone == null || body == null)
         {
-            return inputDrivenVelocity;
+            return playerDrivenHorizontalVelocity;
         }
 
         var maxAssistStep = moveSpeed * Time.fixedDeltaTime;
@@ -553,6 +561,16 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         return climbAlignmentAssistDirection * moveSpeed;
+    }
+
+    private void UpdatePlayerDrivenHorizontalVelocity()
+    {
+        var targetVelocity = horizontalInput * moveSpeed;
+        var acceleration = Mathf.Abs(horizontalInput) > 0.01f ? horizontalAcceleration : horizontalDeceleration;
+        playerDrivenHorizontalVelocity = Mathf.MoveTowards(
+            playerDrivenHorizontalVelocity,
+            targetVelocity,
+            Mathf.Max(0f, acceleration) * Time.fixedDeltaTime);
     }
 
     private Vector2 ConstrainClimbVelocityToZoneBounds(Vector2 climbVelocity)
@@ -828,7 +846,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         {
             IsDead = isDead,
             ColliderEnabled = bodyCollider != null && bodyCollider.enabled,
-            SpriteVisible = spriteRenderer != null && spriteRenderer.enabled
+            SpriteVisible = spriteRenderer != null && spriteRenderer.enabled,
+            PlayerDrivenHorizontalVelocity = playerDrivenHorizontalVelocity
         });
     }
 
@@ -855,6 +874,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private void ApplySnapshot(in Snapshot snapshot)
     {
         isDead = snapshot.IsDead;
+        playerDrivenHorizontalVelocity = snapshot.PlayerDrivenHorizontalVelocity;
 
         if (bodyCollider != null)
         {
@@ -872,6 +892,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         horizontalInput = 0f;
         verticalInput = 0f;
         jumpQueued = false;
+        playerDrivenHorizontalVelocity = 0f;
         detachFromClimbQueued = false;
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
@@ -939,6 +960,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         isDead = true;
         horizontalInput = 0f;
         jumpQueued = false;
+        playerDrivenHorizontalVelocity = 0f;
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
@@ -994,7 +1016,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return -1;
         }
 
-        var effectiveHorizontalVelocity = body != null ? body.linearVelocity.x : 0f;
+        var effectiveHorizontalVelocity = GetEffectiveGroundHorizontalVelocity();
         if (effectiveHorizontalVelocity > 0.01f)
         {
             return 1;

@@ -185,15 +185,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8755170889775462940, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
       propertyPath: m_LocalScale.y
-      value: 1.2275
+      value: 0.8986516
       objectReference: {fileID: 0}
     - target: {fileID: 8755170889775462940, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: 0.12
       objectReference: {fileID: 0}
     - target: {fileID: 8755170889775462940, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0.1137
+      value: 0.1241
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -344,11 +344,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8434934228153400940, guid: e0c697895745b9d49ba389fa4000990b, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -7.5416
+      value: -7.5316005
       objectReference: {fileID: 0}
     - target: {fileID: 8434934228153400940, guid: e0c697895745b9d49ba389fa4000990b, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -0.73
+      value: -0.16000003
       objectReference: {fileID: 0}
     - target: {fileID: 8434934228153400940, guid: e0c697895745b9d49ba389fa4000990b, type: 3}
       propertyPath: m_LocalPosition.z
@@ -405,11 +405,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8434934228153400940, guid: e0c697895745b9d49ba389fa4000990b, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 5.71
+      value: 5.72
       objectReference: {fileID: 0}
     - target: {fileID: 8434934228153400940, guid: e0c697895745b9d49ba389fa4000990b, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -0.75
+      value: -0.18
       objectReference: {fileID: 0}
     - target: {fileID: 8434934228153400940, guid: e0c697895745b9d49ba389fa4000990b, type: 3}
       propertyPath: m_LocalPosition.z
@@ -575,7 +575,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8755170889775462940, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
       propertyPath: m_LocalScale.y
-      value: 1
+      value: 0.8019
       objectReference: {fileID: 0}
     - target: {fileID: 8755170889775462940, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
       propertyPath: m_LocalPosition.x
@@ -583,7 +583,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8755170889775462940, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0
+      value: -0.099
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -656,7 +656,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8755170889775462940, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
       propertyPath: m_LocalScale.y
-      value: 1
+      value: 1.0753
       objectReference: {fileID: 0}
     - target: {fileID: 8755170889775462940, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
       propertyPath: m_LocalPosition.x
@@ -664,7 +664,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8755170889775462940, guid: a86aeb4365025c64b835a1ee538e3ec5, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 0
+      value: 0.0376
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -748,6 +748,7 @@ GameObject:
   - component: {fileID: 1041277179}
   - component: {fileID: 1041277178}
   - component: {fileID: 1041277181}
+  - component: {fileID: 1041277182}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -842,8 +843,52 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CameraFollowPlayer2D
   target: {fileID: 1361146632}
-  leftBoundaryX: -12
-  rightBoundaryX: 12
+  leftBoundaryX: -5
+  rightBoundaryX: 5
+--- !u!114 &1041277182
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1041277177}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a79441f348de89743a2939f4d699eac1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalCameraData
+  m_RenderShadows: 1
+  m_RequiresDepthTextureOption: 2
+  m_RequiresOpaqueTextureOption: 2
+  m_CameraType: 0
+  m_Cameras: []
+  m_RendererIndex: -1
+  m_VolumeLayerMask:
+    serializedVersion: 2
+    m_Bits: 1
+  m_VolumeTrigger: {fileID: 0}
+  m_VolumeFrameworkUpdateModeOption: 2
+  m_RenderPostProcessing: 0
+  m_Antialiasing: 0
+  m_AntialiasingQuality: 2
+  m_StopNaN: 0
+  m_Dithering: 0
+  m_ClearDepth: 1
+  m_AllowXRRendering: 1
+  m_AllowHDROutput: 1
+  m_UseScreenCoordOverride: 0
+  m_ScreenSizeOverride: {x: 0, y: 0, z: 0, w: 0}
+  m_ScreenCoordScaleBias: {x: 0, y: 0, z: 0, w: 0}
+  m_RequiresDepthTexture: 0
+  m_RequiresColorTexture: 0
+  m_TaaSettings:
+    m_Quality: 3
+    m_FrameInfluence: 0.1
+    m_JitterScale: 1
+    m_MipBias: 0
+    m_VarianceClampScale: 0.9
+    m_ContrastAdaptiveSharpening: 0
+  m_Version: 2
 --- !u!1001 &1284217859
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -866,11 +911,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6023022908802966497, guid: 6642de99e9230b840b07d875f761644c, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -2.5918
+      value: -2.5818002
       objectReference: {fileID: 0}
     - target: {fileID: 6023022908802966497, guid: 6642de99e9230b840b07d875f761644c, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -0.7375
+      value: -0.16750002
       objectReference: {fileID: 0}
     - target: {fileID: 6023022908802966497, guid: 6642de99e9230b840b07d875f761644c, type: 3}
       propertyPath: m_LocalPosition.z

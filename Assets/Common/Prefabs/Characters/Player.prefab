@@ -194,8 +194,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 59afeffc2d3596e45be07a6bdb77dc2e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KC002PlayerController
-  moveSpeed: 6.5
-  jumpVelocity: 9.5
+  moveSpeed: 5
+  horizontalAcceleration: 10
+  horizontalDeceleration: 25
+  jumpVelocity: 8
   stompBounceVelocity: 6.5
   groundCheckDistance: 0.12
   verticalConnectivityTolerance: 0.1

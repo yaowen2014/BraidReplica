@@ -29,7 +29,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
             return;
         }
 
-        var moveSpeed = Mathf.Abs(GetInputDrivenHorizontalSpeed());
+        var moveSpeed = Mathf.Abs(GetPlayerDrivenHorizontalSpeed());
         var grounded = IsGrounded();
         var climbing = IsClimbing();
 
@@ -54,14 +54,14 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         return GetPlayerBoolProperty("IsClimbing", false);
     }
 
-    private float GetInputDrivenHorizontalSpeed()
+    private float GetPlayerDrivenHorizontalSpeed()
     {
-        return GetPlayerFloatProperty("InputDrivenHorizontalSpeed", body != null ? body.linearVelocity.x : 0f);
+        return GetPlayerFloatProperty("PlayerDrivenHorizontalSpeed", body != null ? body.linearVelocity.x : 0f);
     }
 
     private float GetFacingHorizontalSpeed()
     {
-        return GetPlayerFloatProperty("InputDrivenHorizontalSpeed", body != null ? body.linearVelocity.x : 0f);
+        return GetPlayerFloatProperty("PlayerDrivenHorizontalSpeed", body != null ? body.linearVelocity.x : 0f);
     }
 
     private bool GetPlayerBoolProperty(string propertyName, bool defaultValue)
