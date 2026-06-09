@@ -121,7 +121,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 6, y: -1.5, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 0.6, y: 0.6, z: 0.6}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 6554255702969909724}
@@ -167,13 +167,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KC002EnemyPatrol
   moveSpeed: 2.5
-  leftBoundary: -9
-  rightResetX: 9
-  wrapAtBoundary: 1
   groundCheckDistance: 0.12
   obstacleCheckDistance: 0.08
   verticalConnectivityTolerance: 0.1
   verticalConnectivityProbeInset: 0.05
+  platformEdgeBehavior: 0
   facingDirection: -1
   spriteRenderer: {fileID: 2172261202175658576}
 --- !u!95 &755409725504921648
@@ -232,5 +230,5 @@ CircleCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 0, y: -0.07839531}
-  m_Radius: 0.4216047
+  m_Offset: {x: -0.0040213265, y: -0.05828728}
+  m_Radius: 0.34921646
