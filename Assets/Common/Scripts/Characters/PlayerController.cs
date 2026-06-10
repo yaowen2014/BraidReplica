@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Serialization;
 using System.Collections.Generic;
 
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D), typeof(RewindableRigidbody2D))]
@@ -20,7 +21,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField, Min(0f)] private float horizontalAcceleration = 30f;
     [SerializeField, Min(0f)] private float horizontalDeceleration = 40f;
     [SerializeField] private float jumpVelocity = 9.5f;
-    [SerializeField] private float stompBounceVelocity = 6.5f;
+    [FormerlySerializedAs("stompBounceVelocity")]
+    [SerializeField] private float minimumStompVerticalSpeed = 6.5f;
     [SerializeField] private float groundCheckDistance = 0.12f;
     [SerializeField] private float verticalConnectivityTolerance = 4f;
     [SerializeField] private float verticalConnectivityProbeInset = 0.05f;
@@ -56,6 +58,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private float climbAlignmentAssistTargetX;
     private bool hasGroundMovementSupport;
     private bool hadGroundMovementSupportLastFrame;
+    private float maxFallSpeedSinceUngrounded;
 
     private void Awake()
     {
@@ -84,6 +87,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private void OnDisable()
     {
+        ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
 
         if (TimeRewindManager.Instance != null)
@@ -176,6 +180,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             jumpQueued = false;
             hasGroundMovementSupport = false;
             hadGroundMovementSupportLastFrame = false;
+            ResetAirborneFallSpeedCache();
             UpdateVisuals();
             return;
         }
@@ -192,7 +197,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             horizontalSign,
             verticalConnectivityProbeInset,
             groundHits,
-            supportHits);
+            supportHits,
+            ShouldIgnoreGroundHit);
 
         if (grounded && horizontalSign != 0)
         {
@@ -204,7 +210,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
                 verticalConnectivityProbeInset,
                 horizontalSign,
                 verticalConnectivityProbeInset,
-                supportHits);
+                supportHits,
+                ShouldIgnoreGroundHit);
         }
 
         var velocity = body.linearVelocity;
@@ -215,6 +222,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             velocity.y = jumpVelocity;
         }
 
+        UpdateAirborneFallSpeedCache(grounded, velocity.y);
         body.linearVelocity = velocity;
         jumpQueued = false;
         body.gravityScale = defaultGravityScale;
@@ -225,12 +233,15 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     }
 
     public bool IsClimbing => isClimbing;
+    public bool IsAirborne => !isClimbing && !hasGroundMovementSupport;
+    public bool IsJumping => IsAirborne;
     public bool EnableClimbDebug => enableClimbDebug;
     public bool HasActiveHorizontalInput => Mathf.Abs(horizontalInput) > 0.01f;
     public float InputDrivenHorizontalSpeed => horizontalInput * moveSpeed;
     public float PlayerDrivenHorizontalSpeed => playerDrivenHorizontalVelocity;
     public float PlatformCompensationSpeed => GetPlatformCompensationVelocityX();
     public bool HasGroundMovementSupport => hasGroundMovementSupport;
+    public float MaxFallSpeedSinceUngrounded => maxFallSpeedSinceUngrounded;
 
     private void UpdateClimbState()
     {
@@ -303,6 +314,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         detachDirection = 0;
         jumpQueued = false;
         playerDrivenHorizontalVelocity = 0f;
+        ResetAirborneFallSpeedCache();
         SnapHorizontallyIntoClimbZone(zone);
         body.gravityScale = 0f;
         body.linearVelocity = Vector2.zero;
@@ -319,6 +331,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         activeClimbZone = null;
         playerDrivenHorizontalVelocity = 0f;
         ClearClimbAlignmentAssist();
+        ResetAirborneFallSpeedCache();
         body.gravityScale = defaultGravityScale;
         RestoreIgnoredOneWayPlatformCollisions();
     }
@@ -350,6 +363,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         velocity.y = 0f;
         playerDrivenHorizontalVelocity = velocity.x;
         body.linearVelocity = velocity;
+        ResetAirborneFallSpeedCache();
         LogClimbDebug(
             $"ApplyQueuedClimbDetach zone={zone.name} direction={detachDirection} velocity={velocity} " +
             $"playerPos={transform.position} zoneBounds={GetZoneBounds(zone)}");
@@ -875,6 +889,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     {
         isDead = snapshot.IsDead;
         playerDrivenHorizontalVelocity = snapshot.PlayerDrivenHorizontalVelocity;
+        ResetAirborneFallSpeedCache();
 
         if (bodyCollider != null)
         {
@@ -897,6 +912,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
+        ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
     }
 
@@ -905,17 +921,23 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
+        ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
+    }
+
+    public void ClearAirborneFallSpeedCache()
+    {
+        ResetAirborneFallSpeedCache();
     }
 
     private bool IsGrounded()
     {
-        return GroundConnectivity2D.IsGrounded(bodyCollider, groundCheckDistance, groundHits);
+        return GroundConnectivity2D.IsGrounded(bodyCollider, groundCheckDistance, groundHits, ShouldIgnoreGroundHit);
     }
 
     private bool IsStompCollision(Collision2D collision, EnemyPatrol enemy)
     {
-        if (body.linearVelocity.y > 0.05f)
+        if (!IsAirborne)
         {
             return false;
         }
@@ -927,10 +949,6 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         var playerBottom = bodyCollider.bounds.min.y;
-        if (playerBottom < enemyCollider.bounds.center.y)
-        {
-            return false;
-        }
 
         foreach (var contact in collision.contacts)
         {
@@ -946,8 +964,10 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private void BounceAfterStomp()
     {
         var velocity = body.linearVelocity;
-        velocity.y = stompBounceVelocity;
+        Debug.Log($"[BounceAfterStomp]: maxFallSpeedSinceUngrounded: {maxFallSpeedSinceUngrounded}");
+        velocity.y = Mathf.Max(minimumStompVerticalSpeed, maxFallSpeedSinceUngrounded);
         body.linearVelocity = velocity;
+        ResetAirborneFallSpeedCache();
     }
 
     public void Die()
@@ -964,6 +984,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
+        ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
         body.linearVelocity = Vector2.zero;
         body.angularVelocity = 0f;
@@ -1028,5 +1049,35 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         return 0;
+    }
+
+    private bool ShouldIgnoreGroundHit(Collider2D collider)
+    {
+        if (collider == null)
+        {
+            return false;
+        }
+
+        return collider.GetComponent<EnemyPatrol>() != null ||
+               collider.GetComponentInParent<EnemyPatrol>() != null;
+    }
+
+    private void UpdateAirborneFallSpeedCache(bool grounded, float verticalVelocity)
+    {
+        if (grounded || isClimbing)
+        {
+            ResetAirborneFallSpeedCache();
+            return;
+        }
+
+        if (verticalVelocity < 0f)
+        {
+            maxFallSpeedSinceUngrounded = Mathf.Max(maxFallSpeedSinceUngrounded, -verticalVelocity);
+        }
+    }
+
+    private void ResetAirborneFallSpeedCache()
+    {
+        maxFallSpeedSinceUngrounded = 0f;
     }
 }

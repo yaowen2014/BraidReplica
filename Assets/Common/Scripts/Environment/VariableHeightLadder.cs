@@ -153,7 +153,9 @@ public sealed class VariableHeightLadder : MonoBehaviour
         var collider = GetComponent<BoxCollider2D>();
         collider.isTrigger = true;
 
-        var colliderHeight = totalVisualHeight + extraClimbZoneHeight;
+        var visualHeightScale = visualRoot != null ? Mathf.Abs(visualRoot.localScale.y) : 1f;
+        var scaledVisualHeight = totalVisualHeight * visualHeightScale;
+        var colliderHeight = scaledVisualHeight + extraClimbZoneHeight;
         collider.size = new Vector2(climbZoneWidth, colliderHeight);
         collider.offset = climbZoneOffset + new Vector2(0f, colliderHeight * 0.5f);
     }

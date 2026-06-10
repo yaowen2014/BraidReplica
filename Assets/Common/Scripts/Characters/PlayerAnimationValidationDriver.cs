@@ -117,6 +117,11 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         var hitCount = bodyCollider.Cast(Vector2.down, filter, groundHits, groundCheckDistance);
         for (var i = 0; i < hitCount; i++)
         {
+            if (ShouldIgnoreGroundHit(groundHits[i].collider))
+            {
+                continue;
+            }
+
             if (groundHits[i].normal.y > 0.2f)
             {
                 return true;
@@ -124,5 +129,16 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         }
 
         return false;
+    }
+
+    private static bool ShouldIgnoreGroundHit(Collider2D collider)
+    {
+        if (collider == null)
+        {
+            return false;
+        }
+
+        return collider.GetComponent<EnemyPatrol>() != null ||
+               collider.GetComponentInParent<EnemyPatrol>() != null;
     }
 }

@@ -1,9 +1,11 @@
 using UnityEngine;
+using UnityEngine.Serialization;
 
 [RequireComponent(typeof(Collider2D))]
 public sealed class KC002StompEnemy : MonoBehaviour
 {
-    [SerializeField] private float stompBounceVelocity = 7f;
+    [FormerlySerializedAs("stompBounceVelocity")]
+    [SerializeField] private float minimumStompVerticalSpeed = 7f;
 
     private EnemyPatrol enemy;
     private Collider2D enemyCollider;
@@ -24,6 +26,7 @@ public sealed class KC002StompEnemy : MonoBehaviour
 
         var playerBody = collision.gameObject.GetComponent<Rigidbody2D>();
         var playerCollider = collision.gameObject.GetComponent<Collider2D>();
+        var playerController = collision.gameObject.GetComponent<PlayerController>();
 
         if (playerBody == null || playerCollider == null || enemyCollider == null)
         {
@@ -31,10 +34,26 @@ public sealed class KC002StompEnemy : MonoBehaviour
         }
 
         var playerBottom = playerCollider.bounds.min.y;
-        if (playerBody.linearVelocity.y > 0.05f || playerBottom < enemyCollider.bounds.center.y)
+        if (playerController != null)
+        {
+            if (!playerController.IsAirborne)
+            {
+                return;
+            }
+        }
+        else if (playerBody.linearVelocity.y > 0.05f)
         {
             return;
         }
+
+        if (playerBottom < enemyCollider.bounds.center.y)
+        {
+            return;
+        }
+
+        var fallSpeed = playerController != null
+            ? playerController.MaxFallSpeedSinceUngrounded
+            : Mathf.Max(0f, -playerBody.linearVelocity.y);
 
         foreach (var contact in collision.contacts)
         {
@@ -42,8 +61,9 @@ public sealed class KC002StompEnemy : MonoBehaviour
             {
                 enemy.Die();
                 var velocity = playerBody.linearVelocity;
-                velocity.y = stompBounceVelocity;
+                velocity.y = Mathf.Max(minimumStompVerticalSpeed, fallSpeed);
                 playerBody.linearVelocity = velocity;
+                playerController?.ClearAirborneFallSpeedCache();
                 return;
             }
         }
