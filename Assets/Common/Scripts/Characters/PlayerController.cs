@@ -60,6 +60,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private bool hadGroundMovementSupportLastFrame;
     private float maxFallSpeedSinceUngrounded;
 
+    public bool IsDead => isDead;
+
     private void Awake()
     {
         body = GetComponent<Rigidbody2D>();

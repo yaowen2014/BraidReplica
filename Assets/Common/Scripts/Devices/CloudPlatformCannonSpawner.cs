@@ -63,7 +63,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
         ResolveReferences();
         CleanupSpawnedPlatforms();
         var manager = TimeRewindManager.Instance;
-        if (manager != null && manager.IsRewindingFor(this))
+        if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
         {
             return;
         }

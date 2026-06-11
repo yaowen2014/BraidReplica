@@ -24,6 +24,7 @@ public sealed class TimeRewindManager : MonoBehaviour
     private Image overlayImage;
     private Text overlayText;
     private bool isRewinding;
+    private bool isDeathFreezeActive;
     private int currentTimeSpeed;
     private int timelineFrameCount;
     private int currentTimelineFrameIndex = -1;
@@ -31,10 +32,14 @@ public sealed class TimeRewindManager : MonoBehaviour
     public static TimeRewindManager Instance { get; private set; }
 
     public bool IsRewinding => isRewinding;
-    public bool IsTimeControlActive => isRewinding;
+    public bool IsDeathFreezeActive => isDeathFreezeActive;
+    public bool IsWorldSimulationPaused => isRewinding || isDeathFreezeActive;
+    public bool IsNormalTimeFlowActive => !IsWorldSimulationPaused;
+    public bool IsTimeControlActive => IsWorldSimulationPaused;
     public int CurrentTimeSpeed => currentTimeSpeed;
     public int BufferCapacity => Mathf.Max(1, Mathf.CeilToInt(rewindDurationSeconds / Time.fixedDeltaTime));
     public bool IsRewindingFor(Component component) => isRewinding && !ShouldIgnore(component);
+    public bool ShouldAdvanceWorldSimulation(Component component) => !IsWorldSimulationPaused;
 
     private void Awake()
     {
@@ -45,6 +50,7 @@ public sealed class TimeRewindManager : MonoBehaviour
         }
 
         Instance = this;
+        EnsureDeathFreezeController();
         EnsureOverlayUI();
         UpdateOverlayVisuals();
     }
@@ -119,11 +125,32 @@ public sealed class TimeRewindManager : MonoBehaviour
         UpdateOverlayVisuals();
     }
 
+    public void SetDeathFreezeActive(bool shouldFreeze)
+    {
+        if (shouldFreeze == isDeathFreezeActive)
+        {
+            return;
+        }
+
+        isDeathFreezeActive = shouldFreeze;
+        if (isDeathFreezeActive && !isRewinding)
+        {
+            currentTimeSpeed = 0;
+        }
+
+        UpdateOverlayVisuals();
+    }
+
     private void FixedUpdate()
     {
         if (isRewinding)
         {
             ApplyTimeControlStep();
+            return;
+        }
+
+        if (isDeathFreezeActive)
+        {
             return;
         }
 
@@ -323,6 +350,14 @@ public sealed class TimeRewindManager : MonoBehaviour
     private static Font LoadBuiltinFont()
     {
         return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    }
+
+    private void EnsureDeathFreezeController()
+    {
+        if (GetComponent<PlayerDeathWorldFreezeController>() == null)
+        {
+            gameObject.AddComponent<PlayerDeathWorldFreezeController>();
+        }
     }
 
     private static void StretchToFullScreen(RectTransform rectTransform)

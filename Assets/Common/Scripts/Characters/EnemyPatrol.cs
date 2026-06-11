@@ -83,9 +83,21 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     {
         EnsureReferences();
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && manager.IsRewindingFor(this)) || IsDead || !isPresentInTimeline)
+        if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
         {
+            ApplyTimeControlPauseState();
             return;
+        }
+
+        if (IsDead || !isPresentInTimeline)
+        {
+            ApplyTimeControlPauseState();
+            return;
+        }
+
+        if (!body.simulated)
+        {
+            body.simulated = rewindEndSimulatedState;
         }
 
         var velocity = body.linearVelocity;
@@ -272,16 +284,30 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     public void OnRewindStart()
     {
         EnsureReferences();
-        body.linearVelocity = Vector2.zero;
-        body.angularVelocity = 0f;
-        body.simulated = false;
-        hadGroundMovementSupportLastFrame = false;
+        ApplyTimeControlPauseState();
     }
 
     public void OnRewindEnd()
     {
         EnsureReferences();
-        body.simulated = rewindEndSimulatedState && !IsDead && isPresentInTimeline;
+        var manager = TimeRewindManager.Instance;
+        body.simulated = rewindEndSimulatedState &&
+            !IsDead &&
+            isPresentInTimeline &&
+            (manager == null || manager.ShouldAdvanceWorldSimulation(this));
+        hadGroundMovementSupportLastFrame = false;
+    }
+
+    private void ApplyTimeControlPauseState()
+    {
+        if (body == null)
+        {
+            return;
+        }
+
+        body.linearVelocity = Vector2.zero;
+        body.angularVelocity = 0f;
+        body.simulated = false;
         hadGroundMovementSupportLastFrame = false;
     }
 

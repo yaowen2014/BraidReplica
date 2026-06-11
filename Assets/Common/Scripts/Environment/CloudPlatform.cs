@@ -90,9 +90,21 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
             return;
         }
 
+        if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
+        {
+            ApplyTimeControlPauseState();
+            return;
+        }
+
         if (!IsActiveInTimeline)
         {
+            ApplyTimeControlPauseState();
             return;
+        }
+
+        if (!body.simulated)
+        {
+            ApplyRuntimeState();
         }
 
         AdvanceGeneration();
@@ -198,9 +210,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
     public void OnRewindStart()
     {
         EnsureReferences();
-        body.linearVelocity = Vector2.zero;
-        body.angularVelocity = 0f;
-        body.simulated = false;
+        ApplyTimeControlPauseState();
     }
 
     public void OnRewindEnd()
@@ -230,6 +240,18 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
 
         isLifecyclePresent = false;
         ApplyRuntimeState();
+    }
+
+    private void ApplyTimeControlPauseState()
+    {
+        if (body == null)
+        {
+            return;
+        }
+
+        body.linearVelocity = Vector2.zero;
+        body.angularVelocity = 0f;
+        body.simulated = false;
     }
 
     private void ApplyRuntimeState()

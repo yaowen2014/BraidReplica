@@ -26,6 +26,7 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
     private bool hasObservedPlaybackTime;
     private bool reverseClipLoadRequested;
     private bool reverseClipFailureLogged;
+    private bool pausedByWorldFreeze;
     private bool wasPlayingAtCurrentHistoryPoint;
 
     private void Reset()
@@ -86,8 +87,25 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null && manager.IsRewindingFor(this))
         {
+            pausedByWorldFreeze = false;
             UpdateRewindPlayback(manager);
             return;
+        }
+
+        if (manager != null && manager.IsDeathFreezeActive)
+        {
+            if (!pausedByWorldFreeze)
+            {
+                UpdateNaturalPlaybackTracking();
+                PauseForWorldFreeze();
+            }
+
+            return;
+        }
+
+        if (pausedByWorldFreeze)
+        {
+            ResumeAfterWorldFreeze();
         }
 
         UpdateNaturalPlaybackTracking();
@@ -123,6 +141,7 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         cumulativePlaybackSeconds = 0f;
         lastObservedClipLocalSeconds = 0f;
         hasObservedPlaybackTime = false;
+        pausedByWorldFreeze = false;
         wasPlayingAtCurrentHistoryPoint = false;
     }
 
@@ -410,9 +429,39 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         cumulativePlaybackSeconds = 0f;
         lastObservedClipLocalSeconds = 0f;
         hasObservedPlaybackTime = false;
+        pausedByWorldFreeze = false;
         reverseClipLoadRequested = false;
         reverseClipFailureLogged = false;
         wasPlayingAtCurrentHistoryPoint = false;
+    }
+
+    private void PauseForWorldFreeze()
+    {
+        if (audioSource == null)
+        {
+            return;
+        }
+
+        audioSource.Pause();
+        pausedByWorldFreeze = true;
+    }
+
+    private void ResumeAfterWorldFreeze()
+    {
+        if (audioSource == null)
+        {
+            pausedByWorldFreeze = false;
+            return;
+        }
+
+        ApplyPlaybackState(
+            bgmClip,
+            CanPlayForwardClip() ? MapForwardPlaybackTime(cumulativePlaybackSeconds, bgmClip.length) : 0f,
+            1f,
+            wasPlayingAtCurrentHistoryPoint && CanPlayForwardClip());
+        lastObservedClipLocalSeconds = audioSource.time;
+        hasObservedPlaybackTime = true;
+        pausedByWorldFreeze = false;
     }
 
     private bool CanPlayForwardClip()

@@ -117,6 +117,12 @@ public sealed class FuseBurnEffect : MonoBehaviour
             return;
         }
 
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
+        {
+            return;
+        }
+
         if (isWaitingToStart)
         {
             pendingStartDelay -= Time.deltaTime;

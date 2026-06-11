@@ -120,7 +120,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
     private void TryCollect(Collider2D other)
     {
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && manager.IsRewindingFor(this)) || IsCollected)
+        if ((manager != null && !manager.ShouldAdvanceWorldSimulation(this)) || IsCollected)
         {
             return;
         }

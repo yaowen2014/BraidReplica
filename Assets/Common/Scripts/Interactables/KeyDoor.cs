@@ -114,7 +114,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
     private void TryOpen(GameObject other)
     {
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && manager.IsRewindingFor(this)) || IsOpen)
+        if ((manager != null && !manager.ShouldAdvanceWorldSimulation(this)) || IsOpen)
         {
             return;
         }
