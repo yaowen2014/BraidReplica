@@ -3,6 +3,11 @@ using UnityEngine;
 [RequireComponent(typeof(Animator), typeof(Rigidbody2D), typeof(Collider2D))]
 public sealed class PlayerAnimationValidationDriver : MonoBehaviour
 {
+    private static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
+    private static readonly int GroundedHash = Animator.StringToHash("Grounded");
+    private static readonly int ClimbingHash = Animator.StringToHash("Climbing");
+    private static readonly int DeadHash = Animator.StringToHash("Dead");
+
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private float moveThreshold = 0.05f;
     [SerializeField] private float groundCheckDistance = 0.12f;
@@ -11,7 +16,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
     private Rigidbody2D body;
     private Collider2D bodyCollider;
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
-    private Component playerController;
+    private PlayerController playerController;
 
     private void Awake()
     {
@@ -19,7 +24,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         body = GetComponent<Rigidbody2D>();
         bodyCollider = GetComponent<Collider2D>();
         spriteRenderer = spriteRenderer != null ? spriteRenderer : GetComponent<SpriteRenderer>();
-        playerController = GetComponent("PlayerController");
+        playerController = GetComponent<PlayerController>();
     }
 
     private void LateUpdate()
@@ -29,76 +34,60 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
             return;
         }
 
+        var dead = IsDead();
         var moveSpeed = Mathf.Abs(GetPlayerDrivenHorizontalSpeed());
         var grounded = IsGrounded();
         var climbing = IsClimbing();
 
-        animator.SetFloat("MoveSpeed", moveSpeed > moveThreshold ? moveSpeed : 0f);
-        animator.SetBool("Grounded", grounded);
-        animator.SetBool("Climbing", climbing);
+        animator.SetBool(DeadHash, dead);
+        animator.SetFloat(MoveSpeedHash, dead || moveSpeed <= moveThreshold ? 0f : moveSpeed);
+        animator.SetBool(GroundedHash, !dead && grounded);
+        animator.SetBool(ClimbingHash, !dead && climbing);
         animator.speed = 1f;
 
         if (spriteRenderer != null)
         {
             spriteRenderer.color = Color.white;
-            var facingSpeed = GetFacingHorizontalSpeed();
-            if (Mathf.Abs(facingSpeed) > moveThreshold)
+
+            if (!dead)
             {
-                spriteRenderer.flipX = facingSpeed < 0f;
+                var facingSpeed = GetFacingHorizontalSpeed();
+                if (Mathf.Abs(facingSpeed) > moveThreshold)
+                {
+                    spriteRenderer.flipX = facingSpeed < 0f;
+                }
             }
         }
     }
 
     private bool IsClimbing()
     {
-        return GetPlayerBoolProperty("IsClimbing", false);
+        return playerController != null && playerController.IsClimbing;
+    }
+
+    private bool IsDead()
+    {
+        return playerController != null && playerController.IsDead;
     }
 
     private float GetPlayerDrivenHorizontalSpeed()
     {
-        return GetPlayerFloatProperty("PlayerDrivenHorizontalSpeed", body != null ? body.linearVelocity.x : 0f);
+        return playerController != null ? playerController.PlayerDrivenHorizontalSpeed : (body != null ? body.linearVelocity.x : 0f);
     }
 
     private float GetFacingHorizontalSpeed()
     {
-        return GetPlayerFloatProperty("PlayerDrivenHorizontalSpeed", body != null ? body.linearVelocity.x : 0f);
-    }
-
-    private bool GetPlayerBoolProperty(string propertyName, bool defaultValue)
-    {
-        if (playerController == null)
-        {
-            return defaultValue;
-        }
-
-        var property = playerController.GetType().GetProperty(propertyName);
-        if (property != null && property.PropertyType == typeof(bool))
-        {
-            return (bool)property.GetValue(playerController);
-        }
-
-        return defaultValue;
-    }
-
-    private float GetPlayerFloatProperty(string propertyName, float defaultValue)
-    {
-        if (playerController == null)
-        {
-            return defaultValue;
-        }
-
-        var property = playerController.GetType().GetProperty(propertyName);
-        if (property != null && property.PropertyType == typeof(float))
-        {
-            return (float)property.GetValue(playerController);
-        }
-
-        return defaultValue;
+        return playerController != null ? playerController.PlayerDrivenHorizontalSpeed : (body != null ? body.linearVelocity.x : 0f);
     }
 
     private bool IsGrounded()
     {
-        var connectivityGrounded = GetPlayerBoolProperty("HasGroundMovementSupport", false);
+        if (IsDead())
+        {
+            return false;
+        }
+
+        var connectivityGrounded = playerController != null && playerController.HasGroundMovementSupport;
         if (connectivityGrounded)
         {
             return true;

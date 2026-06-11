@@ -11,6 +11,7 @@ public sealed class CameraFollowPlayer2D : MonoBehaviour
     private Camera cachedCamera;
     private float fixedY;
     private float fixedZ;
+    private PlayerController targetPlayer;
 
     private void Awake()
     {
@@ -33,6 +34,16 @@ public sealed class CameraFollowPlayer2D : MonoBehaviour
         if (cachedCamera == null)
         {
             cachedCamera = GetComponent<Camera>();
+        }
+
+        if (targetPlayer == null || targetPlayer.transform != target)
+        {
+            targetPlayer = target != null ? target.GetComponent<PlayerController>() : null;
+        }
+
+        if (targetPlayer != null && targetPlayer.IsDead)
+        {
+            return;
         }
 
         var desiredX = target.position.x;

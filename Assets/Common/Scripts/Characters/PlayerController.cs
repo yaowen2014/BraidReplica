@@ -981,8 +981,13 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         isDead = true;
         horizontalInput = 0f;
+        verticalInput = 0f;
         jumpQueued = false;
         playerDrivenHorizontalVelocity = 0f;
+        isClimbing = false;
+        activeClimbZone = null;
+        detachFromClimbQueued = false;
+        detachDirection = 0;
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
@@ -990,16 +995,13 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         RestoreIgnoredOneWayPlatformCollisions();
         body.linearVelocity = Vector2.zero;
         body.angularVelocity = 0f;
-        body.simulated = false;
+        body.gravityScale = defaultGravityScale;
+        body.simulated = true;
+        body.WakeUp();
 
         if (bodyCollider != null)
         {
             bodyCollider.enabled = false;
-        }
-
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.enabled = false;
         }
     }
 
