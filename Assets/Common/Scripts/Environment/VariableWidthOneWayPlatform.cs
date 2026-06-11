@@ -21,13 +21,15 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
     [SerializeField] private Sprite rightSprite;
     [SerializeField] private string sortingLayerName = "Default";
     [SerializeField] private int sortingOrder;
-    [SerializeField] private float surfaceY = 0.845f;
-    [SerializeField, Min(0f)] private float leftSurfaceStartX = 0.10f;
-    [SerializeField, Min(0f)] private float leftSurfaceEndX = 4.49f;
-    [SerializeField, Min(0f)] private float middleSurfaceStartX = 0.03f;
-    [SerializeField, Min(0f)] private float middleSurfaceEndX = 5.54f;
-    [SerializeField, Min(0f)] private float rightSurfaceStartX = 0f;
-    [SerializeField, Min(0f)] private float rightSurfaceEndX = 4.06f;
+    [SerializeField] private float surfaceY = 0.92f;
+    [SerializeField, Min(0f)] private float leftSurfaceStartX = 0.18f;
+    [SerializeField, Min(0f)] private float leftSurfaceEndX = 4.42f;
+    [SerializeField, Min(0f)] private float middleSurfaceStartX = 0.06f;
+    [SerializeField, Min(0f)] private float middleSurfaceEndX = 5.50f;
+    [SerializeField, Min(0f)] private float rightSurfaceStartX = 0.08f;
+    [SerializeField, Min(0f)] private float rightSurfaceEndX = 3.98f;
+    [SerializeField, Min(0f)] private float edgeBevelWidth = 0.45f;
+    [SerializeField, Min(0f)] private float edgeBevelDrop = 0.35f;
 
 #if UNITY_EDITOR
     [System.NonSerialized] private bool editorRebuildQueued;
@@ -82,6 +84,7 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
         TryResolveVisualRoot();
         TryAssignDefaultSprites();
         ClampSurfaceRanges();
+        ClampEdgeSettings();
         ConfigureRequiredComponents();
 
         if (Application.isPlaying)
@@ -191,10 +194,24 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
         var edgeCollider = GetComponent<EdgeCollider2D>();
         edgeCollider.usedByEffector = true;
         var halfWidth = totalSurfaceWidth * 0.5f;
+        var clampedBevelWidth = Mathf.Min(edgeBevelWidth, halfWidth);
+
+        if (clampedBevelWidth <= 0f || edgeBevelDrop <= 0f)
+        {
+            edgeCollider.points = new[]
+            {
+                new Vector2(-halfWidth, surfaceY),
+                new Vector2(halfWidth, surfaceY)
+            };
+            return;
+        }
+
         edgeCollider.points = new[]
         {
-            new Vector2(-halfWidth, surfaceY),
-            new Vector2(halfWidth, surfaceY)
+            new Vector2(-halfWidth, surfaceY - edgeBevelDrop),
+            new Vector2(-halfWidth + clampedBevelWidth, surfaceY),
+            new Vector2(halfWidth - clampedBevelWidth, surfaceY),
+            new Vector2(halfWidth, surfaceY - edgeBevelDrop)
         };
     }
 
@@ -207,7 +224,7 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
         var platformEffector = GetComponent<PlatformEffector2D>();
         platformEffector.useOneWay = true;
         platformEffector.useOneWayGrouping = false;
-        platformEffector.surfaceArc = 180f;
+        platformEffector.surfaceArc = 150f;
         platformEffector.useSideFriction = false;
         platformEffector.useSideBounce = false;
         platformEffector.sideArc = 1f;
@@ -221,6 +238,12 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
         leftSurfaceEndX = Mathf.Max(leftSurfaceStartX, leftSurfaceEndX);
         middleSurfaceEndX = Mathf.Max(middleSurfaceStartX, middleSurfaceEndX);
         rightSurfaceEndX = Mathf.Max(rightSurfaceStartX, rightSurfaceEndX);
+    }
+
+    private void ClampEdgeSettings()
+    {
+        edgeBevelWidth = Mathf.Max(0f, edgeBevelWidth);
+        edgeBevelDrop = Mathf.Max(0f, edgeBevelDrop);
     }
 
     private void ClearVisuals()

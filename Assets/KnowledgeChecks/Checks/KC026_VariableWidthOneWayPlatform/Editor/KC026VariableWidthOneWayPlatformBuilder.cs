@@ -48,13 +48,15 @@ public static class KC026VariableWidthOneWayPlatformBuilder
         serializedObject.FindProperty("rightSprite").objectReferenceValue = LoadSprite(RightSpritePath);
         serializedObject.FindProperty("sortingLayerName").stringValue = "Default";
         serializedObject.FindProperty("sortingOrder").intValue = 0;
-        serializedObject.FindProperty("surfaceY").floatValue = 0.845f;
-        serializedObject.FindProperty("leftSurfaceStartX").floatValue = 0.10f;
-        serializedObject.FindProperty("leftSurfaceEndX").floatValue = 4.49f;
-        serializedObject.FindProperty("middleSurfaceStartX").floatValue = 0.03f;
-        serializedObject.FindProperty("middleSurfaceEndX").floatValue = 5.54f;
-        serializedObject.FindProperty("rightSurfaceStartX").floatValue = 0f;
-        serializedObject.FindProperty("rightSurfaceEndX").floatValue = 4.06f;
+        serializedObject.FindProperty("surfaceY").floatValue = 0.92f;
+        serializedObject.FindProperty("leftSurfaceStartX").floatValue = 0.18f;
+        serializedObject.FindProperty("leftSurfaceEndX").floatValue = 4.42f;
+        serializedObject.FindProperty("middleSurfaceStartX").floatValue = 0.06f;
+        serializedObject.FindProperty("middleSurfaceEndX").floatValue = 5.50f;
+        serializedObject.FindProperty("rightSurfaceStartX").floatValue = 0.08f;
+        serializedObject.FindProperty("rightSurfaceEndX").floatValue = 3.98f;
+        serializedObject.FindProperty("edgeBevelWidth").floatValue = 0.45f;
+        serializedObject.FindProperty("edgeBevelDrop").floatValue = 0.35f;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
 
         platform.Rebuild();
@@ -74,21 +76,21 @@ public static class KC026VariableWidthOneWayPlatformBuilder
 
         var player = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(PlayerPrefabPath));
         player.name = "Player";
-        player.transform.position = new Vector3(-14f, -1.55f, 0f);
+        player.transform.position = new Vector3(-15f, -1.55f, 0f);
         ConfigureCameraTarget(player);
 
         CreateGround("Ground_Main", new Vector3(0f, -3f, 0f), new Vector3(42f, 1f, 1f));
-        CreateGround("Step_Left", new Vector3(-11.5f, -1.3f, 0f), new Vector3(3f, 0.75f, 1f));
-        CreateGround("Step_Center", new Vector3(0f, 0.2f, 0f), new Vector3(3f, 0.75f, 1f));
-        CreateGround("Step_Right", new Vector3(11.5f, 1.7f, 0f), new Vector3(3f, 0.75f, 1f));
+        CreateGround("Step_Left", new Vector3(-11.5f, -1.95f, 0f), new Vector3(3f, 0.75f, 1f));
+        CreateGround("Step_Center", new Vector3(-2.5f, -1.15f, 0f), new Vector3(3f, 0.75f, 1f));
+        CreateGround("Step_Right", new Vector3(9.5f, -0.35f, 0f), new Vector3(3f, 0.75f, 1f));
 
-        CreateVariablePlatform(variablePlatformPrefab, "VariableWidth_2", new Vector3(-11.5f, 1.5f, 0f), 2);
-        CreateVariablePlatform(variablePlatformPrefab, "VariableWidth_3", new Vector3(0f, 3.2f, 0f), 3);
-        CreateVariablePlatform(variablePlatformPrefab, "VariableWidth_5", new Vector3(0f, -0.1f, 0f), 5);
+        CreateVariablePlatform(variablePlatformPrefab, "VariableWidth_2", new Vector3(-11.5f, -0.7f, 0f), 2);
+        CreateVariablePlatform(variablePlatformPrefab, "VariableWidth_3", new Vector3(-2.5f, 0f, 0f), 3);
+        CreateVariablePlatform(variablePlatformPrefab, "VariableWidth_5", new Vector3(6.5f, 0.7f, 0f), 5);
 
         var legacyPlatform = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(OneWayPlatformPrefabPath));
         legacyPlatform.name = "LegacyOneWayPlatform_Control";
-        legacyPlatform.transform.position = new Vector3(14.5f, 0.8f, 0f);
+        legacyPlatform.transform.position = new Vector3(14.5f, 1.15f, 0f);
         legacyPlatform.transform.localScale = new Vector3(3f, 0.4f, 1f);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
