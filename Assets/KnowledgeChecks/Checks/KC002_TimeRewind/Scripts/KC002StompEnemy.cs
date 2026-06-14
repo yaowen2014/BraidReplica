@@ -6,6 +6,8 @@ public sealed class KC002StompEnemy : MonoBehaviour
 {
     [FormerlySerializedAs("stompBounceVelocity")]
     [SerializeField] private float minimumStompVerticalSpeed = 7f;
+    [SerializeField, Min(0f)] private float stompBounceSpeedThreshold = 8f;
+    [SerializeField, Min(0f)] private float highSpeedStompVerticalSpeed = 9.5f;
 
     private EnemyPatrol enemy;
     private Collider2D enemyCollider;
@@ -51,17 +53,18 @@ public sealed class KC002StompEnemy : MonoBehaviour
             return;
         }
 
-        var fallSpeed = playerController != null
-            ? playerController.MaxFallSpeedSinceUngrounded
-            : Mathf.Max(0f, -playerBody.linearVelocity.y);
-
         foreach (var contact in collision.contacts)
         {
             if (contact.point.y <= playerBottom + 0.2f)
             {
                 enemy.Die();
                 var velocity = playerBody.linearVelocity;
-                velocity.y = Mathf.Max(minimumStompVerticalSpeed, fallSpeed);
+                var stompSpeedMagnitude = playerController != null
+                    ? playerController.MaxFallSpeedSinceUngrounded
+                    : Mathf.Abs(velocity.y);
+                velocity.y = stompSpeedMagnitude >= stompBounceSpeedThreshold
+                    ? highSpeedStompVerticalSpeed
+                    : minimumStompVerticalSpeed;
                 playerBody.linearVelocity = velocity;
                 playerController?.ClearAirborneFallSpeedCache();
                 return;

@@ -23,6 +23,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField] private float jumpVelocity = 9.5f;
     [FormerlySerializedAs("stompBounceVelocity")]
     [SerializeField] private float minimumStompVerticalSpeed = 6.5f;
+    [SerializeField, Min(0f)] private float stompBounceSpeedThreshold = 8f;
+    [SerializeField, Min(0f)] private float highSpeedStompVerticalSpeed = 9.5f;
     [SerializeField] private float groundCheckDistance = 0.12f;
     [SerializeField] private float verticalConnectivityTolerance = 4f;
     [SerializeField] private float verticalConnectivityProbeInset = 0.05f;
@@ -966,8 +968,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private void BounceAfterStomp()
     {
         var velocity = body.linearVelocity;
-        Debug.Log($"[BounceAfterStomp]: maxFallSpeedSinceUngrounded: {maxFallSpeedSinceUngrounded}");
-        velocity.y = Mathf.Max(minimumStompVerticalSpeed, maxFallSpeedSinceUngrounded);
+        velocity.y = maxFallSpeedSinceUngrounded >= stompBounceSpeedThreshold
+            ? highSpeedStompVerticalSpeed
+            : minimumStompVerticalSpeed;
         body.linearVelocity = velocity;
         ResetAirborneFallSpeedCache();
     }

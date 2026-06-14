@@ -125,7 +125,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
             return;
         }
 
-        var keyState = other.GetComponent<PlayerKeyState>();
+        var keyState = ResolvePlayerKeyState(other);
         if (keyState == null || !keyState.TryAcquireKey())
         {
             return;
@@ -142,6 +142,32 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         {
             spriteRenderer.enabled = false;
         }
+    }
+
+    private static PlayerKeyState ResolvePlayerKeyState(Collider2D other)
+    {
+        if (other == null)
+        {
+            return null;
+        }
+
+        var keyState = other.GetComponent<PlayerKeyState>();
+        if (keyState != null)
+        {
+            return keyState;
+        }
+
+        var attachedBody = other.attachedRigidbody;
+        if (attachedBody != null)
+        {
+            keyState = attachedBody.GetComponent<PlayerKeyState>();
+            if (keyState != null)
+            {
+                return keyState;
+            }
+        }
+
+        return other.GetComponentInParent<PlayerKeyState>();
     }
 
     private void EnsureBuffer()

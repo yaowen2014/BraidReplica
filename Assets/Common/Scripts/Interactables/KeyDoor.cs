@@ -43,12 +43,12 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
 
     private void OnCollisionEnter2D(Collision2D collision)
     {
-        TryOpen(collision.gameObject);
+        TryOpen(collision.gameObject, collision.rigidbody);
     }
 
     private void OnCollisionStay2D(Collision2D collision)
     {
-        TryOpen(collision.gameObject);
+        TryOpen(collision.gameObject, collision.rigidbody);
     }
 
     public void CaptureSnapshot()
@@ -111,7 +111,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
     {
     }
 
-    private void TryOpen(GameObject other)
+    private void TryOpen(GameObject other, Rigidbody2D otherBody)
     {
         var manager = TimeRewindManager.Instance;
         if ((manager != null && !manager.ShouldAdvanceWorldSimulation(this)) || IsOpen)
@@ -119,7 +119,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
             return;
         }
 
-        var keyState = other.GetComponent<PlayerKeyState>();
+        var keyState = ResolvePlayerKeyState(other, otherBody);
         if (keyState == null || !keyState.ConsumeKey())
         {
             return;
@@ -136,6 +136,31 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         {
             spriteRenderer.enabled = false;
         }
+    }
+
+    private static PlayerKeyState ResolvePlayerKeyState(GameObject other, Rigidbody2D otherBody)
+    {
+        if (other == null)
+        {
+            return null;
+        }
+
+        var keyState = other.GetComponent<PlayerKeyState>();
+        if (keyState != null)
+        {
+            return keyState;
+        }
+
+        if (otherBody != null)
+        {
+            keyState = otherBody.GetComponent<PlayerKeyState>();
+            if (keyState != null)
+            {
+                return keyState;
+            }
+        }
+
+        return other.GetComponentInParent<PlayerKeyState>();
     }
 
     private void EnsureBuffer()
