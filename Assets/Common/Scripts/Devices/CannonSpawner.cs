@@ -6,13 +6,14 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
     {
         public float SpawnTimer;
         public bool IsPreparingToFire;
-        public int SpawnedEnemyCount;
+        public int SpawnedEnemyTotalCount;
     }
 
     [SerializeField] private EnemyPatrol enemyPrefab;
     [SerializeField, Min(0.1f)] private float spawnInterval = 2f;
     [SerializeField, Min(0f)] private float windupDuration = 0.75f;
     [SerializeField] private float initialSpeed = 5f;
+    [SerializeField, Min(0)] private int maxSpawnedEnemyCount;
     [SerializeField] private Transform muzzleTransform;
     [SerializeField] private CannonFuseController fuseController;
 
@@ -21,6 +22,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
     private bool isPreparingToFire;
     private bool registeredWithManager;
     private float spawnTimer;
+    private int spawnedEnemyTotalCount;
 
     private void Awake()
     {
@@ -85,7 +87,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
         {
             SpawnTimer = spawnTimer,
             IsPreparingToFire = isPreparingToFire,
-            SpawnedEnemyCount = GetPresentEnemyCount()
+            SpawnedEnemyTotalCount = spawnedEnemyTotalCount
         });
     }
 
@@ -125,7 +127,8 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
     {
         spawnTimer = snapshot.SpawnTimer;
         isPreparingToFire = snapshot.IsPreparingToFire;
-        SyncSpawnedEnemyPresence(snapshot.SpawnedEnemyCount);
+        spawnedEnemyTotalCount = Mathf.Max(0, snapshot.SpawnedEnemyTotalCount);
+        SyncSpawnedEnemyPresence(spawnedEnemyTotalCount);
         RefreshPreparingState();
         SyncFuseVisualState();
     }
@@ -134,11 +137,17 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
     {
         spawnInterval = Mathf.Max(0.1f, spawnInterval);
         windupDuration = Mathf.Clamp(windupDuration, 0f, spawnInterval);
+        maxSpawnedEnemyCount = Mathf.Max(0, maxSpawnedEnemyCount);
         ResolveReferences();
     }
 
     private void SpawnEnemy()
     {
+        if (!CanSpawnMoreEnemies())
+        {
+            return;
+        }
+
         CleanupSpawnedEnemies();
         DiscardHiddenFutureEnemies();
         var instance = Instantiate(enemyPrefab, muzzleTransform.position, Quaternion.identity);
@@ -146,6 +155,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
         instance.SetFacingDirection(muzzleTransform.right);
         instance.Launch(muzzleTransform.right, initialSpeed);
         spawnedEnemies.Add(instance);
+        spawnedEnemyTotalCount++;
     }
 
     private void EnsureBuffer()
@@ -177,21 +187,6 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
         }
 
         EnsureBuffer();
-    }
-
-    private int GetPresentEnemyCount()
-    {
-        var presentCount = 0;
-        for (var i = 0; i < spawnedEnemies.Count; i++)
-        {
-            var enemy = spawnedEnemies[i];
-            if (enemy != null && enemy.IsPresentInTimeline)
-            {
-                presentCount++;
-            }
-        }
-
-        return presentCount;
     }
 
     private void SyncSpawnedEnemyPresence(int targetCount)
@@ -255,12 +250,23 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
 
     private void AdvanceShotCycle(float deltaTime)
     {
+        if (HasReachedSpawnLimit())
+        {
+            isPreparingToFire = false;
+            SyncFuseVisualState();
+            return;
+        }
+
         spawnTimer += deltaTime;
 
         while (spawnTimer >= spawnInterval)
         {
             spawnTimer -= spawnInterval;
             SpawnEnemy();
+            if (HasReachedSpawnLimit())
+            {
+                break;
+            }
         }
 
         RefreshPreparingState();
@@ -269,6 +275,12 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
 
     private void RefreshPreparingState()
     {
+        if (HasReachedSpawnLimit())
+        {
+            isPreparingToFire = false;
+            return;
+        }
+
         isPreparingToFire = windupDuration > 0f && spawnTimer >= GetPrepareStartTime() && spawnTimer < spawnInterval;
     }
 
@@ -300,6 +312,22 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
             return;
         }
 
+        if (HasReachedSpawnLimit())
+        {
+            fuseController.SetFuseProgress(1f);
+            return;
+        }
+
         fuseController.SetFuseProgress(GetFuseCycleProgress());
+    }
+
+    private bool CanSpawnMoreEnemies()
+    {
+        return !HasReachedSpawnLimit();
+    }
+
+    private bool HasReachedSpawnLimit()
+    {
+        return maxSpawnedEnemyCount > 0 && spawnedEnemyTotalCount >= maxSpawnedEnemyCount;
     }
 }
