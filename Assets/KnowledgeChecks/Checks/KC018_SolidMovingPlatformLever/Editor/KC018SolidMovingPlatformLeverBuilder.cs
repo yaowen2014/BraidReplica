@@ -66,8 +66,9 @@ public static class KC018SolidMovingPlatformLeverBuilder
         root.AddComponent<SolidObstacleMarker>();
         var platform = root.AddComponent<SolidMovingPlatform>();
         var serializedObject = new SerializedObject(platform);
-        serializedObject.FindProperty("leftEndpointX").floatValue = -4f;
-        serializedObject.FindProperty("rightEndpointX").floatValue = 4f;
+        serializedObject.FindProperty("movementAxis").enumValueIndex = (int)SolidMovingPlatform.MovementAxis.Horizontal;
+        serializedObject.FindProperty("defaultHorizontalDirection").enumValueIndex = 1;
+        serializedObject.FindProperty("defaultVerticalDirection").enumValueIndex = 1;
         serializedObject.FindProperty("moveSpeed").floatValue = 2.5f;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
 
@@ -80,14 +81,17 @@ public static class KC018SolidMovingPlatformLeverBuilder
     {
         var root = new GameObject("LeverSwitch");
 
-        var spriteRenderer = root.AddComponent<SpriteRenderer>();
-        spriteRenderer.sprite = LoadReferenceSprite();
-        spriteRenderer.color = new Color(0.86f, 0.74f, 0.22f, 1f);
-        root.transform.localScale = new Vector3(0.45f, 1.35f, 1f);
+        var visual = new GameObject("Visual");
+        visual.transform.SetParent(root.transform, false);
+        visual.transform.localScale = new Vector3(0.1f, 0.1f, 1f);
+
+        var spriteRenderer = visual.AddComponent<SpriteRenderer>();
+        spriteRenderer.sprite = LoadLeverSprite();
+        spriteRenderer.color = Color.white;
 
         var collider = root.AddComponent<BoxCollider2D>();
         collider.isTrigger = true;
-        collider.size = new Vector2(1.5f, 1.5f);
+        collider.size = new Vector2(0.8f, 0.8f);
 
         var lever = root.AddComponent<LeverSwitch2D>();
         var serializedObject = new SerializedObject(lever);
@@ -106,43 +110,77 @@ public static class KC018SolidMovingPlatformLeverBuilder
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         scene.name = "KC018_SolidMovingPlatformLever";
 
-        CreateMainCamera();
+        CreateMainCamera(-18f, 18f);
         PrefabUtility.InstantiatePrefab(LoadPrefab(TimeRewindManagerPrefabPath));
 
         var player = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(PlayerPrefabPath));
         player.name = "Player";
-        player.transform.position = new Vector3(-8.5f, -1.45f, 0f);
+        player.transform.position = new Vector3(-13.5f, -1.45f, 0f);
         ConfigureCameraTarget(player);
 
-        CreateGround("Ground_Main", new Vector3(0f, -3f, 0f), new Vector3(24f, 1f, 1f));
-        CreateGround("Left_Stop", new Vector3(-5f, -0.9f, 0f), new Vector3(1f, 2.2f, 1f));
-        CreateGround("Right_Stop", new Vector3(5f, -0.9f, 0f), new Vector3(1f, 2.2f, 1f));
+        CreateGround("Ground_Main", new Vector3(0f, -3f, 0f), new Vector3(36f, 1f, 1f));
+        CreateGround("Platform_Entry_Left", new Vector3(-11.5f, -1.7f, 0f), new Vector3(3f, 0.75f, 1f));
+        CreateGround("Platform_Entry_Right", new Vector3(-1.5f, -1.7f, 0f), new Vector3(3f, 0.75f, 1f));
+        CreateGround("Vertical_Lever_Stand", new Vector3(10.5f, -1.7f, 0f), new Vector3(3f, 0.75f, 1f));
+        CreateGround("Horizontal_Stop_Left", new Vector3(-12f, -0.9f, 0f), new Vector3(1f, 2.2f, 1f));
+        CreateGround("Horizontal_Stop_Right", new Vector3(-1f, -0.9f, 0f), new Vector3(1f, 2.2f, 1f));
+        CreateGround("Vertical_Stop_Bottom", new Vector3(6f, -2.6f, 0f), new Vector3(4f, 0.8f, 1f));
+        CreateGround("Vertical_Stop_Top", new Vector3(6f, 3.1f, 0f), new Vector3(4f, 0.8f, 1f));
 
-        var platform = (GameObject)PrefabUtility.InstantiatePrefab(platformPrefab);
-        platform.name = "SolidMovingPlatform_Main";
-        platform.transform.position = new Vector3(-3.5f, -0.8f, 0f);
-        ConfigurePlatform(platform.GetComponent<SolidMovingPlatform>(), -3.5f, 3.5f, 2.75f);
+        var horizontalPlatform = (GameObject)PrefabUtility.InstantiatePrefab(platformPrefab);
+        horizontalPlatform.name = "SolidMovingPlatform_Horizontal";
+        horizontalPlatform.transform.position = new Vector3(-7f, -0.8f, 0f);
+        ConfigurePlatform(
+            horizontalPlatform.GetComponent<SolidMovingPlatform>(),
+            SolidMovingPlatform.MovementAxis.Horizontal,
+            SolidMovingPlatform.HorizontalDirection.Right,
+            SolidMovingPlatform.VerticalDirection.Up,
+            2.75f);
 
-        var lever = (GameObject)PrefabUtility.InstantiatePrefab(leverPrefab);
-        lever.name = "Lever_Main";
-        lever.transform.position = new Vector3(-7.2f, -1.55f, 0f);
-        ConfigureLever(lever.GetComponent<LeverSwitch2D>(), platform.GetComponent<SolidMovingPlatform>());
+        var horizontalLever = (GameObject)PrefabUtility.InstantiatePrefab(leverPrefab);
+        horizontalLever.name = "Lever_Horizontal";
+        horizontalLever.transform.position = new Vector3(-13.2f, -1.55f, 0f);
+        ConfigureLever(horizontalLever.GetComponent<LeverSwitch2D>(), horizontalPlatform.GetComponent<SolidMovingPlatform>());
 
         var enemy = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(EnemyPrefabPath));
         enemy.name = "Enemy_On_Platform";
-        enemy.transform.position = new Vector3(-3.5f, 0.2f, 0f);
+        enemy.transform.position = new Vector3(-7f, 0.2f, 0f);
         ConfigureEnemy(enemy.GetComponent<EnemyPatrol>());
 
-        CreateDynamicBlock("PushBlock", new Vector3(-2f, -1.85f, 0f));
+        var verticalPlatform = (GameObject)PrefabUtility.InstantiatePrefab(platformPrefab);
+        verticalPlatform.name = "SolidMovingPlatform_Vertical";
+        verticalPlatform.transform.position = new Vector3(6f, -0.6f, 0f);
+        ConfigurePlatform(
+            verticalPlatform.GetComponent<SolidMovingPlatform>(),
+            SolidMovingPlatform.MovementAxis.Vertical,
+            SolidMovingPlatform.HorizontalDirection.Right,
+            SolidMovingPlatform.VerticalDirection.Up,
+            2.4f);
+
+        var verticalLever = (GameObject)PrefabUtility.InstantiatePrefab(leverPrefab);
+        verticalLever.name = "Lever_Vertical";
+        verticalLever.transform.position = new Vector3(10.4f, -1.55f, 0f);
+        ConfigureLever(verticalLever.GetComponent<LeverSwitch2D>(), verticalPlatform.GetComponent<SolidMovingPlatform>());
+
+        CreateDynamicBlock("PushBlock_Horizontal", new Vector3(-5.5f, -1.85f, 0f));
+        CreateDynamicBlock("PushBlock_Vertical", new Vector3(8.2f, -1.85f, 0f));
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
 
-    private static void ConfigurePlatform(SolidMovingPlatform platform, float leftEndpointX, float rightEndpointX, float moveSpeed)
+    private static void ConfigurePlatform(
+        SolidMovingPlatform platform,
+        SolidMovingPlatform.MovementAxis movementAxis,
+        SolidMovingPlatform.HorizontalDirection horizontalDirection,
+        SolidMovingPlatform.VerticalDirection verticalDirection,
+        float moveSpeed)
     {
         var serializedObject = new SerializedObject(platform);
-        serializedObject.FindProperty("leftEndpointX").floatValue = leftEndpointX;
-        serializedObject.FindProperty("rightEndpointX").floatValue = rightEndpointX;
+        serializedObject.FindProperty("movementAxis").enumValueIndex = (int)movementAxis;
+        serializedObject.FindProperty("defaultHorizontalDirection").enumValueIndex =
+            horizontalDirection == SolidMovingPlatform.HorizontalDirection.Left ? 0 : 1;
+        serializedObject.FindProperty("defaultVerticalDirection").enumValueIndex =
+            verticalDirection == SolidMovingPlatform.VerticalDirection.Down ? 0 : 1;
         serializedObject.FindProperty("moveSpeed").floatValue = moveSpeed;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
     }
@@ -163,8 +201,18 @@ public static class KC018SolidMovingPlatformLeverBuilder
         }
 
         var serializedObject = new SerializedObject(enemy);
-        serializedObject.FindProperty("moveSpeed").floatValue = 0f;
-        serializedObject.FindProperty("wrapAtBoundary").boolValue = false;
+        var moveSpeedProperty = serializedObject.FindProperty("moveSpeed");
+        if (moveSpeedProperty != null)
+        {
+            moveSpeedProperty.floatValue = 0f;
+        }
+
+        var wrapAtBoundaryProperty = serializedObject.FindProperty("wrapAtBoundary");
+        if (wrapAtBoundaryProperty != null)
+        {
+            wrapAtBoundaryProperty.boolValue = false;
+        }
+
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
     }
 
@@ -209,6 +257,21 @@ public static class KC018SolidMovingPlatformLeverBuilder
         return spriteRenderer != null ? spriteRenderer.sprite : null;
     }
 
+    private static Sprite LoadLeverSprite()
+    {
+        var existingLeverPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LeverPrefabPath);
+        if (existingLeverPrefab != null)
+        {
+            var existingSpriteRenderer = existingLeverPrefab.GetComponentInChildren<SpriteRenderer>(true);
+            if (existingSpriteRenderer != null && existingSpriteRenderer.sprite != null)
+            {
+                return existingSpriteRenderer.sprite;
+            }
+        }
+
+        return LoadReferenceSprite();
+    }
+
     private static GameObject LoadPrefab(string path)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
@@ -231,11 +294,11 @@ public static class KC018SolidMovingPlatformLeverBuilder
         return physicsMaterial;
     }
 
-    private static void CreateMainCamera()
+    private static void CreateMainCamera(float leftBoundaryX, float rightBoundaryX)
     {
         var cameraObject = new GameObject("Main Camera");
         cameraObject.tag = "MainCamera";
-        cameraObject.transform.position = new Vector3(0f, -0.2f, -10f);
+        cameraObject.transform.position = new Vector3(0f, 0f, -10f);
 
         var camera = cameraObject.AddComponent<Camera>();
         camera.orthographic = true;
@@ -245,8 +308,8 @@ public static class KC018SolidMovingPlatformLeverBuilder
         cameraObject.AddComponent<AudioListener>();
         var follow = cameraObject.AddComponent<CameraFollowPlayer2D>();
         var serializedObject = new SerializedObject(follow);
-        serializedObject.FindProperty("leftBoundaryX").floatValue = -12f;
-        serializedObject.FindProperty("rightBoundaryX").floatValue = 12f;
+        serializedObject.FindProperty("leftBoundaryX").floatValue = leftBoundaryX;
+        serializedObject.FindProperty("rightBoundaryX").floatValue = rightBoundaryX;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
     }
 

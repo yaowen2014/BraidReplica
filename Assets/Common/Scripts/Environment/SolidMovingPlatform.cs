@@ -4,36 +4,60 @@ using UnityEngine;
 [RequireComponent(typeof(BoxCollider2D), typeof(Rigidbody2D), typeof(SolidObstacleMarker))]
 public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
 {
+    public enum MovementAxis
+    {
+        Horizontal = 0,
+        Vertical = 1
+    }
+
     public enum HorizontalDirection
     {
         Left = -1,
         Right = 1
     }
 
-    [SerializeField] private float leftEndpointX = -4f;
-    [SerializeField] private float rightEndpointX = 4f;
+    public enum VerticalDirection
+    {
+        Down = -1,
+        Up = 1
+    }
+
+    public enum MovementDirection
+    {
+        Left = 0,
+        Right = 1,
+        Down = 2,
+        Up = 3
+    }
+
+    private const float ObstacleCastPadding = 0.01f;
+
+    [SerializeField] private MovementAxis movementAxis = MovementAxis.Horizontal;
+    [SerializeField] private HorizontalDirection defaultHorizontalDirection = HorizontalDirection.Right;
+    [SerializeField] private VerticalDirection defaultVerticalDirection = VerticalDirection.Up;
     [SerializeField, Min(0f)] private float moveSpeed = 2.5f;
 
     private Rigidbody2D body;
     private BoxCollider2D bodyCollider;
+    private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[8];
     private bool referencesInitialized;
     private bool isMoving;
-    private HorizontalDirection targetDirection = HorizontalDirection.Right;
+    private MovementDirection currentDirection;
     private Vector2 currentVelocity;
 
     public bool IsActiveSupportSurface => enabled && isActiveAndEnabled && bodyCollider != null && bodyCollider.enabled;
     public Vector2 CurrentVelocity => IsActiveSupportSurface ? currentVelocity : Vector2.zero;
-    public float LeftEndpointX => leftEndpointX;
-    public float RightEndpointX => rightEndpointX;
+    public MovementAxis Axis => movementAxis;
     public float MoveSpeed => moveSpeed;
     public bool IsMoving => isMoving;
-    public HorizontalDirection TargetDirection => targetDirection;
+    public HorizontalDirection DefaultHorizontalDirection => defaultHorizontalDirection;
+    public VerticalDirection DefaultVerticalDirection => defaultVerticalDirection;
+    public MovementDirection CurrentDirection => currentDirection;
 
     private void Awake()
     {
         EnsureReferences();
-        SnapIntoEndpointRange();
-        ApplyStoppedState();
+        ResetToDefaultDirectionAndStart();
     }
 
     private void FixedUpdate()
@@ -52,43 +76,24 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
             return;
         }
 
-        var currentPosition = body.position;
-        var targetX = GetTargetX(targetDirection);
-        var nextX = Mathf.MoveTowards(currentPosition.x, targetX, moveSpeed * Time.fixedDeltaTime);
-        currentVelocity = new Vector2((nextX - currentPosition.x) / Time.fixedDeltaTime, 0f);
-        body.MovePosition(new Vector2(nextX, currentPosition.y));
-
-        if (Mathf.Abs(nextX - targetX) <= 0.0001f)
-        {
-            isMoving = false;
-        }
+        MoveInCurrentDirection();
     }
 
-    public void MoveToLeftEndpoint()
+    private void OnEnable()
     {
-        SetTargetDirection(HorizontalDirection.Left);
+        ResetToDefaultDirectionAndStart();
     }
 
-    public void MoveToRightEndpoint()
-    {
-        SetTargetDirection(HorizontalDirection.Right);
-    }
-
-    public void SetTargetDirection(HorizontalDirection direction)
+    public void SetDirection(MovementDirection direction)
     {
         EnsureReferences();
-        targetDirection = direction;
-
-        var currentX = body != null ? body.position.x : transform.position.x;
-        var targetX = GetTargetX(direction);
-        if (Mathf.Abs(currentX - targetX) <= 0.0001f)
-        {
-            SnapToX(targetX);
-            ApplyStoppedState();
-            return;
-        }
-
+        currentDirection = NormalizeDirection(direction);
         isMoving = true;
+    }
+
+    public void ReverseDirection()
+    {
+        SetDirection(GetOppositeDirection(currentDirection));
     }
 
     private void EnsureReferences()
@@ -103,32 +108,17 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         referencesInitialized = true;
     }
 
-    private void SnapIntoEndpointRange()
+    private void ResetToDefaultDirectionAndStart()
     {
-        var currentX = transform.position.x;
-        var clampedX = Mathf.Clamp(currentX, leftEndpointX, rightEndpointX);
-        if (Mathf.Abs(clampedX - currentX) > 0.0001f)
-        {
-            Debug.LogError(
-                $"[SolidMovingPlatform] Platform '{name}' initial position x={currentX:F3} is outside the configured endpoint range " +
-                $"[{leftEndpointX:F3}, {rightEndpointX:F3}]. Clamping to {clampedX:F3}.");
-        }
-
-        SnapToX(clampedX);
-    }
-
-    private void SnapToX(float targetX)
-    {
-        var position = new Vector2(targetX, transform.position.y);
-        transform.position = position;
-        if (body != null)
-        {
-            body.position = position;
-        }
+        EnsureReferences();
+        currentDirection = GetConfiguredDefaultDirection();
+        isMoving = true;
+        currentVelocity = Vector2.zero;
     }
 
     private void ApplyStoppedState()
     {
+        isMoving = false;
         currentVelocity = Vector2.zero;
         if (body != null)
         {
@@ -137,18 +127,116 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         }
     }
 
-    private float GetTargetX(HorizontalDirection direction)
+    private void MoveInCurrentDirection()
     {
-        return direction == HorizontalDirection.Left ? leftEndpointX : rightEndpointX;
+        var direction = GetDirectionVector(currentDirection);
+        var stepDistance = moveSpeed * Time.fixedDeltaTime;
+        if (stepDistance <= 0f)
+        {
+            ApplyStoppedState();
+            return;
+        }
+
+        var moveDistance = GetAvailableMoveDistance(direction, stepDistance);
+        var currentPosition = body.position;
+        var nextPosition = currentPosition + direction * moveDistance;
+        currentVelocity = (nextPosition - currentPosition) / Time.fixedDeltaTime;
+        body.MovePosition(nextPosition);
+
+        if (moveDistance < stepDistance - 0.0001f)
+        {
+            ApplyStoppedState();
+        }
+    }
+
+    private float GetAvailableMoveDistance(Vector2 direction, float requestedDistance)
+    {
+        if (bodyCollider == null)
+        {
+            return 0f;
+        }
+
+        var filter = new ContactFilter2D
+        {
+            useTriggers = false
+        };
+
+        var hitCount = bodyCollider.Cast(direction, filter, obstacleHits, requestedDistance + ObstacleCastPadding);
+        var nearestDistance = requestedDistance;
+        for (var i = 0; i < hitCount; i++)
+        {
+            var hit = obstacleHits[i];
+            if (!IsBlockingObstacle(hit.collider))
+            {
+                continue;
+            }
+
+            nearestDistance = Mathf.Min(nearestDistance, Mathf.Max(0f, hit.distance - ObstacleCastPadding));
+        }
+
+        return nearestDistance;
+    }
+
+    private bool IsBlockingObstacle(Collider2D hitCollider)
+    {
+        if (hitCollider == null)
+        {
+            return false;
+        }
+
+        if (hitCollider.transform == transform || hitCollider.transform.IsChildOf(transform))
+        {
+            return false;
+        }
+
+        return hitCollider.GetComponentInParent<SolidObstacleMarker>() != null;
+    }
+
+    private MovementDirection NormalizeDirection(MovementDirection direction)
+    {
+        return movementAxis == MovementAxis.Horizontal
+            ? (direction == MovementDirection.Left ? MovementDirection.Left : MovementDirection.Right)
+            : (direction == MovementDirection.Down ? MovementDirection.Down : MovementDirection.Up);
+    }
+
+    private MovementDirection GetConfiguredDefaultDirection()
+    {
+        return movementAxis == MovementAxis.Horizontal
+            ? (defaultHorizontalDirection == HorizontalDirection.Left ? MovementDirection.Left : MovementDirection.Right)
+            : (defaultVerticalDirection == VerticalDirection.Down ? MovementDirection.Down : MovementDirection.Up);
+    }
+
+    private static MovementDirection GetOppositeDirection(MovementDirection direction)
+    {
+        return direction switch
+        {
+            MovementDirection.Left => MovementDirection.Right,
+            MovementDirection.Right => MovementDirection.Left,
+            MovementDirection.Down => MovementDirection.Up,
+            _ => MovementDirection.Down
+        };
+    }
+
+    private static Vector2 GetDirectionVector(MovementDirection direction)
+    {
+        return direction switch
+        {
+            MovementDirection.Left => Vector2.left,
+            MovementDirection.Right => Vector2.right,
+            MovementDirection.Down => Vector2.down,
+            _ => Vector2.up
+        };
     }
 
     private void OnValidate()
     {
-        if (rightEndpointX < leftEndpointX)
+        moveSpeed = Mathf.Max(0f, moveSpeed);
+
+        if (!referencesInitialized)
         {
-            rightEndpointX = leftEndpointX;
+            return;
         }
 
-        moveSpeed = Mathf.Max(0f, moveSpeed);
+        currentDirection = NormalizeDirection(currentDirection);
     }
 }

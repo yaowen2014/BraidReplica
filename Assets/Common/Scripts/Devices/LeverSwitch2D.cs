@@ -26,6 +26,7 @@ public sealed class LeverSwitch2D : MonoBehaviour
 
     private void Awake()
     {
+        ResolveSpriteRenderer();
         triggerCollider = GetComponent<Collider2D>();
         if (triggerCollider != null)
         {
@@ -38,6 +39,7 @@ public sealed class LeverSwitch2D : MonoBehaviour
 
     private void OnEnable()
     {
+        ResolveSpriteRenderer();
         currentDirection = defaultDirection;
         ApplyVisualState();
     }
@@ -87,11 +89,17 @@ public sealed class LeverSwitch2D : MonoBehaviour
 
     private void Reset()
     {
+        ResolveSpriteRenderer();
         var collider2D = GetComponent<Collider2D>();
         if (collider2D != null)
         {
             collider2D.isTrigger = true;
         }
+    }
+
+    private void OnValidate()
+    {
+        ResolveSpriteRenderer();
     }
 
     private void ToggleDirection()
@@ -115,13 +123,7 @@ public sealed class LeverSwitch2D : MonoBehaviour
         }
 
         missingPlatformLogged = false;
-        if (currentDirection == LeverDirection.Left)
-        {
-            boundPlatform.MoveToLeftEndpoint();
-            return;
-        }
-
-        boundPlatform.MoveToRightEndpoint();
+        boundPlatform.ReverseDirection();
     }
 
     private void ApplyVisualState()
@@ -132,5 +134,15 @@ public sealed class LeverSwitch2D : MonoBehaviour
         }
 
         spriteRenderer.flipX = currentDirection == LeverDirection.Left;
+    }
+
+    private void ResolveSpriteRenderer()
+    {
+        if (spriteRenderer != null)
+        {
+            return;
+        }
+
+        spriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
     }
 }

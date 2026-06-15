@@ -192,6 +192,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8970a99a0ea917a41acefcfff8085a37, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SolidMovingPlatform
-  leftEndpointX: -4
-  rightEndpointX: 4
+  movementAxis: 0
+  defaultHorizontalDirection: 1
+  defaultVerticalDirection: 1
   moveSpeed: 2.5
