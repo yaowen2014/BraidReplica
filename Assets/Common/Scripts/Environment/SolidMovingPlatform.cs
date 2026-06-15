@@ -2,7 +2,7 @@ using UnityEngine;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(BoxCollider2D), typeof(Rigidbody2D), typeof(SolidObstacleMarker))]
-public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
+public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D, IRewindable
 {
     public enum MovementAxis
     {
@@ -30,6 +30,18 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         Up = 3
     }
 
+    private struct Snapshot
+    {
+        public Vector2 Position;
+        public MovementDirection CurrentDirection;
+        public Vector2 CurrentVelocity;
+        public Vector2 BodyLinearVelocity;
+        public float BodyAngularVelocity;
+        public bool IsMoving;
+        public bool BodySimulated;
+        public bool ColliderEnabled;
+    }
+
     private const float ObstacleCastPadding = 0.01f;
 
     [SerializeField] private MovementAxis movementAxis = MovementAxis.Horizontal;
@@ -37,11 +49,14 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
     [SerializeField] private VerticalDirection defaultVerticalDirection = VerticalDirection.Up;
     [SerializeField, Min(0f)] private float moveSpeed = 2.5f;
 
+    private RewindBuffer<Snapshot> buffer;
     private Rigidbody2D body;
     private BoxCollider2D bodyCollider;
     private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[8];
     private bool referencesInitialized;
     private bool isMoving;
+    private bool registeredWithManager;
+    private bool rewindEndSimulatedState;
     private MovementDirection currentDirection;
     private Vector2 currentVelocity;
 
@@ -56,32 +71,50 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
 
     private void Awake()
     {
+        TryInitializeRewind();
         EnsureReferences();
         ResetToDefaultDirectionAndStart();
-    }
-
-    private void FixedUpdate()
-    {
-        EnsureReferences();
-        var manager = TimeRewindManager.Instance;
-        if (manager != null && manager.IsTimeControlActive)
-        {
-            ApplyStoppedState();
-            return;
-        }
-
-        if (!isMoving || body == null)
-        {
-            ApplyStoppedState();
-            return;
-        }
-
-        MoveInCurrentDirection();
     }
 
     private void OnEnable()
     {
+        TryInitializeRewind();
         ResetToDefaultDirectionAndStart();
+    }
+
+    private void OnDisable()
+    {
+        if (registeredWithManager && TimeRewindManager.Instance != null)
+        {
+            TimeRewindManager.Instance.Unregister(this);
+        }
+
+        registeredWithManager = false;
+    }
+
+    private void FixedUpdate()
+    {
+        TryInitializeRewind();
+        EnsureReferences();
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
+        {
+            ApplyTimeControlPauseState();
+            return;
+        }
+
+        if (body != null && !body.simulated && rewindEndSimulatedState)
+        {
+            body.simulated = true;
+        }
+
+        if (!isMoving || body == null)
+        {
+            ApplyBodyStopState();
+            return;
+        }
+
+        MoveInCurrentDirection();
     }
 
     public void SetDirection(MovementDirection direction)
@@ -105,6 +138,11 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
 
         body = GetComponent<Rigidbody2D>();
         bodyCollider = GetComponent<BoxCollider2D>();
+        if (body != null)
+        {
+            rewindEndSimulatedState = body.simulated;
+        }
+
         referencesInitialized = true;
     }
 
@@ -120,6 +158,11 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
     {
         isMoving = false;
         currentVelocity = Vector2.zero;
+        ApplyBodyStopState();
+    }
+
+    private void ApplyBodyStopState()
+    {
         if (body != null)
         {
             body.linearVelocity = Vector2.zero;
@@ -204,6 +247,140 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         return movementAxis == MovementAxis.Horizontal
             ? (defaultHorizontalDirection == HorizontalDirection.Left ? MovementDirection.Left : MovementDirection.Right)
             : (defaultVerticalDirection == VerticalDirection.Down ? MovementDirection.Down : MovementDirection.Up);
+    }
+
+    public void CaptureSnapshot()
+    {
+        TryInitializeRewind();
+        EnsureReferences();
+        if (buffer == null)
+        {
+            return;
+        }
+
+        buffer.Push(new Snapshot
+        {
+            Position = body != null ? body.position : (Vector2)transform.position,
+            CurrentDirection = currentDirection,
+            CurrentVelocity = currentVelocity,
+            BodyLinearVelocity = body != null ? body.linearVelocity : Vector2.zero,
+            BodyAngularVelocity = body != null ? body.angularVelocity : 0f,
+            IsMoving = isMoving,
+            BodySimulated = body != null && body.simulated,
+            ColliderEnabled = bodyCollider != null && bodyCollider.enabled
+        });
+    }
+
+    public void StepBackward()
+    {
+        EnsureReferences();
+        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        {
+            return;
+        }
+
+        ApplySnapshot(snapshot);
+    }
+
+    public void StepForward()
+    {
+        EnsureReferences();
+        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        {
+            return;
+        }
+
+        ApplySnapshot(snapshot);
+    }
+
+    public void OnRewindStart()
+    {
+        EnsureReferences();
+        ApplyTimeControlPauseState();
+    }
+
+    public void OnRewindEnd()
+    {
+        EnsureReferences();
+        var manager = TimeRewindManager.Instance;
+        if (body != null)
+        {
+            body.simulated = rewindEndSimulatedState &&
+                bodyCollider != null &&
+                bodyCollider.enabled &&
+                (manager == null || manager.ShouldAdvanceWorldSimulation(this));
+        }
+
+        if (!isMoving)
+        {
+            ApplyBodyStopState();
+        }
+    }
+
+    private void ApplySnapshot(in Snapshot snapshot)
+    {
+        var targetPosition = snapshot.Position;
+        transform.position = targetPosition;
+        currentDirection = NormalizeDirection(snapshot.CurrentDirection);
+        currentVelocity = snapshot.CurrentVelocity;
+        isMoving = snapshot.IsMoving;
+        rewindEndSimulatedState = snapshot.BodySimulated;
+
+        if (body != null)
+        {
+            body.position = targetPosition;
+            body.linearVelocity = snapshot.BodyLinearVelocity;
+            body.angularVelocity = snapshot.BodyAngularVelocity;
+            body.simulated = false;
+        }
+
+        if (bodyCollider != null)
+        {
+            bodyCollider.enabled = snapshot.ColliderEnabled;
+        }
+    }
+
+    private void ApplyTimeControlPauseState()
+    {
+        if (body == null)
+        {
+            return;
+        }
+
+        body.linearVelocity = Vector2.zero;
+        body.angularVelocity = 0f;
+        body.simulated = false;
+    }
+
+    private void EnsureBuffer()
+    {
+        if (buffer != null)
+        {
+            return;
+        }
+
+        var manager = TimeRewindManager.Instance;
+        if (manager != null)
+        {
+            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+        }
+    }
+
+    private void TryInitializeRewind()
+    {
+        var manager = TimeRewindManager.Instance;
+        if (manager == null)
+        {
+            return;
+        }
+
+        if (!registeredWithManager)
+        {
+            manager.Register(this);
+            registeredWithManager = true;
+        }
+
+        EnsureBuffer();
     }
 
     private static MovementDirection GetOppositeDirection(MovementDirection direction)
