@@ -178,3 +178,7 @@
 5. 玩家控制：`Scripts/KC002PlayerController.cs`
 6. 位移调试：`Scripts/KC002MovementTraceDebug.cs`
 7. 位移调试发射器：`Scripts/KC002MovementTraceEmitter.cs`
+
+## 补充文档
+
+1. `IgnoreTimeRewind` 材质发光最小实现方案：`IgnoreTimeRewindGlowPlan.md`
