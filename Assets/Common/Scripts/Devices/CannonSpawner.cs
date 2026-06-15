@@ -248,6 +248,24 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
         fuseController = fuseController != null ? fuseController : GetComponent<CannonFuseController>();
     }
 
+    private int CountActiveSpawnedEnemies()
+    {
+        CleanupSpawnedEnemies();
+        var activeEnemyCount = 0;
+        for (var i = 0; i < spawnedEnemies.Count; i++)
+        {
+            var enemy = spawnedEnemies[i];
+            if (enemy == null || enemy.IsDead || !enemy.IsPresentInTimeline)
+            {
+                continue;
+            }
+
+            activeEnemyCount++;
+        }
+
+        return activeEnemyCount;
+    }
+
     private void AdvanceShotCycle(float deltaTime)
     {
         if (HasReachedSpawnLimit())
@@ -328,6 +346,6 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
 
     private bool HasReachedSpawnLimit()
     {
-        return maxSpawnedEnemyCount > 0 && spawnedEnemyTotalCount >= maxSpawnedEnemyCount;
+        return maxSpawnedEnemyCount > 0 && CountActiveSpawnedEnemies() >= maxSpawnedEnemyCount;
     }
 }
