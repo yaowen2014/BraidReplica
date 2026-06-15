@@ -279,7 +279,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         var manager = TimeRewindManager.Instance;
         body.simulated = shouldBeActive &&
             rewindEndSimulatedState &&
-            (manager == null || !manager.IsTimeControlActive);
+            (manager == null || manager.ShouldAdvanceWorldSimulation(this));
     }
 
     private bool WillHitSolidObstacle()

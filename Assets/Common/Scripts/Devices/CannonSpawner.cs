@@ -152,6 +152,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
         DiscardHiddenFutureEnemies();
         var instance = Instantiate(enemyPrefab, muzzleTransform.position, Quaternion.identity);
         instance.name = enemyPrefab.name;
+        IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
         instance.SetFacingDirection(muzzleTransform.right);
         instance.Launch(muzzleTransform.right, initialSpeed);
         spawnedEnemies.Add(instance);

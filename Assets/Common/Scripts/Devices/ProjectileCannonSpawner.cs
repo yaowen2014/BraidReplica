@@ -154,6 +154,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable
         var rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
         var instance = Instantiate(projectilePrefab, muzzleTransform.position, rotation);
         instance.name = projectilePrefab.name;
+        IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
         instance.Initialize(transform, direction, projectileSpeed);
         spawnedProjectiles.Add(instance);
     }

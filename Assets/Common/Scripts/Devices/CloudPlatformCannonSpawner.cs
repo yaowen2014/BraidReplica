@@ -140,6 +140,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
         DiscardHiddenFuturePlatforms();
         var instance = Instantiate(cloudPlatformPrefab, muzzleTransform.position, Quaternion.identity);
         instance.name = cloudPlatformPrefab.name;
+        IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
         instance.Initialize(GetSpawnDirection(), defaultMoveSpeed, defaultLifetime);
         spawnedPlatforms.Add(instance);
     }

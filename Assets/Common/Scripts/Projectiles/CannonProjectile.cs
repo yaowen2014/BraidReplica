@@ -275,9 +275,10 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
             spriteRenderer.enabled = shouldBeActive;
         }
 
+        var manager = TimeRewindManager.Instance;
         body.simulated = shouldBeActive &&
             rewindEndSimulatedState &&
-            (TimeRewindManager.Instance == null || !TimeRewindManager.Instance.IsTimeControlActive);
+            (manager == null || manager.ShouldAdvanceWorldSimulation(this));
     }
 
     private void TryInitializeRewind()
