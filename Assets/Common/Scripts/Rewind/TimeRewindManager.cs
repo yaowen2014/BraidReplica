@@ -39,7 +39,15 @@ public sealed class TimeRewindManager : MonoBehaviour
     public int CurrentTimeSpeed => currentTimeSpeed;
     public int BufferCapacity => Mathf.Max(1, Mathf.CeilToInt(rewindDurationSeconds / Time.fixedDeltaTime));
     public bool IsRewindingFor(Component component) => isRewinding && !ShouldIgnore(component);
-    public bool ShouldAdvanceWorldSimulation(Component component) => !IsWorldSimulationPaused;
+    public bool ShouldAdvanceWorldSimulation(Component component)
+    {
+        if (isDeathFreezeActive)
+        {
+            return false;
+        }
+
+        return !isRewinding || ShouldIgnore(component);
+    }
 
     private void Awake()
     {

@@ -183,7 +183,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         var shouldSimulate = shouldBePresent &&
             !IsDead &&
             rewindEndSimulatedState &&
-            (manager == null || !manager.IsTimeControlActive);
+            (manager == null || manager.ShouldAdvanceWorldSimulation(this));
         body.simulated = shouldSimulate;
     }
 
