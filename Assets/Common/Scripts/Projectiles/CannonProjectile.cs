@@ -105,13 +105,15 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         }
 
         var manager = TimeRewindManager.Instance;
-        if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
-        {
-            return;
-        }
+        var shouldAdvanceProjectileSimulation = manager == null || manager.ShouldAdvanceWorldSimulation(this);
 
         if (TryGetProjectile(other, out var otherProjectile))
         {
+            if (!shouldAdvanceProjectileSimulation)
+            {
+                return;
+            }
+
             if (otherProjectile == this || !otherProjectile.IsActiveInTimeline)
             {
                 return;
@@ -124,18 +126,33 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
 
         if (IsSolidObstacle(other))
         {
+            if (!shouldAdvanceProjectileSimulation)
+            {
+                return;
+            }
+
             DeactivateLifecycle();
             return;
         }
 
         if (TryGetEnemy(other, out var enemy) && !enemy.IsDead)
         {
+            if (!ShouldDamageTarget(enemy))
+            {
+                return;
+            }
+
             enemy.Die();
             return;
         }
 
         if (TryGetPlayer(other, out var player) && !player.IsDead)
         {
+            if (!ShouldDamageTarget(player))
+            {
+                return;
+            }
+
             player.Die();
         }
     }
@@ -207,7 +224,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
-        ApplyTimeControlPauseState();
+        ApplyRuntimeState();
     }
 
     public void OnRewindEnd()
@@ -263,7 +280,8 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         }
 
         var shouldBeActive = IsActiveInTimeline;
-        if (!shouldBeActive)
+        var shouldFreezeInRewind = ShouldFreezeInRewind();
+        if (!shouldBeActive || shouldFreezeInRewind)
         {
             body.linearVelocity = Vector2.zero;
             body.angularVelocity = 0f;
@@ -278,7 +296,8 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         body.simulated = shouldBeActive &&
             rewindEndSimulatedState &&
-            (manager == null || manager.ShouldAdvanceWorldSimulation(this));
+            (manager == null || !manager.IsDeathFreezeActive) &&
+            (shouldFreezeInRewind || manager == null || manager.ShouldAdvanceWorldSimulation(this));
     }
 
     private void TryInitializeRewind()
@@ -351,6 +370,18 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     private bool ShouldIgnoreCollider(Collider2D other)
     {
         return ownerRoot != null && other.transform.IsChildOf(ownerRoot);
+    }
+
+    private bool ShouldFreezeInRewind()
+    {
+        var manager = TimeRewindManager.Instance;
+        return manager != null && manager.IsRewindingFor(this);
+    }
+
+    private static bool ShouldDamageTarget(Component target)
+    {
+        var manager = TimeRewindManager.Instance;
+        return manager == null || manager.ShouldAdvanceWorldSimulation(target);
     }
 
     private static bool TryGetEnemy(Collider2D other, out EnemyPatrol enemy)
