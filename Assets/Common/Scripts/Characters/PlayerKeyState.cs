@@ -7,7 +7,7 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
 
     private struct Snapshot
     {
-        public bool HasKey;
+        public bool HasRewindableKey;
     }
 
     [SerializeField] private Vector3 markerLocalPosition = new Vector3(0.45f, 0.35f, 0f);
@@ -17,8 +17,10 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
 
     private RewindBuffer<Snapshot> buffer;
     private SpriteRenderer markerRenderer;
+    private bool hasRewindableKey;
+    private bool hasIgnoreTimeRewindKey;
 
-    public bool HasKey { get; private set; }
+    public bool HasKey => hasRewindableKey || hasIgnoreTimeRewindKey;
 
     private void Awake()
     {
@@ -45,26 +47,43 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
         }
     }
 
-    public bool TryAcquireKey()
+    public bool TryAcquireKey(bool ignoreTimeRewind)
     {
         if (HasKey)
         {
             return false;
         }
 
-        HasKey = true;
+        if (ignoreTimeRewind)
+        {
+            hasIgnoreTimeRewindKey = true;
+            hasRewindableKey = false;
+        }
+        else
+        {
+            hasRewindableKey = true;
+        }
+
         ApplyVisuals();
         return true;
     }
 
     public bool ConsumeKey()
     {
-        if (!HasKey)
+        if (hasIgnoreTimeRewindKey)
+        {
+            hasIgnoreTimeRewindKey = false;
+            hasRewindableKey = false;
+            ApplyVisuals();
+            return true;
+        }
+
+        if (!hasRewindableKey)
         {
             return false;
         }
 
-        HasKey = false;
+        hasRewindableKey = false;
         ApplyVisuals();
         return true;
     }
@@ -79,7 +98,7 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
 
         var snapshot = new Snapshot
         {
-            HasKey = HasKey
+            HasRewindableKey = hasRewindableKey
         };
         buffer.Push(in snapshot);
     }
@@ -106,7 +125,7 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
 
     private void ApplySnapshot(in Snapshot snapshot)
     {
-        HasKey = snapshot.HasKey;
+        hasRewindableKey = hasIgnoreTimeRewindKey ? false : snapshot.HasRewindableKey;
         ApplyVisuals();
     }
 

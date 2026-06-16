@@ -126,7 +126,8 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         }
 
         var keyState = ResolvePlayerKeyState(other);
-        if (keyState == null || !keyState.TryAcquireKey())
+        var ignoreTimeRewind = GetComponent<IgnoreTimeRewind>() != null;
+        if (keyState == null || !keyState.TryAcquireKey(ignoreTimeRewind))
         {
             return;
         }
