@@ -74,12 +74,14 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         TryInitializeRewind();
         EnsureReferences();
         ResetToDefaultDirectionAndStart();
+        SyncIgnoreTimeRewindBinding();
     }
 
     private void OnEnable()
     {
         TryInitializeRewind();
         ResetToDefaultDirectionAndStart();
+        SyncIgnoreTimeRewindBinding();
     }
 
     private void OnDisable()
@@ -383,6 +385,11 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         EnsureBuffer();
     }
 
+    private void SyncIgnoreTimeRewindBinding()
+    {
+        IgnoreTimeRewindInheritanceUtility.ApplyForMovingPlatform(this);
+    }
+
     private static MovementDirection GetOppositeDirection(MovementDirection direction)
     {
         return direction switch
@@ -408,6 +415,7 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
     private void OnValidate()
     {
         moveSpeed = Mathf.Max(0f, moveSpeed);
+        SyncIgnoreTimeRewindBinding();
 
         if (!referencesInitialized)
         {

@@ -5,11 +5,13 @@ public sealed class IgnoreTimeRewind : MonoBehaviour
     private void Awake()
     {
         EnsureVisualComponent();
+        SyncLinkedObjects();
     }
 
     private void OnEnable()
     {
         EnsureVisualComponent();
+        SyncLinkedObjects();
     }
 
     private void OnDisable()
@@ -26,11 +28,13 @@ public sealed class IgnoreTimeRewind : MonoBehaviour
     private void Reset()
     {
         EnsureVisualComponent();
+        SyncLinkedObjects();
     }
 
     private void OnValidate()
     {
         EnsureVisualComponent();
+        SyncLinkedObjects();
     }
 
     private void EnsureVisualComponent()
@@ -43,5 +47,10 @@ public sealed class IgnoreTimeRewind : MonoBehaviour
         }
 
         gameObject.AddComponent<IgnoreTimeRewindVisual>();
+    }
+
+    private void SyncLinkedObjects()
+    {
+        IgnoreTimeRewindInheritanceUtility.ApplyForLinkedObjects(this);
     }
 }

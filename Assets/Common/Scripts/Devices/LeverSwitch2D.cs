@@ -30,6 +30,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     private bool registeredWithManager;
 
     public LeverDirection CurrentDirection => currentDirection;
+    public SolidMovingPlatform BoundPlatform => boundPlatform;
 
     private void Awake()
     {
@@ -43,6 +44,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 
         currentDirection = defaultDirection;
         ApplyVisualState();
+        SyncIgnoreTimeRewindBinding();
     }
 
     private void OnEnable()
@@ -51,6 +53,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         ResolveSpriteRenderer();
         currentDirection = defaultDirection;
         ApplyVisualState();
+        SyncIgnoreTimeRewindBinding();
     }
 
     private void OnDisable()
@@ -115,11 +118,14 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         {
             collider2D.isTrigger = true;
         }
+
+        SyncIgnoreTimeRewindBinding();
     }
 
     private void OnValidate()
     {
         ResolveSpriteRenderer();
+        SyncIgnoreTimeRewindBinding();
     }
 
     private void ToggleDirection()
@@ -164,6 +170,11 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         }
 
         spriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
+    }
+
+    private void SyncIgnoreTimeRewindBinding()
+    {
+        IgnoreTimeRewindInheritanceUtility.ApplyForLeverSwitch(this);
     }
 
     public void CaptureSnapshot()
