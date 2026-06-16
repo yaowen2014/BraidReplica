@@ -85,7 +85,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CloudPlatformCannonSpawner
   cloudPlatformPrefab: {fileID: 8116215861773210913, guid: f3905521566c7be4e8d698ed8fe68d5f, type: 3}
   spawnInterval: 2
+  windupDuration: 0.75
   muzzleTransform: {fileID: 919304785474608491}
   defaultMoveDirection: {x: 1, y: 0}
   defaultMoveSpeed: 3
-  defaultLifetime: 5
+  fuseController: {fileID: 8451813874644855095}
+--- !u!114 &8451813874644855095 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 1660986245051073140, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+  m_PrefabInstance: {fileID: 7081872759809698627}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7425958928830666228}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 11c19cbb4ebf41f9a35f4eb270151545, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CannonFuseController

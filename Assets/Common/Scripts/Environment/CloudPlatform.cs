@@ -10,21 +10,16 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         public Vector2 LinearVelocity;
         public float AngularVelocity;
         public float GenerationElapsedSeconds;
-        public float LifetimeElapsedSeconds;
         public bool IsLifecyclePresent;
         public bool Simulated;
     }
 
     [SerializeField] private Vector2 initialMoveDirection = Vector2.right;
     [SerializeField, Min(0.01f)] private float initialVisibleLength = 1f;
-    [SerializeField, Min(0.01f)] private float fullVisibleLength = 3f;
+    [SerializeField, Min(0.01f)] private float fullVisibleLength = 1f;
     [SerializeField, Min(0.01f)] private float generationDurationSeconds = 0.4f;
     [SerializeField, Min(0f)] private float moveSpeed = 3f;
-    [SerializeField, Min(0f)] private float lifetimeSeconds = 5f;
     [SerializeField] private bool destroyOnSolidObstacle = true;
-    [SerializeField] private bool destroyOutOfBounds;
-    [SerializeField] private float boundsMinX = -20f;
-    [SerializeField] private float boundsMaxX = 20f;
     [SerializeField, Min(0.01f)] private float obstacleCheckDistance = 0.05f;
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private EdgeCollider2D edgeCollider;
@@ -39,7 +34,6 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
     private bool rewindEndSimulatedState;
     private bool referencesInitialized;
     private float generationElapsedSeconds;
-    private float lifetimeElapsedSeconds;
     private Vector2 moveDirection = Vector2.right;
 
     public bool IsSpawnedInTimeline => isSpawnedInTimeline;
@@ -124,31 +118,16 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
             return;
         }
 
-        lifetimeElapsedSeconds += Time.fixedDeltaTime;
-        if (lifetimeSeconds > 0f && lifetimeElapsedSeconds >= lifetimeSeconds)
-        {
-            DeactivateLifecycle();
-            return;
-        }
-
-        if (destroyOutOfBounds && (transform.position.x < boundsMinX || transform.position.x > boundsMaxX))
-        {
-            DeactivateLifecycle();
-            return;
-        }
-
         body.linearVelocity = CurrentVelocity;
         body.angularVelocity = 0f;
     }
 
-    public void Initialize(Vector2 direction, float speed, float lifetime)
+    public void Initialize(Vector2 direction, float speed)
     {
         EnsureReferences();
         moveDirection = direction.x < 0f ? Vector2.left : Vector2.right;
         moveSpeed = Mathf.Max(0f, speed);
-        lifetimeSeconds = Mathf.Max(0f, lifetime);
         generationElapsedSeconds = 0f;
-        lifetimeElapsedSeconds = 0f;
         isSpawnedInTimeline = true;
         isLifecyclePresent = true;
         body.linearVelocity = Vector2.zero;
@@ -179,7 +158,6 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
             LinearVelocity = body.linearVelocity,
             AngularVelocity = body.angularVelocity,
             GenerationElapsedSeconds = generationElapsedSeconds,
-            LifetimeElapsedSeconds = lifetimeElapsedSeconds,
             IsLifecyclePresent = isLifecyclePresent,
             Simulated = body.simulated
         });
@@ -225,7 +203,6 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         body.linearVelocity = snapshot.LinearVelocity;
         body.angularVelocity = snapshot.AngularVelocity;
         generationElapsedSeconds = snapshot.GenerationElapsedSeconds;
-        lifetimeElapsedSeconds = snapshot.LifetimeElapsedSeconds;
         isLifecyclePresent = snapshot.IsLifecyclePresent;
         rewindEndSimulatedState = snapshot.Simulated;
         ApplyRuntimeState();
@@ -442,7 +419,6 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         fullVisibleLength = Mathf.Max(initialVisibleLength, fullVisibleLength);
         generationDurationSeconds = Mathf.Max(0.01f, generationDurationSeconds);
         moveSpeed = Mathf.Max(0f, moveSpeed);
-        lifetimeSeconds = Mathf.Max(0f, lifetimeSeconds);
         obstacleCheckDistance = Mathf.Max(0.01f, obstacleCheckDistance);
         NormalizeDirection();
         ApplyVisualState();

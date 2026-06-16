@@ -76,13 +76,13 @@ public static class KC031IgnoreTimeRewindGeneratedObjectInheritanceBuilder
             CloudPlatformCannonPrefabPath,
             "CloudPlatformCannon_Normal",
             new Vector3(-11.25f, 0f, 0f));
-        ConfigureCloudPlatformCannon(normalCannon, 2f, 2.75f, 4.5f);
+        ConfigureCloudPlatformCannon(normalCannon, 2f, 2.75f);
 
         var ignoreCannon = CreatePrefabInstance(
             CloudPlatformCannonPrefabPath,
             "CloudPlatformCannon_IgnoreTimeRewind",
             new Vector3(0.75f, 0f, 0f));
-        ConfigureCloudPlatformCannon(ignoreCannon, 2f, 2.75f, 4.5f);
+        ConfigureCloudPlatformCannon(ignoreCannon, 2f, 2.75f);
         EnsureIgnoreTimeRewind(ignoreCannon);
     }
 
@@ -133,15 +133,13 @@ public static class KC031IgnoreTimeRewindGeneratedObjectInheritanceBuilder
     private static void ConfigureCloudPlatformCannon(
         GameObject cannon,
         float spawnInterval,
-        float moveSpeed,
-        float lifetime)
+        float moveSpeed)
     {
         var spawner = cannon.GetComponent<CloudPlatformCannonSpawner>();
         var serializedObject = new SerializedObject(spawner);
         serializedObject.FindProperty("spawnInterval").floatValue = spawnInterval;
         serializedObject.FindProperty("defaultMoveDirection").vector2Value = Vector2.right;
         serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
-        serializedObject.FindProperty("defaultLifetime").floatValue = lifetime;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
     }
 

@@ -57,7 +57,7 @@ public static class KC020CannonFuseBurnEffectBuilder
         cloudCannon.name = "CloudCannon_Left";
         cloudCannon.transform.position = new Vector3(7f, -1.75f, 0f);
         cloudCannon.transform.localScale = new Vector3(-1f, 1f, 1f);
-        ConfigureCloudCannon(cloudCannon, Vector2.left, 3f, 1.1f, 2.8f, 5f, true);
+        ConfigureCloudCannon(cloudCannon, Vector2.left, 3f, 1.1f, 2.8f, true);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -83,7 +83,6 @@ public static class KC020CannonFuseBurnEffectBuilder
         float spawnInterval,
         float windupDuration,
         float moveSpeed,
-        float lifetime,
         bool mirrorBarrel)
     {
         var spawner = cannon.GetComponent<CloudPlatformCannonSpawner>();
@@ -94,7 +93,6 @@ public static class KC020CannonFuseBurnEffectBuilder
             serializedObject.FindProperty("windupDuration").floatValue = windupDuration;
             serializedObject.FindProperty("defaultMoveDirection").vector2Value = moveDirection;
             serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
-            serializedObject.FindProperty("defaultLifetime").floatValue = lifetime;
             serializedObject.ApplyModifiedPropertiesWithoutUndo();
         }
 

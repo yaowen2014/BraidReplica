@@ -94,7 +94,6 @@ public static class KC016CloudPlatformCannonBuilder
         serializedObject.FindProperty("muzzleTransform").objectReferenceValue = root.transform.Find("Barrel/Muzzle");
         serializedObject.FindProperty("defaultMoveDirection").vector2Value = Vector2.right;
         serializedObject.FindProperty("defaultMoveSpeed").floatValue = 3f;
-        serializedObject.FindProperty("defaultLifetime").floatValue = 5f;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
 
         var prefab = PrefabUtility.SaveAsPrefabAsset(root, CloudPlatformCannonPrefabPath);
@@ -126,13 +125,13 @@ public static class KC016CloudPlatformCannonBuilder
         var cannonRight = (GameObject)PrefabUtility.InstantiatePrefab(cloudPlatformCannonPrefab);
         cannonRight.name = "CloudCannon_Right";
         cannonRight.transform.position = new Vector3(-6f, -1.75f, 0f);
-        ConfigureCannonInstance(cannonRight, Vector2.right, 2f, 3f, 5f, false);
+        ConfigureCannonInstance(cannonRight, Vector2.right, 2f, 3f, false);
 
         var cannonLeft = (GameObject)PrefabUtility.InstantiatePrefab(cloudPlatformCannonPrefab);
         cannonLeft.name = "CloudCannon_Left";
         cannonLeft.transform.position = new Vector3(6f, -1.75f, 0f);
         cannonLeft.transform.localScale = new Vector3(-1f, 1f, 1f);
-        ConfigureCannonInstance(cannonLeft, Vector2.left, 2.6f, 2.5f, 4.5f, true);
+        ConfigureCannonInstance(cannonLeft, Vector2.left, 2.6f, 2.5f, true);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -142,14 +141,10 @@ public static class KC016CloudPlatformCannonBuilder
         var serializedObject = new SerializedObject(platform);
         serializedObject.FindProperty("initialMoveDirection").vector2Value = Vector2.right;
         serializedObject.FindProperty("initialVisibleLength").floatValue = 1f;
-        serializedObject.FindProperty("fullVisibleLength").floatValue = 3f;
+        serializedObject.FindProperty("fullVisibleLength").floatValue = 1f;
         serializedObject.FindProperty("generationDurationSeconds").floatValue = 0.45f;
         serializedObject.FindProperty("moveSpeed").floatValue = 3f;
-        serializedObject.FindProperty("lifetimeSeconds").floatValue = 5f;
         serializedObject.FindProperty("destroyOnSolidObstacle").boolValue = true;
-        serializedObject.FindProperty("destroyOutOfBounds").boolValue = true;
-        serializedObject.FindProperty("boundsMinX").floatValue = -14f;
-        serializedObject.FindProperty("boundsMaxX").floatValue = 14f;
         serializedObject.FindProperty("obstacleCheckDistance").floatValue = 0.08f;
         serializedObject.FindProperty("spriteRenderer").objectReferenceValue = spriteRenderer;
         serializedObject.FindProperty("edgeCollider").objectReferenceValue = platform.GetComponent<EdgeCollider2D>();
@@ -161,7 +156,6 @@ public static class KC016CloudPlatformCannonBuilder
         Vector2 moveDirection,
         float spawnInterval,
         float moveSpeed,
-        float lifetime,
         bool mirrorBarrel)
     {
         var spawner = cannon.GetComponent<CloudPlatformCannonSpawner>();
@@ -169,7 +163,6 @@ public static class KC016CloudPlatformCannonBuilder
         serializedObject.FindProperty("spawnInterval").floatValue = spawnInterval;
         serializedObject.FindProperty("defaultMoveDirection").vector2Value = moveDirection;
         serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
-        serializedObject.FindProperty("defaultLifetime").floatValue = lifetime;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
 
         var barrel = cannon.transform.Find("Barrel");

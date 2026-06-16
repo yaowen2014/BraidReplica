@@ -16,7 +16,6 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
     [SerializeField] private Transform muzzleTransform;
     [SerializeField] private Vector2 defaultMoveDirection = Vector2.right;
     [SerializeField, Min(0f)] private float defaultMoveSpeed = 3f;
-    [SerializeField, Min(0f)] private float defaultLifetime = 5f;
     [SerializeField] private CannonFuseController fuseController;
 
     private readonly List<CloudPlatform> spawnedPlatforms = new();
@@ -141,7 +140,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
         var instance = Instantiate(cloudPlatformPrefab, muzzleTransform.position, Quaternion.identity);
         instance.name = cloudPlatformPrefab.name;
         IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
-        instance.Initialize(GetSpawnDirection(), defaultMoveSpeed, defaultLifetime);
+        instance.Initialize(GetSpawnDirection(), defaultMoveSpeed);
         spawnedPlatforms.Add(instance);
     }
 
@@ -244,7 +243,6 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
         spawnInterval = Mathf.Max(0.1f, spawnInterval);
         windupDuration = Mathf.Clamp(windupDuration, 0f, spawnInterval);
         defaultMoveSpeed = Mathf.Max(0f, defaultMoveSpeed);
-        defaultLifetime = Mathf.Max(0f, defaultLifetime);
         if (Mathf.Abs(defaultMoveDirection.x) <= 0.001f)
         {
             defaultMoveDirection = Vector2.right;

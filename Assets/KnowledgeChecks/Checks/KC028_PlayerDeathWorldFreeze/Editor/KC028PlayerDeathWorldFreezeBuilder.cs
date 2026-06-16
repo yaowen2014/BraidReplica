@@ -79,7 +79,7 @@ public static class KC028PlayerDeathWorldFreezeBuilder
         var cloudCannon = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(CloudPlatformCannonPrefabPath));
         cloudCannon.name = "CloudCannon_Left";
         cloudCannon.transform.position = new Vector3(-8.9f, -1.75f, 0f);
-        ConfigureCloudCannon(cloudCannon, Vector2.right, 2.2f, 0.6f, 2.2f, 6f, false);
+        ConfigureCloudCannon(cloudCannon, Vector2.right, 2.2f, 0.6f, 2.2f, false);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -114,7 +114,6 @@ public static class KC028PlayerDeathWorldFreezeBuilder
         float spawnInterval,
         float windupDuration,
         float moveSpeed,
-        float lifetime,
         bool mirrorBarrel)
     {
         var spawner = cannon.GetComponent<CloudPlatformCannonSpawner>();
@@ -125,7 +124,6 @@ public static class KC028PlayerDeathWorldFreezeBuilder
             serializedObject.FindProperty("windupDuration").floatValue = windupDuration;
             serializedObject.FindProperty("defaultMoveDirection").vector2Value = moveDirection;
             serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
-            serializedObject.FindProperty("defaultLifetime").floatValue = lifetime;
             serializedObject.ApplyModifiedPropertiesWithoutUndo();
         }
 
