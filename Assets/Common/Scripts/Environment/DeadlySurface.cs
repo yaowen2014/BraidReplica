@@ -32,15 +32,14 @@ public sealed class DeadlySurface : MonoBehaviour
             return;
         }
 
-        var manager = TimeRewindManager.Instance;
-        if (manager != null && manager.IsTimeControlActive)
-        {
-            return;
-        }
-
         var player = FindPlayer(other);
         if (player != null)
         {
+            if (!ShouldApplyHazardTo(player))
+            {
+                return;
+            }
+
             player.Die();
             return;
         }
@@ -48,6 +47,11 @@ public sealed class DeadlySurface : MonoBehaviour
         var enemy = FindEnemy(other);
         if (enemy != null && !enemy.IsDead)
         {
+            if (!ShouldApplyHazardTo(enemy))
+            {
+                return;
+            }
+
             enemy.Die();
         }
     }
@@ -139,5 +143,11 @@ public sealed class DeadlySurface : MonoBehaviour
         }
 
         return other.GetComponentInParent<EnemyPatrol>();
+    }
+
+    private static bool ShouldApplyHazardTo(Component target)
+    {
+        var manager = TimeRewindManager.Instance;
+        return manager == null || manager.ShouldAdvanceWorldSimulation(target);
     }
 }
