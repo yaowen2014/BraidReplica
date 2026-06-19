@@ -8,10 +8,22 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: -6072834294809255042, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_SpriteTilingProperty.oldSize.x
+      value: 2.008803
+      objectReference: {fileID: 0}
+    - target: {fileID: -6072834294809255042, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_SpriteTilingProperty.oldSize.y
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 380997880870043319, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
       propertyPath: m_Name
       value: CloudPlatformCannon
       objectReference: {fileID: 0}
+    - target: {fileID: 7708319714660482690, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 21300000, guid: dbf8a3940bdb8784abd1103d6a244e04, type: 3}
     - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -54,7 +66,8 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 1140962428585107139, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
-    m_RemovedGameObjects: []
+    m_RemovedGameObjects:
+    - {fileID: 676415827558168154, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
     m_AddedGameObjects: []
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 380997880870043319, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
