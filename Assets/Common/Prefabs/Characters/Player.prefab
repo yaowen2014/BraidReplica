@@ -113,7 +113,7 @@ Rigidbody2D:
   m_Mass: 1
   m_LinearDamping: 0
   m_AngularDamping: 0.05
-  m_GravityScale: 3
+  m_GravityScale: 1.86
   m_Material: {fileID: 0}
   m_IncludeLayers:
     serializedVersion: 2
@@ -195,13 +195,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 59afeffc2d3596e45be07a6bdb77dc2e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KC002PlayerController
-  moveSpeed: 5
-  horizontalAcceleration: 10
+  moveSpeed: 3.4
+  horizontalAcceleration: 9.7
   horizontalDeceleration: 25
-  jumpVelocity: 7
-  minimumStompVerticalSpeed: 9
-  stompBounceSpeedThreshold: 7
-  highSpeedStompVerticalSpeed: 12
+  jumpVelocity: 5.7
+  maxFallSpeed: 8.1
+  minimumStompVerticalSpeed: 6.8
+  stompBounceSpeedThreshold: 7.5
+  highSpeedStompVerticalSpeed: 8.75
   groundCheckDistance: 0.12
   verticalConnectivityTolerance: 0.1
   verticalConnectivityProbeInset: 0.05

@@ -21,6 +21,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField, Min(0f)] private float horizontalAcceleration = 30f;
     [SerializeField, Min(0f)] private float horizontalDeceleration = 40f;
     [SerializeField] private float jumpVelocity = 9.5f;
+    [SerializeField, Min(0f)] private float maxFallSpeed = 12f;
     [FormerlySerializedAs("stompBounceVelocity")]
     [SerializeField] private float minimumStompVerticalSpeed = 6.5f;
     [SerializeField, Min(0f)] private float stompBounceSpeedThreshold = 8f;
@@ -224,6 +225,11 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         if (jumpQueued && grounded)
         {
             velocity.y = jumpVelocity;
+        }
+
+        if (velocity.y < 0f)
+        {
+            velocity.y = Mathf.Max(velocity.y, -maxFallSpeed);
         }
 
         UpdateAirborneFallSpeedCache(grounded, velocity.y);
