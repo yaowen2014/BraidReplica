@@ -21,6 +21,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     [SerializeField] private Rigidbody2D body;
 
     private RewindBuffer<Snapshot> buffer;
+    private SpriteRenderer[] visualRenderers;
     private Transform ownerRoot;
     private Vector2 moveDirection = Vector2.right;
     private bool isSpawnedInTimeline = true;
@@ -288,9 +289,16 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         }
 
         bodyCollider.enabled = shouldBeActive;
-        if (spriteRenderer != null)
+        if (visualRenderers != null)
         {
-            spriteRenderer.enabled = shouldBeActive;
+            for (var i = 0; i < visualRenderers.Length; i++)
+            {
+                var renderer = visualRenderers[i];
+                if (renderer != null)
+                {
+                    renderer.enabled = shouldBeActive;
+                }
+            }
         }
 
         var manager = TimeRewindManager.Instance;
@@ -330,6 +338,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         body = body != null ? body : GetComponent<Rigidbody2D>();
         bodyCollider = bodyCollider != null ? bodyCollider : GetComponent<Collider2D>();
         spriteRenderer = spriteRenderer != null ? spriteRenderer : GetComponentInChildren<SpriteRenderer>();
+        visualRenderers = GetComponentsInChildren<SpriteRenderer>(true);
 
         if (body != null)
         {

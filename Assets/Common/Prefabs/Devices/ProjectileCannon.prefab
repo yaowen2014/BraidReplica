@@ -97,8 +97,10 @@ MonoBehaviour:
   initialDelay: 0.4
   loopFire: 1
   muzzleTransform: {fileID: 8019434831844844407}
-  launchDirection: {x: 1, y: 0}
   fuseController: {fileID: 1639899985668134699}
+  enableMuzzleSmoke: 1
+  muzzleSmokeEffectPrefab: {fileID: 5836849121235808017, guid: d7b8d6552455f0b40b61dccc6f5bab3a, type: 3}
+  muzzleSmokeLocalOffset: {x: 0, y: 0, z: 0}
 --- !u!114 &1639899985668134699 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 1660986245051073140, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}

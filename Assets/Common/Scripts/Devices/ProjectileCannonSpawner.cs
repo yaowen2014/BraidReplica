@@ -18,8 +18,12 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable
     [SerializeField] private bool loopFire = true;
     [SerializeField] private Transform muzzleTransform;
     [SerializeField] private CannonFuseController fuseController;
+    [SerializeField] private bool enableMuzzleSmoke = true;
+    [SerializeField] private CannonMuzzleSmokeEffect muzzleSmokeEffectPrefab;
+    [SerializeField] private Vector3 muzzleSmokeLocalOffset;
 
     private readonly List<CannonProjectile> spawnedProjectiles = new();
+    private readonly List<CannonMuzzleSmokeEffect> activeSmokeEffects = new();
 
     private RewindBuffer<Snapshot> buffer;
     private bool hasFiredAtLeastOnce;
@@ -45,6 +49,8 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable
 
     private void OnDisable()
     {
+        DestroyActiveSmokeEffects();
+
         if (fuseController != null)
         {
             fuseController.HideFuseImmediate();
@@ -63,6 +69,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable
         TryInitializeRewind();
         ResolveReferences();
         CleanupSpawnedProjectiles();
+        CleanupSpawnedSmokeEffects();
 
         var manager = TimeRewindManager.Instance;
         if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
@@ -119,6 +126,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        DestroyActiveSmokeEffects();
     }
 
     public void OnRewindEnd()
@@ -157,6 +165,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable
         IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
         instance.Initialize(transform, direction, projectileSpeed);
         spawnedProjectiles.Add(instance);
+        SpawnMuzzleSmoke();
     }
 
     private void AdvanceShotCycle(float deltaTime)
@@ -316,6 +325,55 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable
             if (spawnedProjectiles[i] == null)
             {
                 spawnedProjectiles.RemoveAt(i);
+            }
+        }
+    }
+
+    private void SpawnMuzzleSmoke()
+    {
+        if (!enableMuzzleSmoke || muzzleSmokeEffectPrefab == null || muzzleTransform == null)
+        {
+            return;
+        }
+
+        var instance = Instantiate(muzzleSmokeEffectPrefab, muzzleTransform.position, Quaternion.identity);
+        instance.name = muzzleSmokeEffectPrefab.name;
+        IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
+        instance.PlayFrom(muzzleTransform, muzzleSmokeLocalOffset);
+        activeSmokeEffects.Add(instance);
+    }
+
+    private void CleanupSpawnedSmokeEffects()
+    {
+        for (var i = activeSmokeEffects.Count - 1; i >= 0; i--)
+        {
+            if (activeSmokeEffects[i] == null)
+            {
+                activeSmokeEffects.RemoveAt(i);
+            }
+        }
+    }
+
+    private void DestroyActiveSmokeEffects()
+    {
+        CleanupSpawnedSmokeEffects();
+        for (var i = activeSmokeEffects.Count - 1; i >= 0; i--)
+        {
+            var smokeEffect = activeSmokeEffects[i];
+            if (smokeEffect == null)
+            {
+                activeSmokeEffects.RemoveAt(i);
+                continue;
+            }
+
+            activeSmokeEffects.RemoveAt(i);
+            if (Application.isPlaying)
+            {
+                Destroy(smokeEffect.gameObject);
+            }
+            else
+            {
+                DestroyImmediate(smokeEffect.gameObject);
             }
         }
     }

@@ -25,8 +25,9 @@ public static class KC029CannonProjectileHazardBuilder
     public static void BuildOrRebuild()
     {
         EnsureDirectories();
+        var smokeEffectPrefab = ProjectileCannonSmokeAssetUtility.BuildOrRebuildSmokeEffectPrefab();
         var projectilePrefab = BuildOrRebuildProjectilePrefab();
-        var projectileCannonPrefab = BuildOrRebuildProjectileCannonPrefab(projectilePrefab);
+        var projectileCannonPrefab = BuildOrRebuildProjectileCannonPrefab(projectilePrefab, smokeEffectPrefab);
         BuildOrRebuildValidationScene(projectileCannonPrefab);
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
@@ -74,7 +75,7 @@ public static class KC029CannonProjectileHazardBuilder
         return prefab;
     }
 
-    private static GameObject BuildOrRebuildProjectileCannonPrefab(GameObject projectilePrefab)
+    private static GameObject BuildOrRebuildProjectileCannonPrefab(GameObject projectilePrefab, CannonMuzzleSmokeEffect smokeEffectPrefab)
     {
         var sourceCannonPrefab = LoadPrefab(SourceCannonPrefabPath);
         var root = (GameObject)PrefabUtility.InstantiatePrefab(sourceCannonPrefab);
@@ -93,6 +94,7 @@ public static class KC029CannonProjectileHazardBuilder
         serializedObject.FindProperty("loopFire").boolValue = true;
         serializedObject.FindProperty("muzzleTransform").objectReferenceValue = root.transform.Find("Barrel/Muzzle");
         serializedObject.FindProperty("fuseController").objectReferenceValue = root.GetComponent<CannonFuseController>();
+        ProjectileCannonSmokeAssetUtility.ConfigureProjectileCannonSpawner(serializedObject, smokeEffectPrefab);
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
 
         var prefab = PrefabUtility.SaveAsPrefabAsset(root, ProjectileCannonPrefabPath);

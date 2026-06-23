@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3741670046213444266
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7720477364284448418}
+  - component: {fileID: 5836849121235808017}
+  m_Layer: 0
+  m_Name: ProjectileCannonMuzzleSmoke
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7720477364284448418
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3741670046213444266}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5836849121235808017
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3741670046213444266}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 34bb06860cb4850479b417cb8223734a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CannonMuzzleSmokeEffect
+  smokeSprites:
+  - {fileID: 7352436330218090427, guid: 59441b12473ca174bb0ae91f652ae927, type: 3}
+  - {fileID: -5452911205242082718, guid: 59441b12473ca174bb0ae91f652ae927, type: 3}
+  - {fileID: -153297915, guid: 59441b12473ca174bb0ae91f652ae927, type: 3}
+  pieceCount: 6
+  duration: 0.45
+  spawnRadius: 0.12
+  outwardDistanceRange: {x: 0.2, y: 0.75}
+  lateralDistanceRange: {x: -0.18, y: 0.18}
+  riseDistanceRange: {x: 0.08, y: 0.4}
+  startScaleRange: {x: 0.55, y: 0.9}
+  endScaleMultiplierRange: {x: 1.2, y: 1.75}
+  startAlphaRange: {x: 0.65, y: 0.9}
+  rotationDeltaRange: {x: -18, y: 18}
+  sortingLayerName: Default
+  sortingOrder: 6
