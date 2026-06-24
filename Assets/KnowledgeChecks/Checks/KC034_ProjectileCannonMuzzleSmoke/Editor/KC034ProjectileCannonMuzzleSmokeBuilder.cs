@@ -54,18 +54,17 @@ public static class KC034ProjectileCannonMuzzleSmokeBuilder
         var rightLoopCannon = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(ProjectileCannonPrefabPath));
         rightLoopCannon.name = "SmokeValidation_RightLoop";
         rightLoopCannon.transform.position = new Vector3(-11f, -1.75f, 0f);
-        ConfigureCannonInstance(rightLoopCannon, 0.35f, 2f, 0.55f, 8f, true, false);
+        ConfigureCannonInstance(rightLoopCannon, 0.35f, 2f, 0.55f, 8f, true, CannonFacingController.FacingDirection.Right);
 
         var leftLoopCannon = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(ProjectileCannonPrefabPath));
         leftLoopCannon.name = "SmokeValidation_LeftLoop";
         leftLoopCannon.transform.position = new Vector3(11f, -1.75f, 0f);
-        leftLoopCannon.transform.localScale = new Vector3(-1f, 1f, 1f);
-        ConfigureCannonInstance(leftLoopCannon, 0.35f, 2f, 0.55f, 8f, true, true);
+        ConfigureCannonInstance(leftLoopCannon, 0.35f, 2f, 0.55f, 8f, true, CannonFacingController.FacingDirection.Left);
 
         var rapidFireCannon = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(ProjectileCannonPrefabPath));
         rapidFireCannon.name = "SmokeValidation_RapidFire";
         rapidFireCannon.transform.position = new Vector3(1.5f, 1.65f, 0f);
-        ConfigureCannonInstance(rapidFireCannon, 0.2f, 1f, 0.35f, 7f, true, false);
+        ConfigureCannonInstance(rapidFireCannon, 0.2f, 1f, 0.35f, 7f, true, CannonFacingController.FacingDirection.Right);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -77,8 +76,10 @@ public static class KC034ProjectileCannonMuzzleSmokeBuilder
         float windupDuration,
         float projectileSpeed,
         bool loopFire,
-        bool mirrorBarrel)
+        CannonFacingController.FacingDirection facingDirection)
     {
+        ConfigureFacing(cannon, facingDirection);
+
         var spawner = cannon.GetComponent<ProjectileCannonSpawner>();
         var serializedObject = new SerializedObject(spawner);
         serializedObject.FindProperty("initialDelay").floatValue = initialDelay;
@@ -87,12 +88,17 @@ public static class KC034ProjectileCannonMuzzleSmokeBuilder
         serializedObject.FindProperty("projectileSpeed").floatValue = projectileSpeed;
         serializedObject.FindProperty("loopFire").boolValue = loopFire;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
+    }
 
-        var barrel = cannon.transform.Find("Barrel");
-        if (barrel != null)
+    private static void ConfigureFacing(GameObject cannon, CannonFacingController.FacingDirection facingDirection)
+    {
+        var facingController = cannon.GetComponent<CannonFacingController>();
+        if (facingController == null)
         {
-            barrel.localRotation = mirrorBarrel ? Quaternion.Euler(0f, 0f, 180f) : Quaternion.identity;
+            return;
         }
+
+        facingController.SetFacingDirection(facingDirection);
     }
 
     private static void EnsureSceneInBuildSettings()

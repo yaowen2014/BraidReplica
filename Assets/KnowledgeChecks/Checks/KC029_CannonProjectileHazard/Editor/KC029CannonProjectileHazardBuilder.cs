@@ -126,29 +126,27 @@ public static class KC029CannonProjectileHazardBuilder
         var enemyPierceCannon = (GameObject)PrefabUtility.InstantiatePrefab(projectileCannonPrefab);
         enemyPierceCannon.name = "EnemyPierceCannon_Right";
         enemyPierceCannon.transform.position = new Vector3(-11f, 1.05f, 0f);
-        ConfigureCannonInstance(enemyPierceCannon, 0.4f, 3f, 0.55f, 8f, true, false);
+        ConfigureCannonInstance(enemyPierceCannon, 0.4f, 3f, 0.55f, 8f, true, CannonFacingController.FacingDirection.Right);
 
         var playerHitCannon = (GameObject)PrefabUtility.InstantiatePrefab(projectileCannonPrefab);
         playerHitCannon.name = "PlayerHitCannon_Right";
         playerHitCannon.transform.position = new Vector3(-12f, -1.75f, 0f);
-        ConfigureCannonInstance(playerHitCannon, 0.75f, 4f, 0.55f, 9f, true, false);
+        ConfigureCannonInstance(playerHitCannon, 0.75f, 4f, 0.55f, 9f, true, CannonFacingController.FacingDirection.Right);
 
         var duelRightCannon = (GameObject)PrefabUtility.InstantiatePrefab(projectileCannonPrefab);
         duelRightCannon.name = "ProjectileDuelCannon_Right";
         duelRightCannon.transform.position = new Vector3(-5.5f, 3.25f, 0f);
-        ConfigureCannonInstance(duelRightCannon, 0.5f, 2.5f, 0.45f, 6f, true, false);
+        ConfigureCannonInstance(duelRightCannon, 0.5f, 2.5f, 0.45f, 6f, true, CannonFacingController.FacingDirection.Right);
 
         var duelLeftCannon = (GameObject)PrefabUtility.InstantiatePrefab(projectileCannonPrefab);
         duelLeftCannon.name = "ProjectileDuelCannon_Left";
         duelLeftCannon.transform.position = new Vector3(5.5f, 3.25f, 0f);
-        duelLeftCannon.transform.localScale = new Vector3(-1f, 1f, 1f);
-        ConfigureCannonInstance(duelLeftCannon, 0.5f, 2.5f, 0.45f, 6f, true, true);
+        ConfigureCannonInstance(duelLeftCannon, 0.5f, 2.5f, 0.45f, 6f, true, CannonFacingController.FacingDirection.Left);
 
         var singleShotCannon = (GameObject)PrefabUtility.InstantiatePrefab(projectileCannonPrefab);
         singleShotCannon.name = "SingleShotCannon_Left";
         singleShotCannon.transform.position = new Vector3(11f, -1.75f, 0f);
-        singleShotCannon.transform.localScale = new Vector3(-1f, 1f, 1f);
-        ConfigureCannonInstance(singleShotCannon, 1.2f, 2f, 0.45f, 7f, false, true);
+        ConfigureCannonInstance(singleShotCannon, 1.2f, 2f, 0.45f, 7f, false, CannonFacingController.FacingDirection.Left);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         EnsureSceneInBuildSettings();
@@ -178,8 +176,10 @@ public static class KC029CannonProjectileHazardBuilder
         float windupDuration,
         float projectileSpeed,
         bool loopFire,
-        bool mirrorBarrel)
+        CannonFacingController.FacingDirection facingDirection)
     {
+        ConfigureFacing(cannon, facingDirection);
+
         var spawner = cannon.GetComponent<ProjectileCannonSpawner>();
         var serializedObject = new SerializedObject(spawner);
         serializedObject.FindProperty("initialDelay").floatValue = initialDelay;
@@ -188,12 +188,17 @@ public static class KC029CannonProjectileHazardBuilder
         serializedObject.FindProperty("projectileSpeed").floatValue = projectileSpeed;
         serializedObject.FindProperty("loopFire").boolValue = loopFire;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
+    }
 
-        var barrel = cannon.transform.Find("Barrel");
-        if (barrel != null)
+    private static void ConfigureFacing(GameObject cannon, CannonFacingController.FacingDirection facingDirection)
+    {
+        var facingController = cannon.GetComponent<CannonFacingController>();
+        if (facingController == null)
         {
-            barrel.localRotation = mirrorBarrel ? Quaternion.Euler(0f, 0f, 180f) : Quaternion.identity;
+            return;
         }
+
+        facingController.SetFacingDirection(facingDirection);
     }
 
     private static void EnsureSceneInBuildSettings()

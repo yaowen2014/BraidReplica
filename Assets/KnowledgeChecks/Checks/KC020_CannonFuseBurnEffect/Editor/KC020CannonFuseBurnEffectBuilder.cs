@@ -56,8 +56,7 @@ public static class KC020CannonFuseBurnEffectBuilder
         var cloudCannon = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(CloudPlatformCannonPrefabPath));
         cloudCannon.name = "CloudCannon_Left";
         cloudCannon.transform.position = new Vector3(7f, -1.75f, 0f);
-        cloudCannon.transform.localScale = new Vector3(-1f, 1f, 1f);
-        ConfigureCloudCannon(cloudCannon, Vector2.left, 3f, 1.1f, 2.8f, true);
+        ConfigureCloudCannon(cloudCannon, Vector2.left, 3f, 1.1f, 2.8f, CannonFacingController.FacingDirection.Left);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -83,8 +82,10 @@ public static class KC020CannonFuseBurnEffectBuilder
         float spawnInterval,
         float windupDuration,
         float moveSpeed,
-        bool mirrorBarrel)
+        CannonFacingController.FacingDirection facingDirection)
     {
+        ConfigureFacing(cannon, facingDirection);
+
         var spawner = cannon.GetComponent<CloudPlatformCannonSpawner>();
         if (spawner != null)
         {
@@ -95,14 +96,17 @@ public static class KC020CannonFuseBurnEffectBuilder
             serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
             serializedObject.ApplyModifiedPropertiesWithoutUndo();
         }
+    }
 
-        var barrel = cannon.transform.Find("Barrel");
-        if (barrel == null)
+    private static void ConfigureFacing(GameObject cannon, CannonFacingController.FacingDirection facingDirection)
+    {
+        var facingController = cannon.GetComponent<CannonFacingController>();
+        if (facingController == null)
         {
             return;
         }
 
-        barrel.localRotation = mirrorBarrel ? Quaternion.Euler(0f, 0f, 180f) : Quaternion.identity;
+        facingController.SetFacingDirection(facingDirection);
     }
 
     private static void EnsureSceneInBuildSettings()

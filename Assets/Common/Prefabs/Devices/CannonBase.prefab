@@ -9,6 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 8974130477347218935}
+  - component: {fileID: 4908612345678901234}
   - component: {fileID: 1140962428585107139}
   - component: {fileID: 1660986245051073140}
   m_Layer: 0
@@ -35,6 +36,19 @@ Transform:
   - {fileID: 9143705595237760484}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4908612345678901234
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 380997880870043319}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ce44a8f1cbf94f06acb0ad8bc0865f47, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CannonFacingController
+  facingDirection: 0
 --- !u!114 &1140962428585107139
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -150,7 +164,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 2
   m_MaskInteraction: 0
-  m_Sprite: {fileID: -6366136390875398385, guid: ad3d8e69e3b9d7f40affc173bbc204ab, type: 3}
+  m_Sprite: {fileID: 258816701, guid: 59441b12473ca174bb0ae91f652ae927, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -198,7 +212,7 @@ BoxCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 0.8349282, y: 0.46650717}
+    oldSize: {x: 0.67, y: 0.59}
     newSize: {x: 1, y: 1}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -230,13 +244,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3204974308023865686}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0.5, w: 0.8660254}
-  m_LocalPosition: {x: 1.25, y: -0.49, z: 0}
-  m_LocalScale: {x: 0.2, y: 0.2, z: 1}
+  m_LocalRotation: {x: 0.000020417721, y: 0.0003649474, z: -0.055860087, w: 0.99843854}
+  m_LocalPosition: {x: -0.685, y: -0.319, z: 0}
+  m_LocalScale: {x: 0.14, y: 0.14, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 9143705595237760484}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 60}
+  m_LocalEulerAnglesHint: {x: 0.005, y: 0.042, z: -6.404}
 --- !u!1 &6666749862353651443
 GameObject:
   m_ObjectHideFlags: 0
@@ -264,7 +278,7 @@ Transform:
   m_GameObject: {fileID: 6666749862353651443}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.352, y: 0.426, z: 0}
+  m_LocalPosition: {x: 0.042, y: 0.269, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -321,7 +335,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 1
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: dbf8a3940bdb8784abd1103d6a244e04, type: 3}
+  m_Sprite: {fileID: -2029322609, guid: 59441b12473ca174bb0ae91f652ae927, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -365,17 +379,17 @@ BoxCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: -0.0066577196, y: -0.024572372}
+  m_Offset: {x: 0.06455237, y: -0.0032093525}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 2.008803, y: 1}
+    oldSize: {x: 1.08, y: 0.6}
     newSize: {x: 1, y: 1}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 2.0650847, y: 0.69791555}
+  m_Size: {x: 0.9826907, y: 0.5127692}
   m_EdgeRadius: 0
 --- !u!1 &9149518980321527791
 GameObject:
@@ -401,10 +415,10 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 9149518980321527791}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 1, w: 0}
-  m_LocalPosition: {x: -1.06, y: 0.12, z: 0}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.621, y: -0.052, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 9143705595237760484}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 180}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}

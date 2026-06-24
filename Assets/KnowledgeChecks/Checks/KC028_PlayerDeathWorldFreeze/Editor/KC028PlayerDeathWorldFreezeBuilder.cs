@@ -73,13 +73,12 @@ public static class KC028PlayerDeathWorldFreezeBuilder
         var enemyCannon = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(CannonPrefabPath));
         enemyCannon.name = "EnemyCannon_Right";
         enemyCannon.transform.position = new Vector3(8.9f, -1.75f, 0f);
-        enemyCannon.transform.localScale = new Vector3(-1f, 1f, 1f);
-        ConfigureEnemyCannon(enemyCannon, 1.8f, 0.55f, 18f, true);
+        ConfigureEnemyCannon(enemyCannon, 1.8f, 0.55f, 18f, CannonFacingController.FacingDirection.Right);
 
         var cloudCannon = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(CloudPlatformCannonPrefabPath));
         cloudCannon.name = "CloudCannon_Left";
         cloudCannon.transform.position = new Vector3(-8.9f, -1.75f, 0f);
-        ConfigureCloudCannon(cloudCannon, Vector2.right, 2.2f, 0.6f, 2.2f, false);
+        ConfigureCloudCannon(cloudCannon, Vector2.right, 2.2f, 0.6f, 2.2f, CannonFacingController.FacingDirection.Right);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -89,8 +88,10 @@ public static class KC028PlayerDeathWorldFreezeBuilder
         float spawnInterval,
         float windupDuration,
         float initialSpeed,
-        bool mirrorBarrel)
+        CannonFacingController.FacingDirection facingDirection)
     {
+        ConfigureFacing(cannon, facingDirection);
+
         var spawner = cannon.GetComponent<CannonSpawner>();
         if (spawner != null)
         {
@@ -100,12 +101,6 @@ public static class KC028PlayerDeathWorldFreezeBuilder
             serializedObject.FindProperty("initialSpeed").floatValue = initialSpeed;
             serializedObject.ApplyModifiedPropertiesWithoutUndo();
         }
-
-        var barrel = cannon.transform.Find("Barrel");
-        if (barrel != null)
-        {
-            barrel.localRotation = mirrorBarrel ? Quaternion.Euler(0f, 0f, 180f) : Quaternion.identity;
-        }
     }
 
     private static void ConfigureCloudCannon(
@@ -114,8 +109,10 @@ public static class KC028PlayerDeathWorldFreezeBuilder
         float spawnInterval,
         float windupDuration,
         float moveSpeed,
-        bool mirrorBarrel)
+        CannonFacingController.FacingDirection facingDirection)
     {
+        ConfigureFacing(cannon, facingDirection);
+
         var spawner = cannon.GetComponent<CloudPlatformCannonSpawner>();
         if (spawner != null)
         {
@@ -126,12 +123,17 @@ public static class KC028PlayerDeathWorldFreezeBuilder
             serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
             serializedObject.ApplyModifiedPropertiesWithoutUndo();
         }
+    }
 
-        var barrel = cannon.transform.Find("Barrel");
-        if (barrel != null)
+    private static void ConfigureFacing(GameObject cannon, CannonFacingController.FacingDirection facingDirection)
+    {
+        var facingController = cannon.GetComponent<CannonFacingController>();
+        if (facingController == null)
         {
-            barrel.localRotation = mirrorBarrel ? Quaternion.Euler(0f, 0f, 180f) : Quaternion.identity;
+            return;
         }
+
+        facingController.SetFacingDirection(facingDirection);
     }
 
     private static void CreateGround(string name, Vector3 position, Vector3 scale)

@@ -125,13 +125,12 @@ public static class KC016CloudPlatformCannonBuilder
         var cannonRight = (GameObject)PrefabUtility.InstantiatePrefab(cloudPlatformCannonPrefab);
         cannonRight.name = "CloudCannon_Right";
         cannonRight.transform.position = new Vector3(-6f, -1.75f, 0f);
-        ConfigureCannonInstance(cannonRight, Vector2.right, 2f, 3f, false);
+        ConfigureCannonInstance(cannonRight, Vector2.right, 2f, 3f, CannonFacingController.FacingDirection.Right);
 
         var cannonLeft = (GameObject)PrefabUtility.InstantiatePrefab(cloudPlatformCannonPrefab);
         cannonLeft.name = "CloudCannon_Left";
         cannonLeft.transform.position = new Vector3(6f, -1.75f, 0f);
-        cannonLeft.transform.localScale = new Vector3(-1f, 1f, 1f);
-        ConfigureCannonInstance(cannonLeft, Vector2.left, 2.6f, 2.5f, true);
+        ConfigureCannonInstance(cannonLeft, Vector2.left, 2.6f, 2.5f, CannonFacingController.FacingDirection.Left);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -156,30 +155,27 @@ public static class KC016CloudPlatformCannonBuilder
         Vector2 moveDirection,
         float spawnInterval,
         float moveSpeed,
-        bool mirrorBarrel)
+        CannonFacingController.FacingDirection facingDirection)
     {
+        ConfigureFacing(cannon, facingDirection);
+
         var spawner = cannon.GetComponent<CloudPlatformCannonSpawner>();
         var serializedObject = new SerializedObject(spawner);
         serializedObject.FindProperty("spawnInterval").floatValue = spawnInterval;
         serializedObject.FindProperty("defaultMoveDirection").vector2Value = moveDirection;
         serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
+    }
 
-        var barrel = cannon.transform.Find("Barrel");
-        var muzzle = cannon.transform.Find("Barrel/Muzzle");
-        if (barrel == null || muzzle == null)
+    private static void ConfigureFacing(GameObject cannon, CannonFacingController.FacingDirection facingDirection)
+    {
+        var facingController = cannon.GetComponent<CannonFacingController>();
+        if (facingController == null)
         {
             return;
         }
 
-        if (mirrorBarrel)
-        {
-            barrel.localRotation = Quaternion.Euler(0f, 0f, 180f);
-        }
-        else
-        {
-            barrel.localRotation = Quaternion.identity;
-        }
+        facingController.SetFacingDirection(facingDirection);
     }
 
     private static void CreateGround(string name, Vector3 position, Vector3 scale)
