@@ -21,9 +21,13 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         public Quaternion Rotation;
         public Vector2 LinearVelocity;
         public float AngularVelocity;
+        public float GravityScale;
         public HorizontalDirection FacingDirection;
         public bool IsPresentInTimeline;
         public bool IsDead;
+        public bool IsGroundedForAnimation;
+        public bool IsDeathFlightActive;
+        public bool IsDeathVisualActive;
         public bool Simulated;
         public bool ColliderEnabled;
         public bool SpriteVisible;
@@ -34,6 +38,9 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     [SerializeField] private float obstacleCheckDistance = 0.08f;
     [SerializeField] private float verticalConnectivityTolerance = 4f;
     [SerializeField] private float verticalConnectivityProbeInset = 0.05f;
+    [SerializeField, Min(0f)] private float deathLaunchHorizontalSpeed = 2f;
+    [SerializeField, Min(0f)] private float deathLaunchVerticalSpeed = 4.5f;
+    [SerializeField, Min(0f)] private float deathDespawnViewportMargin = 1.5f;
     [SerializeField] private PlatformEdgeBehavior platformEdgeBehavior = PlatformEdgeBehavior.WalkOff;
     [SerializeField] private HorizontalDirection facingDirection = HorizontalDirection.Left;
     [SerializeField] private SpriteRenderer spriteRenderer;
@@ -44,6 +51,10 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     private RewindBuffer<Snapshot> buffer;
     private Rigidbody2D body;
     private Collider2D bodyCollider;
+    private float defaultGravityScale;
+    private bool deathFlightActive;
+    private bool deathVisualActive;
+    private bool isGroundedForAnimation;
     private PlatformRider2D platformRider;
     private bool isPresentInTimeline = true;
     private bool rewindEndSimulatedState;
@@ -52,6 +63,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
     public bool IsDead { get; private set; }
     public bool IsPresentInTimeline => isPresentInTimeline;
+    public bool IsGroundedForAnimation => isGroundedForAnimation;
     public HorizontalDirection FacingDirection => facingDirection;
 
     private void Awake()
@@ -89,7 +101,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             return;
         }
 
-        if (IsDead || !isPresentInTimeline)
+        if (!isPresentInTimeline)
         {
             ApplyTimeControlPauseState();
             return;
@@ -100,8 +112,17 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             body.simulated = rewindEndSimulatedState;
         }
 
-        var velocity = body.linearVelocity;
+        if (IsDead)
+        {
+            isGroundedForAnimation = false;
+            UpdateDeathFlightState();
+            hadGroundMovementSupportLastFrame = false;
+            return;
+        }
+
         var hasGroundMovementSupport = HasGroundMovementSupport();
+        isGroundedForAnimation = hasGroundMovementSupport;
+        var velocity = body.linearVelocity;
         if (hasGroundMovementSupport)
         {
             var traversedConnectedStepAhead = false;
@@ -147,6 +168,9 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     {
         EnsureReferences();
         SetTimelinePresence(true);
+        deathFlightActive = false;
+        deathVisualActive = false;
+        isGroundedForAnimation = false;
         var launchDirection = direction.sqrMagnitude > 0.0001f
             ? direction.normalized
             : new Vector2(GetFacingSign(), 0f);
@@ -155,6 +179,9 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
         body.linearVelocity = launchDirection * initialSpeed;
         body.angularVelocity = 0f;
+        body.gravityScale = defaultGravityScale;
+        body.simulated = true;
+        rewindEndSimulatedState = true;
         hadGroundMovementSupportLastFrame = false;
     }
 
@@ -176,13 +203,13 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
         if (spriteRenderer != null)
         {
-            spriteRenderer.enabled = shouldBePresent && !IsDead;
+            spriteRenderer.enabled = shouldBePresent && (!IsDead || deathVisualActive);
         }
 
         var manager = TimeRewindManager.Instance;
         var shouldSimulate = shouldBePresent &&
-            !IsDead &&
             rewindEndSimulatedState &&
+            (!IsDead || deathFlightActive) &&
             (manager == null || manager.ShouldAdvanceWorldSimulation(this));
         body.simulated = shouldSimulate;
     }
@@ -196,9 +223,15 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         }
 
         IsDead = true;
-        body.linearVelocity = Vector2.zero;
+        deathFlightActive = true;
+        deathVisualActive = true;
+        isGroundedForAnimation = false;
+        body.linearVelocity = new Vector2(GetFacingSign() * deathLaunchHorizontalSpeed, deathLaunchVerticalSpeed);
         body.angularVelocity = 0f;
-        body.simulated = false;
+        body.gravityScale = defaultGravityScale;
+        body.simulated = true;
+        rewindEndSimulatedState = true;
+        body.WakeUp();
 
         if (bodyCollider != null)
         {
@@ -207,7 +240,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
         if (spriteRenderer != null)
         {
-            spriteRenderer.enabled = false;
+            spriteRenderer.enabled = true;
         }
     }
 
@@ -226,9 +259,13 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             Rotation = transform.rotation,
             LinearVelocity = body.linearVelocity,
             AngularVelocity = body.angularVelocity,
+            GravityScale = body.gravityScale,
             FacingDirection = facingDirection,
             IsPresentInTimeline = isPresentInTimeline,
             IsDead = IsDead,
+            IsGroundedForAnimation = isGroundedForAnimation,
+            IsDeathFlightActive = deathFlightActive,
+            IsDeathVisualActive = deathVisualActive,
             Simulated = body.simulated,
             ColliderEnabled = bodyCollider != null && bodyCollider.enabled,
             SpriteVisible = spriteRenderer != null && spriteRenderer.enabled
@@ -263,11 +300,16 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         transform.rotation = snapshot.Rotation;
         body.linearVelocity = snapshot.LinearVelocity;
         body.angularVelocity = snapshot.AngularVelocity;
+        body.gravityScale = snapshot.GravityScale;
         facingDirection = snapshot.FacingDirection;
         isPresentInTimeline = snapshot.IsPresentInTimeline;
         IsDead = snapshot.IsDead;
+        isGroundedForAnimation = snapshot.IsGroundedForAnimation;
+        deathFlightActive = snapshot.IsDeathFlightActive;
+        deathVisualActive = snapshot.IsDeathVisualActive;
         rewindEndSimulatedState = snapshot.Simulated;
         body.simulated = false;
+        hadGroundMovementSupportLastFrame = snapshot.IsGroundedForAnimation;
         ApplyFacingVisual();
 
         if (bodyCollider != null)
@@ -292,8 +334,8 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         EnsureReferences();
         var manager = TimeRewindManager.Instance;
         body.simulated = rewindEndSimulatedState &&
-            !IsDead &&
             isPresentInTimeline &&
+            (!IsDead || deathFlightActive) &&
             (manager == null || manager.ShouldAdvanceWorldSimulation(this));
         hadGroundMovementSupportLastFrame = false;
     }
@@ -308,7 +350,37 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         body.linearVelocity = Vector2.zero;
         body.angularVelocity = 0f;
         body.simulated = false;
+        isGroundedForAnimation = false;
         hadGroundMovementSupportLastFrame = false;
+    }
+
+    private void UpdateDeathFlightState()
+    {
+        if (!deathFlightActive || spriteRenderer == null)
+        {
+            return;
+        }
+
+        var activeCamera = Camera.main;
+        if (activeCamera == null || !activeCamera.orthographic)
+        {
+            return;
+        }
+
+        var bounds = spriteRenderer.bounds;
+        var cameraPosition = activeCamera.transform.position;
+        var halfHeight = activeCamera.orthographicSize;
+        var halfWidth = halfHeight * activeCamera.aspect;
+        var leftLimit = cameraPosition.x - halfWidth - deathDespawnViewportMargin;
+        var rightLimit = cameraPosition.x + halfWidth + deathDespawnViewportMargin;
+        var bottomLimit = cameraPosition.y - halfHeight - deathDespawnViewportMargin;
+
+        if (bounds.max.y < bottomLimit || bounds.max.x < leftLimit || bounds.min.x > rightLimit)
+        {
+            deathFlightActive = false;
+            deathVisualActive = false;
+            SetTimelinePresence(false);
+        }
     }
 
     private void EnsureBuffer()
@@ -486,6 +558,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
 
         if (body != null)
         {
+            defaultGravityScale = body.gravityScale;
             rewindEndSimulatedState = body.simulated;
         }
 

@@ -81,7 +81,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 6872225716451305876, guid: 99ad54a21cc8da549a63fdd3ef346821, type: 3}
+  m_Sprite: {fileID: 160114767289012160, guid: 99c2fbf43e52eab45a284e656182945d, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -104,6 +104,8 @@ GameObject:
   - component: {fileID: 9100768608175974082}
   - component: {fileID: 755409725504921648}
   - component: {fileID: 1683909071531417303}
+  - component: {fileID: 5003251385038689333}
+  - component: {fileID: 9141800335865624031}
   m_Layer: 6
   m_Name: PatrolEnemy
   m_TagString: Untagged
@@ -171,6 +173,9 @@ MonoBehaviour:
   obstacleCheckDistance: 0.08
   verticalConnectivityTolerance: 0.1
   verticalConnectivityProbeInset: 0.05
+  deathLaunchHorizontalSpeed: 2
+  deathLaunchVerticalSpeed: 4.5
+  deathDespawnViewportMargin: 1.5
   platformEdgeBehavior: 0
   facingDirection: -1
   spriteRenderer: {fileID: 2172261202175658576}
@@ -232,3 +237,33 @@ CircleCollider2D:
   m_CompositeOrder: 0
   m_Offset: {x: -0.024141867, y: -0.050742228}
   m_Radius: 0.41209418
+--- !u!114 &5003251385038689333
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8594308037301718854}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40c53638151c1944fb773d96633ae7dc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyPatrolAnimationDriver
+  enemyPatrol: {fileID: 9100768608175974082}
+  animator: {fileID: 755409725504921648}
+--- !u!114 &9141800335865624031
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8594308037301718854}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1ae0dc2c919abc042b11151b386facdb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RewindableAnimator
+  animator: {fileID: 755409725504921648}
+  controlledRenderer: {fileID: 2172261202175658576}
+  playbackSpeed: 1
+  layerIndex: 0
