@@ -599,28 +599,54 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private Vector2 ConstrainClimbVelocityToZoneBounds(Vector2 climbVelocity)
     {
-        if (activeClimbZone == null || body == null || bodyCollider == null || climbVelocity.y >= -0.0001f)
+        if (activeClimbZone == null || body == null || bodyCollider == null)
         {
             return climbVelocity;
         }
 
-        var zoneBottomY = activeClimbZone.GetBottomY();
-        if (float.IsNegativeInfinity(zoneBottomY))
+        if (climbVelocity.y > 0.0001f)
         {
+            var zoneTopY = activeClimbZone.GetTopY();
+            if (float.IsPositiveInfinity(zoneTopY))
+            {
+                return climbVelocity;
+            }
+
+            var playerBounds = bodyCollider.bounds;
+            var allowedUpDistance = zoneTopY - playerBounds.max.y;
+            if (allowedUpDistance <= 0f)
+            {
+                SnapPlayerTopToY(zoneTopY);
+                climbVelocity.y = 0f;
+                return climbVelocity;
+            }
+
+            var maxUpwardSpeed = allowedUpDistance / Time.fixedDeltaTime;
+            climbVelocity.y = Mathf.Min(climbVelocity.y, maxUpwardSpeed);
             return climbVelocity;
         }
 
-        var playerBounds = bodyCollider.bounds;
-        var allowedDownDistance = playerBounds.min.y - zoneBottomY;
-        if (allowedDownDistance <= 0f)
+        if (climbVelocity.y < -0.0001f)
         {
-            SnapPlayerBottomToY(zoneBottomY);
-            climbVelocity.y = 0f;
-            return climbVelocity;
+            var zoneBottomY = activeClimbZone.GetBottomY();
+            if (float.IsNegativeInfinity(zoneBottomY))
+            {
+                return climbVelocity;
+            }
+
+            var playerBounds = bodyCollider.bounds;
+            var allowedDownDistance = playerBounds.min.y - zoneBottomY;
+            if (allowedDownDistance <= 0f)
+            {
+                SnapPlayerBottomToY(zoneBottomY);
+                climbVelocity.y = 0f;
+                return climbVelocity;
+            }
+
+            var maxDownwardSpeed = allowedDownDistance / Time.fixedDeltaTime;
+            climbVelocity.y = Mathf.Max(climbVelocity.y, -maxDownwardSpeed);
         }
 
-        var maxDownwardSpeed = allowedDownDistance / Time.fixedDeltaTime;
-        climbVelocity.y = Mathf.Max(climbVelocity.y, -maxDownwardSpeed);
         return climbVelocity;
     }
 
@@ -643,6 +669,27 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         Physics2D.SyncTransforms();
         LogClimbDebug(
             $"SnapPlayerBottomToY targetBottom={targetBottomY:F3} playerBounds={bodyCollider.bounds} zoneBounds={GetZoneBounds(activeClimbZone)}");
+    }
+
+    private void SnapPlayerTopToY(float targetTopY)
+    {
+        if (body == null || bodyCollider == null)
+        {
+            return;
+        }
+
+        var currentBounds = bodyCollider.bounds;
+        var deltaY = targetTopY - currentBounds.max.y;
+        if (Mathf.Abs(deltaY) <= 0.0001f)
+        {
+            return;
+        }
+
+        transform.position = new Vector3(transform.position.x, transform.position.y + deltaY, transform.position.z);
+        body.position = new Vector2(body.position.x, body.position.y + deltaY);
+        Physics2D.SyncTransforms();
+        LogClimbDebug(
+            $"SnapPlayerTopToY targetTop={targetTopY:F3} playerBounds={bodyCollider.bounds} zoneBounds={GetZoneBounds(activeClimbZone)}");
     }
 
     private void UpdateClimbDownOneWayPlatformPassThrough()

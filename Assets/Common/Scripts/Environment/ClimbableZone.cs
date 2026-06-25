@@ -92,6 +92,12 @@ public sealed class ClimbableZone : MonoBehaviour
         return triggerCollider != null ? triggerCollider.bounds.min.y : float.NegativeInfinity;
     }
 
+    public float GetTopY()
+    {
+        EnsureTriggerCollider();
+        return triggerCollider != null ? triggerCollider.bounds.max.y : float.PositiveInfinity;
+    }
+
     public bool Overlaps(Bounds playerBounds)
     {
         EnsureTriggerCollider();
