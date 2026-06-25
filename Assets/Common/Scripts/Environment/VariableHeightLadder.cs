@@ -1,4 +1,7 @@
+using System;
+using System.Linq;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 #if UNITY_EDITOR
 using UnityEditor;
@@ -9,16 +12,40 @@ using UnityEditor;
 [RequireComponent(typeof(BoxCollider2D), typeof(ClimbableZone))]
 public sealed class VariableHeightLadder : MonoBehaviour
 {
+    [Serializable]
+    private sealed class LadderSkin
+    {
+        public string name = "Skin";
+        public Sprite bottomSprite;
+        public Sprite[] middleSprites = Array.Empty<Sprite>();
+    }
+
+    private readonly struct VisualBounds
+    {
+        public VisualBounds(float minY, float maxY)
+        {
+            MinY = minY;
+            MaxY = maxY;
+        }
+
+        public float MinY { get; }
+        public float MaxY { get; }
+    }
+
     private const string VisualRootName = "VisualRoot";
+    private const string LadderAtlasPath = "Assets/Images/Environment/Ladders/LaddersSprite.png";
+    private const int DefaultSkinCount = 6;
+    private const int DefaultMiddleVariantCount = 3;
 
     [SerializeField, Min(2)] private int height = 2;
     [SerializeField] private Transform visualRoot;
-    [SerializeField] private Sprite bottomSprite;
-    [SerializeField] private Sprite middleSprite;
-    [SerializeField] private Sprite topSprite;
+    [SerializeField] private LadderSkin[] skins = Array.Empty<LadderSkin>();
+    [SerializeField, Min(0)] private int skinIndex;
+    [SerializeField] private int randomSeed = 1;
     [SerializeField, Min(0.1f)] private float climbZoneWidth = 1f;
     [SerializeField] private Vector2 climbZoneOffset;
-    [SerializeField, Min(0f)] private float extraClimbZoneHeight;
+    [FormerlySerializedAs("extraClimbZoneHeight")]
+    [SerializeField] private float boxColliderTopOffset;
     [SerializeField] private string sortingLayerName = "Default";
     [SerializeField] private int sortingOrder;
 
@@ -40,18 +67,8 @@ public sealed class VariableHeightLadder : MonoBehaviour
     {
         height = Mathf.Max(2, height);
         EnsureVisualRoot();
-        TryAssignDefaultSprites();
-        Rebuild();
-    }
-
-    private void Awake()
-    {
-        if (!Application.isPlaying)
-        {
-            return;
-        }
-
-        EnsureVisualRoot();
+        TryAssignDefaultSkins();
+        ClampSkinIndex();
         Rebuild();
     }
 
@@ -71,11 +88,11 @@ public sealed class VariableHeightLadder : MonoBehaviour
     {
         height = Mathf.Max(2, height);
         TryResolveVisualRoot();
-        TryAssignDefaultSprites();
+        TryAssignDefaultSkins();
+        ClampSkinIndex();
 
         if (Application.isPlaying)
         {
-            Rebuild();
             return;
         }
 
@@ -88,6 +105,7 @@ public sealed class VariableHeightLadder : MonoBehaviour
     public void Rebuild()
     {
 #if UNITY_EDITOR
+        TryAssignDefaultSkins();
         if (!Application.isPlaying && EditorUtility.IsPersistent(this))
         {
             return;
@@ -96,43 +114,67 @@ public sealed class VariableHeightLadder : MonoBehaviour
 
         EnsureVisualRoot();
 
-        if (!HasRequiredSprites())
+        if (!TryGetCurrentSkin(out var skin, out var middleChoices))
         {
             return;
         }
 
-        var totalVisualHeight = RebuildVisuals();
-        UpdateClimbZone(totalVisualHeight);
+        var visualBounds = RebuildVisuals(skin, middleChoices);
+        UpdateClimbZone(visualBounds);
     }
 
-    private bool HasRequiredSprites()
+    [ContextMenu("Regenerate Variants")]
+    public void RegenerateVariants()
     {
-        if (bottomSprite == null || topSprite == null)
+#if UNITY_EDITOR
+        randomSeed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
+        Rebuild();
+        EditorUtility.SetDirty(this);
+#endif
+    }
+
+    private bool TryGetCurrentSkin(out LadderSkin skin, out Sprite[] middleChoices)
+    {
+        skin = null;
+        middleChoices = Array.Empty<Sprite>();
+
+        if (skins == null || skins.Length == 0)
         {
             return false;
         }
 
-        return height <= 2 || middleSprite != null;
+        ClampSkinIndex();
+        skin = skins[skinIndex];
+        if (skin == null || skin.bottomSprite == null || skin.middleSprites == null)
+        {
+            return false;
+        }
+
+        middleChoices = skin.middleSprites.Where(sprite => sprite != null).ToArray();
+        return middleChoices.Length > 0;
     }
 
-    private float RebuildVisuals()
+    private VisualBounds RebuildVisuals(LadderSkin skin, Sprite[] middleChoices)
     {
         ClearVisuals();
 
-        var currentY = 0f;
-        currentY += CreateSegment("Bottom", bottomSprite, currentY);
+        var random = new System.Random(randomSeed);
+        var currentTop = 0f;
+        var visualMinY = float.PositiveInfinity;
+        var visualMaxY = float.NegativeInfinity;
+        currentTop = CreateSegment("Bottom", skin.bottomSprite, currentTop, ref visualMinY, ref visualMaxY);
 
-        var middleCount = Mathf.Max(0, height - 2);
+        var middleCount = Mathf.Max(0, height - 1);
         for (var i = 0; i < middleCount; i++)
         {
-            currentY += CreateSegment($"Middle_{i + 1}", middleSprite, currentY);
+            var sprite = middleChoices[random.Next(middleChoices.Length)];
+            currentTop = CreateSegment($"Middle_{i + 1}", sprite, currentTop, ref visualMinY, ref visualMaxY);
         }
 
-        currentY += CreateSegment("Top", topSprite, currentY);
-        return currentY;
+        return new VisualBounds(visualMinY, visualMaxY);
     }
 
-    private float CreateSegment(string segmentName, Sprite sprite, float startY)
+    private float CreateSegment(string segmentName, Sprite sprite, float bottomY, ref float visualMinY, ref float visualMaxY)
     {
         var segment = new GameObject(segmentName);
         var segmentTransform = segment.transform;
@@ -143,21 +185,29 @@ public sealed class VariableHeightLadder : MonoBehaviour
         renderer.sortingLayerName = sortingLayerName;
         renderer.sortingOrder = sortingOrder;
 
-        var segmentHeight = sprite.bounds.size.y;
-        segmentTransform.localPosition = new Vector3(0f, startY + segmentHeight * 0.5f, 0f);
-        return segmentHeight;
+        var spriteBounds = sprite.bounds;
+        var segmentPosition = new Vector3(-spriteBounds.center.x, bottomY - spriteBounds.min.y, 0f);
+        segmentTransform.localPosition = segmentPosition;
+
+        var segmentMinY = segmentPosition.y + spriteBounds.min.y;
+        var segmentMaxY = segmentPosition.y + spriteBounds.max.y;
+        visualMinY = Mathf.Min(visualMinY, segmentMinY);
+        visualMaxY = Mathf.Max(visualMaxY, segmentMaxY);
+        return segmentMaxY;
     }
 
-    private void UpdateClimbZone(float totalVisualHeight)
+    private void UpdateClimbZone(VisualBounds visualBounds)
     {
         var collider = GetComponent<BoxCollider2D>();
         collider.isTrigger = true;
 
         var visualHeightScale = visualRoot != null ? Mathf.Abs(visualRoot.localScale.y) : 1f;
-        var scaledVisualHeight = totalVisualHeight * visualHeightScale;
-        var colliderHeight = scaledVisualHeight + extraClimbZoneHeight;
+        var scaledVisualMinY = visualBounds.MinY * visualHeightScale;
+        var scaledVisualMaxY = (visualBounds.MaxY + boxColliderTopOffset) * visualHeightScale;
+        var colliderHeight = scaledVisualMaxY - scaledVisualMinY;
+        var colliderCenterY = (scaledVisualMinY + scaledVisualMaxY) * 0.5f;
         collider.size = new Vector2(climbZoneWidth, colliderHeight);
-        collider.offset = climbZoneOffset + new Vector2(0f, colliderHeight * 0.5f);
+        collider.offset = climbZoneOffset + new Vector2(0f, colliderCenterY);
     }
 
     private void ClearVisuals()
@@ -215,15 +265,86 @@ public sealed class VariableHeightLadder : MonoBehaviour
         return true;
     }
 
-    private void TryAssignDefaultSprites()
+    private void ClampSkinIndex()
+    {
+        if (skins == null || skins.Length == 0)
+        {
+            skinIndex = 0;
+            return;
+        }
+
+        skinIndex = Mathf.Clamp(skinIndex, 0, skins.Length - 1);
+    }
+
+    private static string GetDefaultSkinName(int index)
+    {
+        return $"Skin {index + 1:00}";
+    }
+
+    private static string GetDefaultBottomSpriteName(int index)
+    {
+        return $"ladder_skin_{index + 1:00}_bottom";
+    }
+
+    private static string GetDefaultMiddleSpriteName(int skin, int middle)
+    {
+        return $"ladder_skin_{skin + 1:00}_middle_{middle + 1:00}";
+    }
+
+    private void TryAssignDefaultSkins()
     {
 #if UNITY_EDITOR
-        bottomSprite ??= AssetDatabase.LoadAssetAtPath<Sprite>(
-            "Assets/Images/Environment/Ladders/Sliced/ladder_bottom.png");
-        middleSprite ??= AssetDatabase.LoadAssetAtPath<Sprite>(
-            "Assets/Images/Environment/Ladders/Sliced/ladder_middle.png");
-        topSprite ??= AssetDatabase.LoadAssetAtPath<Sprite>(
-            "Assets/Images/Environment/Ladders/Sliced/ladder_top.png");
+        var sprites = AssetDatabase.LoadAllAssetRepresentationsAtPath(LadderAtlasPath)
+            .OfType<Sprite>()
+            .ToDictionary(sprite => sprite.name, sprite => sprite);
+
+        if (sprites.Count == 0)
+        {
+            return;
+        }
+
+        if (skins == null || skins.Length != DefaultSkinCount)
+        {
+            var existingSkins = skins;
+            var resizedSkins = new LadderSkin[DefaultSkinCount];
+            for (var i = 0; i < DefaultSkinCount; i++)
+            {
+                resizedSkins[i] = existingSkins != null && i < existingSkins.Length && existingSkins[i] != null
+                    ? existingSkins[i]
+                    : new LadderSkin();
+            }
+
+            skins = resizedSkins;
+        }
+
+        for (var skin = 0; skin < skins.Length; skin++)
+        {
+            skins[skin] ??= new LadderSkin();
+            skins[skin].name = GetDefaultSkinName(skin);
+
+            if (sprites.TryGetValue(GetDefaultBottomSpriteName(skin), out var bottomSprite))
+            {
+                skins[skin].bottomSprite = bottomSprite;
+            }
+
+            var middleSprites = new Sprite[DefaultMiddleVariantCount];
+            var hasAnyMiddleSprite = false;
+            for (var middle = 0; middle < DefaultMiddleVariantCount; middle++)
+            {
+                if (!sprites.TryGetValue(GetDefaultMiddleSpriteName(skin, middle), out var middleSprite))
+                {
+                    continue;
+                }
+
+                middleSprites[middle] = middleSprite;
+                hasAnyMiddleSprite = true;
+            }
+
+            if (hasAnyMiddleSprite)
+            {
+                skins[skin].middleSprites = middleSprites;
+            }
+        }
 #endif
     }
 
