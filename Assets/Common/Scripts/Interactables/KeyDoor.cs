@@ -13,12 +13,14 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
     [SerializeField] private Collider2D blockingCollider;
     [SerializeField] private SpriteRenderer borderRenderer;
     [SerializeField] private SpriteRenderer panelRenderer;
+    [SerializeField] private UsedKeyDrop usedKeyDropPrefab;
     [SerializeField] [Min(0.01f)] private float openDuration = 0.18f;
 
     private RewindBuffer<Snapshot> buffer;
     private float closedPanelLocalY;
     private float openPanelLocalY;
     private float panelMoveSpeed;
+    private UsedKeyDrop usedKeyDropInstance;
 
     public bool IsOpen { get; private set; }
 
@@ -28,6 +30,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         CachePanelMotionAnchors();
         ApplyCurrentStateImmediate();
         EnsureBuffer();
+        EnsureUsedKeyDropInstance();
     }
 
     private void OnEnable()
@@ -35,6 +38,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         ResolveReferences();
         CachePanelMotionAnchors();
         ApplyCurrentStateImmediate();
+        EnsureUsedKeyDropInstance();
 
         var manager = TimeRewindManager.Instance;
         if (manager != null)
@@ -60,6 +64,23 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         if (TimeRewindManager.Instance != null)
         {
             TimeRewindManager.Instance.Unregister(this);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (usedKeyDropInstance == null)
+        {
+            return;
+        }
+
+        if (Application.isPlaying)
+        {
+            Destroy(usedKeyDropInstance.gameObject);
+        }
+        else
+        {
+            DestroyImmediate(usedKeyDropInstance.gameObject);
         }
     }
 
@@ -164,6 +185,8 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         {
             blockingCollider.enabled = false;
         }
+
+        SpawnUsedKeyDrop(keyState.transform.position, ResolveCharacterCollider(other, otherBody, keyState));
     }
 
     private static PlayerKeyState ResolvePlayerKeyState(GameObject other, Rigidbody2D otherBody)
@@ -203,6 +226,53 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         {
             buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
         }
+    }
+
+    private void EnsureUsedKeyDropInstance()
+    {
+        if (!Application.isPlaying || usedKeyDropPrefab == null || usedKeyDropInstance != null)
+        {
+            return;
+        }
+
+        usedKeyDropInstance = Instantiate(usedKeyDropPrefab);
+        usedKeyDropInstance.name = $"{name}_UsedKey";
+        IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, usedKeyDropInstance.gameObject);
+        usedKeyDropInstance.HideImmediate();
+    }
+
+    private static Collider2D ResolveCharacterCollider(GameObject other, Rigidbody2D otherBody, PlayerKeyState keyState)
+    {
+        if (other != null)
+        {
+            var collider = other.GetComponent<Collider2D>();
+            if (collider != null)
+            {
+                return collider;
+            }
+        }
+
+        if (otherBody != null)
+        {
+            var collider = otherBody.GetComponent<Collider2D>();
+            if (collider != null)
+            {
+                return collider;
+            }
+        }
+
+        return keyState != null ? keyState.GetComponent<Collider2D>() : null;
+    }
+
+    private void SpawnUsedKeyDrop(Vector3 worldPosition, Collider2D sourceCharacterCollider)
+    {
+        EnsureUsedKeyDropInstance();
+        if (usedKeyDropInstance == null || usedKeyDropInstance.IsDropped)
+        {
+            return;
+        }
+
+        usedKeyDropInstance.DropAt(worldPosition, sourceCharacterCollider);
     }
 
     private void ResolveReferences()
