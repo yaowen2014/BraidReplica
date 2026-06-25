@@ -1,30 +1,41 @@
 using UnityEngine;
 
-[RequireComponent(typeof(Collider2D), typeof(SpriteRenderer))]
+[RequireComponent(typeof(Collider2D))]
 public sealed class KeyDoor : MonoBehaviour, IRewindable
 {
     private struct Snapshot
     {
         public bool IsOpen;
         public bool ColliderEnabled;
-        public bool SpriteVisible;
+        public float PanelLocalY;
     }
 
+    [SerializeField] private Collider2D blockingCollider;
+    [SerializeField] private SpriteRenderer borderRenderer;
+    [SerializeField] private SpriteRenderer panelRenderer;
+    [SerializeField] [Min(0.01f)] private float openDuration = 0.18f;
+
     private RewindBuffer<Snapshot> buffer;
-    private Collider2D doorCollider;
-    private SpriteRenderer spriteRenderer;
+    private float closedPanelLocalY;
+    private float openPanelLocalY;
+    private float panelMoveSpeed;
 
     public bool IsOpen { get; private set; }
 
     private void Awake()
     {
-        doorCollider = GetComponent<Collider2D>();
-        spriteRenderer = GetComponent<SpriteRenderer>();
+        ResolveReferences();
+        CachePanelMotionAnchors();
+        ApplyCurrentStateImmediate();
         EnsureBuffer();
     }
 
     private void OnEnable()
     {
+        ResolveReferences();
+        CachePanelMotionAnchors();
+        ApplyCurrentStateImmediate();
+
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
@@ -33,12 +44,37 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         }
     }
 
+    private void Update()
+    {
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
+        {
+            return;
+        }
+
+        AdvancePanelTowardsTarget();
+    }
+
     private void OnDisable()
     {
         if (TimeRewindManager.Instance != null)
         {
             TimeRewindManager.Instance.Unregister(this);
         }
+    }
+
+    private void Reset()
+    {
+        ResolveReferences();
+        CachePanelMotionAnchors();
+        ApplyCurrentStateImmediate();
+    }
+
+    private void OnValidate()
+    {
+        ResolveReferences();
+        CachePanelMotionAnchors();
+        ApplyCurrentStateImmediate();
     }
 
     private void OnCollisionEnter2D(Collision2D collision)
@@ -62,8 +98,8 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         var snapshot = new Snapshot
         {
             IsOpen = IsOpen,
-            ColliderEnabled = doorCollider != null && doorCollider.enabled,
-            SpriteVisible = spriteRenderer != null && spriteRenderer.enabled
+            ColliderEnabled = blockingCollider != null && blockingCollider.enabled,
+            PanelLocalY = panelRenderer != null ? panelRenderer.transform.localPosition.y : 0f
         };
         buffer.Push(in snapshot);
     }
@@ -92,15 +128,12 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
     {
         IsOpen = snapshot.IsOpen;
 
-        if (doorCollider != null)
+        if (blockingCollider != null)
         {
-            doorCollider.enabled = snapshot.ColliderEnabled;
+            blockingCollider.enabled = snapshot.ColliderEnabled;
         }
 
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.enabled = snapshot.SpriteVisible;
-        }
+        SetPanelLocalY(snapshot.PanelLocalY);
     }
 
     public void OnRewindStart()
@@ -127,14 +160,9 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
 
         IsOpen = true;
 
-        if (doorCollider != null)
+        if (blockingCollider != null)
         {
-            doorCollider.enabled = false;
-        }
-
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.enabled = false;
+            blockingCollider.enabled = false;
         }
     }
 
@@ -175,5 +203,98 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         {
             buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
         }
+    }
+
+    private void ResolveReferences()
+    {
+        if (blockingCollider == null)
+        {
+            blockingCollider = GetComponent<Collider2D>();
+        }
+
+        if (borderRenderer == null)
+        {
+            var border = transform.Find("Border");
+            if (border != null)
+            {
+                borderRenderer = border.GetComponent<SpriteRenderer>();
+            }
+        }
+
+        if (panelRenderer == null)
+        {
+            var panel = transform.Find("Panel");
+            if (panel != null)
+            {
+                panelRenderer = panel.GetComponent<SpriteRenderer>();
+            }
+        }
+    }
+
+    private void CachePanelMotionAnchors()
+    {
+        if (panelRenderer == null)
+        {
+            closedPanelLocalY = 0f;
+            openPanelLocalY = 0f;
+            panelMoveSpeed = 0f;
+            return;
+        }
+
+        closedPanelLocalY = panelRenderer.transform.localPosition.y;
+        openPanelLocalY = closedPanelLocalY;
+        if (borderRenderer != null)
+        {
+            var panelPosition = panelRenderer.transform.position;
+            var targetWorldY = borderRenderer.bounds.center.y - borderRenderer.bounds.extents.y - panelRenderer.bounds.extents.y;
+            var targetLocalPosition = transform.InverseTransformPoint(new Vector3(panelPosition.x, targetWorldY, panelPosition.z));
+            openPanelLocalY = targetLocalPosition.y;
+        }
+
+        var travelDistance = Mathf.Abs(openPanelLocalY - closedPanelLocalY);
+        panelMoveSpeed = travelDistance <= Mathf.Epsilon ? 0f : travelDistance / Mathf.Max(0.01f, openDuration);
+    }
+
+    private void ApplyCurrentStateImmediate()
+    {
+        if (blockingCollider != null)
+        {
+            blockingCollider.enabled = !IsOpen;
+        }
+
+        SetPanelLocalY(IsOpen ? openPanelLocalY : closedPanelLocalY);
+    }
+
+    private void AdvancePanelTowardsTarget()
+    {
+        if (panelRenderer == null || panelMoveSpeed <= 0f)
+        {
+            return;
+        }
+
+        var panelTransform = panelRenderer.transform;
+        var currentLocalPosition = panelTransform.localPosition;
+        var targetLocalY = IsOpen ? openPanelLocalY : closedPanelLocalY;
+        var nextLocalY = Mathf.MoveTowards(currentLocalPosition.y, targetLocalY, panelMoveSpeed * Time.deltaTime);
+        if (Mathf.Approximately(currentLocalPosition.y, nextLocalY))
+        {
+            return;
+        }
+
+        currentLocalPosition.y = nextLocalY;
+        panelTransform.localPosition = currentLocalPosition;
+    }
+
+    private void SetPanelLocalY(float localY)
+    {
+        if (panelRenderer == null)
+        {
+            return;
+        }
+
+        var panelTransform = panelRenderer.transform;
+        var localPosition = panelTransform.localPosition;
+        localPosition.y = localY;
+        panelTransform.localPosition = localPosition;
     }
 }
