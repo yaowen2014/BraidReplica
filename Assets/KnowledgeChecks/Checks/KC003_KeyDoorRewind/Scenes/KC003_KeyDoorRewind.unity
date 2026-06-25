@@ -186,11 +186,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 5678950122071229125, guid: 28ad975765402ec469569e492161621b, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0.93
+      value: 0.863
       objectReference: {fileID: 0}
     - target: {fileID: 5678950122071229125, guid: 28ad975765402ec469569e492161621b, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -1.46
+      value: -1.061
       objectReference: {fileID: 0}
     - target: {fileID: 5678950122071229125, guid: 28ad975765402ec469569e492161621b, type: 3}
       propertyPath: m_LocalPosition.z
@@ -253,10 +253,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b20f6c8cd2ee3f649b5fb6210570d39f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerKeyState
-  markerLocalPosition: {x: 0, y: 0.9, z: 0}
-  markerLocalScale: {x: 0.35, y: 0.2, z: 1}
-  markerColor: {r: 1, g: 0.84, b: 0.2, a: 1}
-  markerScaleFactor: 0.75
+  heldKeyVisual: {fileID: 0}
 --- !u!4 &51361952 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5678950122071229125, guid: 28ad975765402ec469569e492161621b, type: 3}

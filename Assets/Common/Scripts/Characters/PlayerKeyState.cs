@@ -3,20 +3,14 @@ using UnityEngine;
 [RequireComponent(typeof(PlayerController))]
 public sealed class PlayerKeyState : MonoBehaviour, IRewindable
 {
-    private const string KeyMarkerName = "KeyMarker";
-
     private struct Snapshot
     {
         public bool HasRewindableKey;
     }
 
-    [SerializeField] private Vector3 markerLocalPosition = new Vector3(0.45f, 0.35f, 0f);
-    [SerializeField] private Vector3 markerLocalScale = new Vector3(0.32f, 0.32f, 1f);
-    [SerializeField] private Color markerColor = new Color(1f, 0.84f, 0.2f, 1f);
-    [SerializeField] private float markerScaleFactor = 0.75f;
+    [SerializeField] private PlayerHeldKeyVisual heldKeyVisual;
 
     private RewindBuffer<Snapshot> buffer;
-    private SpriteRenderer markerRenderer;
     private bool hasRewindableKey;
     private bool hasIgnoreTimeRewindKey;
 
@@ -24,19 +18,23 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
 
     private void Awake()
     {
-        EnsureMarker();
+        ResolveHeldKeyVisual();
         EnsureBuffer();
         ApplyVisuals();
     }
 
     private void OnEnable()
     {
+        ResolveHeldKeyVisual();
+
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
             manager.Register(this);
             EnsureBuffer();
         }
+
+        ApplyVisuals();
     }
 
     private void OnDisable()
@@ -137,43 +135,28 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
     {
     }
 
-    private void EnsureMarker()
+    private void ResolveHeldKeyVisual()
     {
-        if (markerRenderer != null)
+        if (heldKeyVisual == null)
         {
-            return;
+            heldKeyVisual = GetComponent<PlayerHeldKeyVisual>();
         }
-
-        var marker = transform.Find(KeyMarkerName);
-        if (marker == null)
-        {
-            var markerObject = new GameObject(KeyMarkerName);
-            marker = markerObject.transform;
-            marker.SetParent(transform, false);
-        }
-
-        marker.localPosition = markerLocalPosition;
-        marker.localRotation = Quaternion.identity;
-        marker.localScale = markerLocalScale;
-
-        markerRenderer = marker.GetComponent<SpriteRenderer>();
-        if (markerRenderer == null)
-        {
-            markerRenderer = marker.gameObject.AddComponent<SpriteRenderer>();
-        }
-
-        markerRenderer.sprite = GetDefaultSprite();
-        markerRenderer.color = markerColor;
-        markerRenderer.sortingOrder = 1;
-        TrySyncMarkerAppearanceFromSceneKey();
     }
 
     private void ApplyVisuals()
     {
-        if (markerRenderer != null)
+        ResolveHeldKeyVisual();
+        if (heldKeyVisual == null)
         {
-            markerRenderer.enabled = HasKey;
+            return;
         }
+
+        if (HasKey)
+        {
+            heldKeyVisual.SyncAppearanceFromSceneKey();
+        }
+
+        heldKeyVisual.SetVisible(HasKey);
     }
 
     private void EnsureBuffer()
@@ -188,41 +171,5 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
         {
             buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
         }
-    }
-
-    private static Sprite GetDefaultSprite()
-    {
-        return Sprite.Create(
-            Texture2D.whiteTexture,
-            new Rect(0f, 0f, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height),
-            new Vector2(0.5f, 0.5f),
-            100f);
-    }
-
-    private void TrySyncMarkerAppearanceFromSceneKey()
-    {
-        var keyPickup = FindFirstObjectByType<KeyPickup>();
-        if (keyPickup == null)
-        {
-            return;
-        }
-
-        var keyRenderer = keyPickup.GetComponent<SpriteRenderer>();
-        if (keyRenderer != null)
-        {
-            if (keyRenderer.sprite != null)
-            {
-                markerRenderer.sprite = keyRenderer.sprite;
-            }
-
-            markerRenderer.color = keyRenderer.color;
-            markerRenderer.sortingOrder = keyRenderer.sortingOrder + 1;
-        }
-
-        var sourceScale = keyPickup.transform.localScale;
-        markerRenderer.transform.localScale = new Vector3(
-            sourceScale.x * markerScaleFactor,
-            sourceScale.y * markerScaleFactor,
-            1f);
     }
 }
