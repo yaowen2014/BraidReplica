@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -32,8 +33,11 @@ public sealed class VariableWidthOneWayPlatformEditor : Editor
 
         EditorGUILayout.Space();
         EditorGUILayout.PropertyField(visualRootProperty);
-        EditorGUILayout.PropertyField(sortingLayerNameProperty);
+        var sortingChanged = false;
+        EditorGUI.BeginChangeCheck();
+        DrawSortingLayerPopup(sortingLayerNameProperty);
         EditorGUILayout.PropertyField(sortingOrderProperty);
+        sortingChanged = EditorGUI.EndChangeCheck();
         EditorGUILayout.PropertyField(segmentOverlapXProperty, new GUIContent("Segment Overlap (Pixels)"));
         EditorGUILayout.PropertyField(surfaceYProperty, new GUIContent("Surface Y (Pixels)"));
         EditorGUILayout.PropertyField(leftSurfaceStartXProperty, new GUIContent("Left Surface Start (Pixels)"));
@@ -49,6 +53,11 @@ public sealed class VariableWidthOneWayPlatformEditor : Editor
         EditorGUILayout.PropertyField(skinsProperty, true);
 
         serializedObject.ApplyModifiedProperties();
+
+        if (sortingChanged)
+        {
+            ApplySortingToTargets();
+        }
 
         EditorGUILayout.Space();
 
@@ -94,6 +103,48 @@ public sealed class VariableWidthOneWayPlatformEditor : Editor
 
         var clampedIndex = Mathf.Clamp(skinIndexProperty.intValue, 0, options.Length - 1);
         skinIndexProperty.intValue = EditorGUILayout.Popup("Skin", clampedIndex, options);
+    }
+
+    private static void DrawSortingLayerPopup(SerializedProperty sortingLayerNameProperty)
+    {
+        var sortingLayers = SortingLayer.layers;
+        if (sortingLayers == null || sortingLayers.Length == 0)
+        {
+            EditorGUILayout.PropertyField(sortingLayerNameProperty, new GUIContent("Sorting Layer"));
+            return;
+        }
+
+        var selectedIndex = 0;
+        for (var i = 0; i < sortingLayers.Length; i++)
+        {
+            if (sortingLayers[i].name != sortingLayerNameProperty.stringValue)
+            {
+                continue;
+            }
+
+            selectedIndex = i;
+            break;
+        }
+
+        var layerNames = sortingLayers.Select(layer => layer.name).ToArray();
+        var newIndex = EditorGUILayout.Popup("Sorting Layer", selectedIndex, layerNames);
+        sortingLayerNameProperty.stringValue = layerNames[Mathf.Clamp(newIndex, 0, layerNames.Length - 1)];
+    }
+
+    private void ApplySortingToTargets()
+    {
+        foreach (var currentTarget in targets)
+        {
+            if (currentTarget is not VariableWidthOneWayPlatform platform)
+            {
+                continue;
+            }
+
+            Undo.RegisterFullObjectHierarchyUndo(platform.gameObject, "Apply Platform Sorting");
+            platform.ApplySortingToVisuals();
+            EditorUtility.SetDirty(platform);
+            EditorUtility.SetDirty(platform.gameObject);
+        }
     }
 }
 

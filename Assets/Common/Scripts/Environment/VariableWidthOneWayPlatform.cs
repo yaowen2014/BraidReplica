@@ -40,6 +40,20 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
         public float SurfaceEndX { get; }
     }
 
+    private readonly struct SegmentPlacement
+    {
+        public SegmentPlacement(float nextSurfaceCursor, float surfaceMinX, float surfaceMaxX)
+        {
+            NextSurfaceCursor = nextSurfaceCursor;
+            SurfaceMinX = surfaceMinX;
+            SurfaceMaxX = surfaceMaxX;
+        }
+
+        public float NextSurfaceCursor { get; }
+        public float SurfaceMinX { get; }
+        public float SurfaceMaxX { get; }
+    }
+
     private readonly struct VisualBounds
     {
         public VisualBounds(float minX, float maxX, float maxY)
@@ -123,6 +137,7 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
         ClampSurfaceRanges();
         ClampEdgeSettings();
         ConfigureRequiredComponents();
+        ApplySortingToVisuals();
 
         if (Application.isPlaying)
         {
@@ -166,6 +181,25 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
         Rebuild();
         EditorUtility.SetDirty(this);
 #endif
+    }
+
+    public void ApplySortingToVisuals()
+    {
+        if (visualRoot == null && !TryResolveVisualRoot())
+        {
+            return;
+        }
+
+        for (var i = 0; i < visualRoot.childCount; i++)
+        {
+            var child = visualRoot.GetChild(i);
+            if (!child.TryGetComponent<SpriteRenderer>(out var renderer))
+            {
+                continue;
+            }
+
+            ApplySorting(renderer);
+        }
     }
 
     private bool TryGetCurrentSkin(out Sprite leftSprite, out Sprite[] middleChoices, out Sprite rightSprite)
@@ -220,27 +254,43 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
 
         var referenceSprite = leftSprite != null ? leftSprite : rightSprite;
         var surfaceYWorld = PixelsToWorldUnits(referenceSprite, surfaceY);
-        var bevelWidthWorld = PixelsToWorldUnits(referenceSprite, edgeBevelWidth);
         var bevelDropWorld = PixelsToWorldUnits(referenceSprite, edgeBevelDrop);
         var middleSurfaceWidth = middleChoices.Length > 0
             ? GetSurfaceWidth(middleChoices[0], middleSurfaceStartX, middleSurfaceEndX)
             : 0f;
-        var totalSurfaceWidth = GetSurfaceWidth(leftSprite, leftSurfaceStartX, leftSurfaceEndX) +
-                                GetSurfaceWidth(rightSprite, rightSurfaceStartX, rightSurfaceEndX) +
-                                Mathf.Max(0, width - 2) * middleSurfaceWidth;
 
         var topY = segmentDefinitions.Max(segment => segment.Sprite.bounds.max.y);
-        var surfaceCursor = -totalSurfaceWidth * 0.5f;
+        var estimatedSurfaceWidth = GetSurfaceWidth(leftSprite, leftSurfaceStartX, leftSurfaceEndX) +
+                                    GetSurfaceWidth(rightSprite, rightSurfaceStartX, rightSurfaceEndX) +
+                                    Mathf.Max(0, width - 2) * middleSurfaceWidth;
+        var surfaceCursor = -estimatedSurfaceWidth * 0.5f;
+        var surfaceMinX = float.PositiveInfinity;
+        var surfaceMaxX = float.NegativeInfinity;
         foreach (var segment in segmentDefinitions)
         {
-            surfaceCursor = CreateSegment(segment, surfaceCursor, topY);
+            var placement = CreateSegment(segment, surfaceCursor, topY);
+            surfaceCursor = placement.NextSurfaceCursor;
+            surfaceMinX = Mathf.Min(surfaceMinX, placement.SurfaceMinX);
+            surfaceMaxX = Mathf.Max(surfaceMaxX, placement.SurfaceMaxX);
         }
 
-        AlignVisualRootToPrefabAndCollider(surfaceYWorld);
-        UpdateEdgeCollider(totalSurfaceWidth, surfaceYWorld, bevelWidthWorld, bevelDropWorld);
+        if (!TryGetVisualBounds(out var visualBounds))
+        {
+            visualRoot.localPosition = Vector3.zero;
+            return;
+        }
+
+        AlignVisualRootToPrefabAndCollider(surfaceYWorld, visualBounds);
+        UpdateEdgeCollider(
+            ConvertToOwnerLocalX(visualRoot, visualBounds.MinX),
+            ConvertToOwnerLocalX(visualRoot, surfaceMinX),
+            ConvertToOwnerLocalX(visualRoot, surfaceMaxX),
+            ConvertToOwnerLocalX(visualRoot, visualBounds.MaxX),
+            surfaceYWorld,
+            bevelDropWorld);
     }
 
-    private float CreateSegment(SegmentDefinition segmentDefinition, float surfaceCursor, float topY)
+    private SegmentPlacement CreateSegment(SegmentDefinition segmentDefinition, float surfaceCursor, float topY)
     {
         var segment = new GameObject(segmentDefinition.Name);
         var segmentTransform = segment.transform;
@@ -248,8 +298,7 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
 
         var renderer = segment.AddComponent<SpriteRenderer>();
         renderer.sprite = segmentDefinition.Sprite;
-        renderer.sortingLayerName = sortingLayerName;
-        renderer.sortingOrder = sortingOrder;
+        ApplySorting(renderer);
 
         var sprite = segmentDefinition.Sprite;
         var spriteWidth = sprite.bounds.size.x;
@@ -266,7 +315,10 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
         var spriteLeft = surfaceCursor - clampedSurfaceStart;
         var localY = topY - sprite.bounds.max.y;
         segmentTransform.localPosition = new Vector3(spriteLeft + spriteWidth * 0.5f, localY, 0f);
-        return surfaceCursor + (clampedSurfaceEnd - clampedSurfaceStart) - PixelsToWorldUnits(sprite, segmentOverlapX);
+        return new SegmentPlacement(
+            surfaceCursor + (clampedSurfaceEnd - clampedSurfaceStart) - PixelsToWorldUnits(sprite, segmentOverlapX),
+            spriteLeft + clampedSurfaceStart,
+            spriteLeft + clampedSurfaceEnd);
     }
 
     private float GetSurfaceWidth(Sprite sprite, float surfaceStartX, float surfaceEndX)
@@ -285,14 +337,8 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
             : PixelsToWorldUnits(sprite, clampedSurfaceEndPixels - clampedSurfaceStartPixels);
     }
 
-    private void AlignVisualRootToPrefabAndCollider(float surfaceYWorld)
+    private void AlignVisualRootToPrefabAndCollider(float surfaceYWorld, VisualBounds visualBounds)
     {
-        if (!TryGetVisualBounds(out var visualBounds))
-        {
-            visualRoot.localPosition = Vector3.zero;
-            return;
-        }
-
         var centerX = (visualBounds.MinX + visualBounds.MaxX) * 0.5f;
         visualRoot.localPosition = new Vector3(-centerX, surfaceYWorld - visualBounds.MaxY, 0f);
     }
@@ -345,29 +391,35 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
             : sprites.Where(sprite => sprite != null).ToArray();
     }
 
-    private void UpdateEdgeCollider(float totalSurfaceWidth, float surfaceYWorld, float edgeBevelWidthWorld, float edgeBevelDropWorld)
+    private void UpdateEdgeCollider(
+        float visualOuterMinX,
+        float surfaceMinX,
+        float surfaceMaxX,
+        float visualOuterMaxX,
+        float surfaceYWorld,
+        float edgeBevelDropWorld)
     {
         var edgeCollider = GetComponent<EdgeCollider2D>();
         edgeCollider.usedByEffector = true;
-        var halfWidth = totalSurfaceWidth * 0.5f;
-        var clampedBevelWidth = Mathf.Min(edgeBevelWidthWorld, halfWidth);
+        var clampedSurfaceMinX = Mathf.Clamp(surfaceMinX, visualOuterMinX, visualOuterMaxX);
+        var clampedSurfaceMaxX = Mathf.Clamp(surfaceMaxX, clampedSurfaceMinX, visualOuterMaxX);
 
-        if (clampedBevelWidth <= 0f || edgeBevelDropWorld <= 0f)
+        if (Mathf.Approximately(clampedSurfaceMinX, clampedSurfaceMaxX) || edgeBevelDropWorld <= 0f)
         {
             edgeCollider.points = new[]
             {
-                new Vector2(-halfWidth, surfaceYWorld),
-                new Vector2(halfWidth, surfaceYWorld)
+                new Vector2(visualOuterMinX, surfaceYWorld),
+                new Vector2(visualOuterMaxX, surfaceYWorld)
             };
             return;
         }
 
         edgeCollider.points = new[]
         {
-            new Vector2(-halfWidth, surfaceYWorld - edgeBevelDropWorld),
-            new Vector2(-halfWidth + clampedBevelWidth, surfaceYWorld),
-            new Vector2(halfWidth - clampedBevelWidth, surfaceYWorld),
-            new Vector2(halfWidth, surfaceYWorld - edgeBevelDropWorld)
+            new Vector2(visualOuterMinX, surfaceYWorld - edgeBevelDropWorld),
+            new Vector2(clampedSurfaceMinX, surfaceYWorld),
+            new Vector2(clampedSurfaceMaxX, surfaceYWorld),
+            new Vector2(visualOuterMaxX, surfaceYWorld - edgeBevelDropWorld)
         };
     }
 
@@ -455,6 +507,22 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
         }
 
         return pixelDistance / sprite.pixelsPerUnit;
+    }
+
+    private static float ConvertToOwnerLocalX(Transform root, float childLocalX)
+    {
+        return root.localPosition.x + childLocalX;
+    }
+
+    private void ApplySorting(SpriteRenderer renderer)
+    {
+        if (renderer == null)
+        {
+            return;
+        }
+
+        renderer.sortingLayerName = sortingLayerName;
+        renderer.sortingOrder = sortingOrder;
     }
 
     private void ClearVisuals()
