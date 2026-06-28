@@ -4,49 +4,49 @@ TextureImporter:
   internalIDToNameTable:
   - first:
       213: -1836370614251548966
-    second: PlayerJumpSprite.png_0
+    second: PlayerJumpFrame_01
   - first:
       213: 5148006632638451723
-    second: PlayerJumpSprite.png_1
+    second: PlayerJumpFrame_02
   - first:
       213: 8930894606014670311
-    second: PlayerJumpSprite.png_2
+    second: PlayerJumpFrame_03
   - first:
       213: 7494858742196975662
-    second: PlayerJumpSprite.png_3
+    second: PlayerJumpFrame_04
   - first:
       213: 19085331051127664
-    second: PlayerJumpSprite.png_4
+    second: PlayerJumpFrame_05
   - first:
       213: 6285056135934800970
-    second: PlayerJumpSprite.png_5
+    second: PlayerJumpFrame_06
   - first:
       213: -700826408212687584
-    second: PlayerJumpSprite.png_6
+    second: PlayerJumpFrame_07
   - first:
       213: 8613872663300076960
-    second: PlayerJumpSprite.png_7
+    second: PlayerJumpFrame_08
   - first:
       213: -3887394347280155607
-    second: PlayerJumpSprite.png_8
+    second: PlayerJumpFrame_09
   - first:
       213: -6464301301375169297
-    second: PlayerJumpSprite.png_9
+    second: PlayerJumpFrame_10
   - first:
       213: 7656518031455061700
-    second: PlayerJumpSprite.png_10
+    second: PlayerJumpFrame_11
   - first:
       213: -5737183778699289574
-    second: PlayerJumpSprite.png_11
+    second: PlayerJumpFrame_12
   - first:
       213: 4675196094480781588
-    second: PlayerJumpSprite.png_12
+    second: PlayerJumpFrame_13
   - first:
       213: 643917202681828421
-    second: PlayerJumpSprite.png_13
+    second: PlayerJumpFrame_14
   - first:
       213: 4215492301518262963
-    second: PlayerJumpSprite.png_14
+    second: PlayerJumpFrame_15
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -93,7 +93,7 @@ TextureImporter:
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 200
+  spritePixelsToUnits: 80
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -145,10 +145,10 @@ TextureImporter:
       name: PlayerJumpFrame_01
       rect:
         serializedVersion: 2
-        x: 30
-        y: 26
-        width: 213
-        height: 277
+        x: 7
+        y: 6
+        width: 55
+        height: 71
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -157,7 +157,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: ade0295e7a6e386e0800000000000000
+      spriteID: 6f71b57b7857ecbe0800000000000000
       internalID: -1836370614251548966
       vertices: []
       indices: 
@@ -167,10 +167,10 @@ TextureImporter:
       name: PlayerJumpFrame_02
       rect:
         serializedVersion: 2
-        x: 270
-        y: 26
-        width: 209
-        height: 277
+        x: 67
+        y: 6
+        width: 54
+        height: 71
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -179,7 +179,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: b0015cfc1c4617740800000000000000
+      spriteID: 588547430d16e8800800000000000000
       internalID: 5148006632638451723
       vertices: []
       indices: 
@@ -189,10 +189,10 @@ TextureImporter:
       name: PlayerJumpFrame_03
       rect:
         serializedVersion: 2
-        x: 502
-        y: 26
-        width: 213
-        height: 279
+        x: 125
+        y: 6
+        width: 55
+        height: 71
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -201,7 +201,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 7e5e4f58359e0fb70800000000000000
+      spriteID: cfd5ac9b5f4c1e1b0800000000000000
       internalID: 8930894606014670311
       vertices: []
       indices: 
@@ -211,10 +211,10 @@ TextureImporter:
       name: PlayerJumpFrame_04
       rect:
         serializedVersion: 2
-        x: 908
-        y: 26
-        width: 209
-        height: 277
+        x: 226
+        y: 6
+        width: 54
+        height: 71
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -223,7 +223,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: e28b16a0156130860800000000000000
+      spriteID: e12d9bdd064786720800000000000000
       internalID: 7494858742196975662
       vertices: []
       indices: 
@@ -233,10 +233,10 @@ TextureImporter:
       name: PlayerJumpFrame_05
       rect:
         serializedVersion: 2
-        x: 1148
-        y: 28
-        width: 209
-        height: 275
+        x: 286
+        y: 6
+        width: 54
+        height: 71
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -245,7 +245,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 07329b9e10ec34000800000000000000
+      spriteID: 8daca0aaea7957eb0800000000000000
       internalID: 19085331051127664
       vertices: []
       indices: 
@@ -255,10 +255,10 @@ TextureImporter:
       name: PlayerJumpFrame_06
       rect:
         serializedVersion: 2
-        x: 1386
-        y: 26
-        width: 215
-        height: 275
+        x: 346
+        y: 6
+        width: 55
+        height: 70
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -267,7 +267,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: a4478c78141093750800000000000000
+      spriteID: f5227b76520906860800000000000000
       internalID: 6285056135934800970
       vertices: []
       indices: 
@@ -277,10 +277,10 @@ TextureImporter:
       name: PlayerJumpFrame_07
       rect:
         serializedVersion: 2
-        x: 1628
-        y: 26
-        width: 211
-        height: 275
+        x: 406
+        y: 6
+        width: 55
+        height: 70
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -289,7 +289,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 0251549481a2646f0800000000000000
+      spriteID: 5e4dd675120d24930800000000000000
       internalID: -700826408212687584
       vertices: []
       indices: 
@@ -299,10 +299,10 @@ TextureImporter:
       name: PlayerJumpFrame_08
       rect:
         serializedVersion: 2
-        x: 1866
-        y: 26
-        width: 213
-        height: 275
+        x: 465
+        y: 6
+        width: 56
+        height: 70
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -311,7 +311,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 0a5f27c8c8f9a8770800000000000000
+      spriteID: 041c14881a3e64880800000000000000
       internalID: 8613872663300076960
       vertices: []
       indices: 
@@ -321,10 +321,10 @@ TextureImporter:
       name: PlayerJumpFrame_09
       rect:
         serializedVersion: 2
-        x: 2106
-        y: 26
-        width: 213
-        height: 275
+        x: 525
+        y: 6
+        width: 56
+        height: 70
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -333,7 +333,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 92c318cff633d0ac0800000000000000
+      spriteID: 52520ecd6860a0e60800000000000000
       internalID: -3887394347280155607
       vertices: []
       indices: 
@@ -343,10 +343,10 @@ TextureImporter:
       name: PlayerJumpFrame_10
       rect:
         serializedVersion: 2
-        x: 2342
-        y: 28
-        width: 221
-        height: 273
+        x: 584
+        y: 6
+        width: 58
+        height: 70
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -355,7 +355,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: fec007a37303a46a0800000000000000
+      spriteID: be1fe917df7ad5190800000000000000
       internalID: -6464301301375169297
       vertices: []
       indices: 
@@ -365,10 +365,10 @@ TextureImporter:
       name: PlayerJumpFrame_11
       rect:
         serializedVersion: 2
-        x: 2592
-        y: 28
-        width: 223
-        height: 273
+        x: 647
+        y: 6
+        width: 58
+        height: 70
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -377,7 +377,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 4c68049659a614a60800000000000000
+      spriteID: efbd91ead6f759fd0800000000000000
       internalID: 7656518031455061700
       vertices: []
       indices: 
@@ -387,10 +387,10 @@ TextureImporter:
       name: PlayerJumpFrame_12
       rect:
         serializedVersion: 2
-        x: 2834
-        y: 28
-        width: 231
-        height: 271
+        x: 707
+        y: 6
+        width: 60
+        height: 70
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -399,7 +399,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: a1cde7b00cd6160b0800000000000000
+      spriteID: 8c14aefd8e5257570800000000000000
       internalID: -5737183778699289574
       vertices: []
       indices: 
@@ -409,10 +409,10 @@ TextureImporter:
       name: PlayerJumpFrame_13
       rect:
         serializedVersion: 2
-        x: 3254
-        y: 26
-        width: 231
-        height: 271
+        x: 812
+        y: 6
+        width: 60
+        height: 69
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -421,7 +421,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 41112d2e312a1e040800000000000000
+      spriteID: ae32ddb2b1691e660800000000000000
       internalID: 4675196094480781588
       vertices: []
       indices: 
@@ -431,10 +431,10 @@ TextureImporter:
       name: PlayerJumpFrame_14
       rect:
         serializedVersion: 2
-        x: 3526
-        y: 26
-        width: 231
-        height: 271
+        x: 880
+        y: 6
+        width: 60
+        height: 69
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -443,7 +443,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 5441d92c847afe800800000000000000
+      spriteID: 54fe4641fac31a8b0800000000000000
       internalID: 643917202681828421
       vertices: []
       indices: 
@@ -453,10 +453,10 @@ TextureImporter:
       name: PlayerJumpFrame_15
       rect:
         serializedVersion: 2
-        x: 3774
-        y: 26
-        width: 231
-        height: 269
+        x: 942
+        y: 6
+        width: 60
+        height: 69
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -465,7 +465,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 3b2d361e9ef608a30800000000000000
+      spriteID: 31ebd983079117210800000000000000
       internalID: 4215492301518262963
       vertices: []
       indices: 
@@ -475,7 +475,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 6cc311665624bc54aa65aee4ae68e553
+    spriteID: 
     internalID: 0
     vertices: []
     indices: 
@@ -485,21 +485,21 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      PlayerJumpFrame_01: 50816
-      PlayerJumpFrame_02: 50816
-      PlayerJumpFrame_03: 50816
-      PlayerJumpFrame_04: 50816
-      PlayerJumpFrame_05: 50816
-      PlayerJumpFrame_06: 50816
-      PlayerJumpFrame_07: 50816
-      PlayerJumpFrame_08: 50816
-      PlayerJumpFrame_09: 50816
-      PlayerJumpFrame_10: 50816
-      PlayerJumpFrame_11: 50816
-      PlayerJumpFrame_12: 50816
-      PlayerJumpFrame_13: 50816
-      PlayerJumpFrame_14: 50816
-      PlayerJumpFrame_15: 50816
+      PlayerJumpFrame_01: -1836370614251548966
+      PlayerJumpFrame_02: 5148006632638451723
+      PlayerJumpFrame_03: 8930894606014670311
+      PlayerJumpFrame_04: 7494858742196975662
+      PlayerJumpFrame_05: 19085331051127664
+      PlayerJumpFrame_06: 6285056135934800970
+      PlayerJumpFrame_07: -700826408212687584
+      PlayerJumpFrame_08: 8613872663300076960
+      PlayerJumpFrame_09: -3887394347280155607
+      PlayerJumpFrame_10: -6464301301375169297
+      PlayerJumpFrame_11: 7656518031455061700
+      PlayerJumpFrame_12: -5737183778699289574
+      PlayerJumpFrame_13: 4675196094480781588
+      PlayerJumpFrame_14: 643917202681828421
+      PlayerJumpFrame_15: 4215492301518262963
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

@@ -30,7 +30,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 0.4, z: 1}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1839007610831841379}
@@ -119,7 +119,7 @@ EdgeCollider2D:
   m_Offset: {x: 0, y: 0}
   m_EdgeRadius: 0
   m_Points:
-  - {x: -1, y: 0.5}
+  - {x: -1.75, y: 0.5}
   - {x: 0, y: 0.5}
   m_AdjacentStartPoint: {x: 0, y: 0}
   m_AdjacentEndPoint: {x: 0, y: 0}
@@ -138,12 +138,13 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CloudPlatform
   initialMoveDirection: {x: 1, y: 0}
-  initialVisibleLength: 1
-  fullVisibleLength: 1
+  initialVisibleLength: 0
+  fullVisibleLength: 1.75
   generationDurationSeconds: 0.45
   moveSpeed: 3
   destroyOnSolidObstacle: 1
   obstacleCheckDistance: 0.08
+  fullSprite: {fileID: 3349391187094723686, guid: bb1033317b130d243a9d4f38c23d6d16, type: 3}
   spriteRenderer: {fileID: 1897057553319184837}
   edgeCollider: {fileID: 9190846189407769439}
 --- !u!1 &6831500894053095243
@@ -172,7 +173,7 @@ Transform:
   m_GameObject: {fileID: 6831500894053095243}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.5, y: 0, z: 0}
+  m_LocalPosition: {x: -0.875, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -227,11 +228,11 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 7482667652216324306, guid: 311925a002f4447b3a28927169b83ea6, type: 3}
+  m_Sprite: {fileID: 3349391187094723686, guid: bb1033317b130d243a9d4f38c23d6d16, type: 3}
   m_Color: {r: 0.9, g: 0.96, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
-  m_DrawMode: 2
+  m_DrawMode: 0
   m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0

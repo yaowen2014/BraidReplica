@@ -4,31 +4,31 @@ TextureImporter:
   internalIDToNameTable:
   - first:
       213: 3370691597187714730
-    second: PlayerDieSprite.png_0
+    second: PlayerDieFrame_01
   - first:
       213: 5615313514559202853
-    second: PlayerDieSprite.png_1
+    second: PlayerDieFrame_02
   - first:
       213: -8750659323451920689
-    second: PlayerDieSprite.png_2
+    second: PlayerDieFrame_03
   - first:
       213: -6718211521346954695
-    second: PlayerDieSprite.png_3
+    second: PlayerDieFrame_04
   - first:
       213: -1289395186529636205
-    second: PlayerDieSprite.png_4
+    second: PlayerDieFrame_05
   - first:
       213: -4262150095851971882
-    second: PlayerDieSprite.png_5
+    second: PlayerDieFrame_06
   - first:
       213: -2425685883044343133
-    second: PlayerDieSprite.png_6
+    second: PlayerDieFrame_07
   - first:
       213: 3801208447239211073
-    second: PlayerDieSprite.png_7
+    second: PlayerDieFrame_08
   - first:
       213: -5100953573836731261
-    second: PlayerDieSprite.png_8
+    second: PlayerDieFrame_09
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -75,7 +75,7 @@ TextureImporter:
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 200
+  spritePixelsToUnits: 80
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -127,10 +127,10 @@ TextureImporter:
       name: PlayerDieFrame_01
       rect:
         serializedVersion: 2
-        x: 33
-        y: 25
-        width: 202
-        height: 266
+        x: 7
+        y: 6
+        width: 53
+        height: 68
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -139,7 +139,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: aae84c1262a17ce20800000000000000
+      spriteID: 3fec3c5b519ed1540800000000000000
       internalID: 3370691597187714730
       vertices: []
       indices: 
@@ -149,10 +149,10 @@ TextureImporter:
       name: PlayerDieFrame_02
       rect:
         serializedVersion: 2
-        x: 269
-        y: 39
-        width: 192
-        height: 246
+        x: 66
+        y: 9
+        width: 50
+        height: 63
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -161,7 +161,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 52660c9e3e99ded40800000000000000
+      spriteID: ed7634c0388bdab20800000000000000
       internalID: 5615313514559202853
       vertices: []
       indices: 
@@ -171,10 +171,10 @@ TextureImporter:
       name: PlayerDieFrame_03
       rect:
         serializedVersion: 2
-        x: 497
-        y: 39
-        width: 190
-        height: 242
+        x: 123
+        y: 10
+        width: 50
+        height: 62
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -183,7 +183,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: fce203355b96f8680800000000000000
+      spriteID: 4c8b352168cb86d40800000000000000
       internalID: -8750659323451920689
       vertices: []
       indices: 
@@ -193,10 +193,10 @@ TextureImporter:
       name: PlayerDieFrame_04
       rect:
         serializedVersion: 2
-        x: 721
-        y: 47
-        width: 196
-        height: 234
+        x: 179
+        y: 11
+        width: 51
+        height: 61
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -205,7 +205,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 93a9d28473e14c2a0800000000000000
+      spriteID: 504ab2422737dea80800000000000000
       internalID: -6718211521346954695
       vertices: []
       indices: 
@@ -215,10 +215,10 @@ TextureImporter:
       name: PlayerDieFrame_05
       rect:
         serializedVersion: 2
-        x: 971
-        y: 41
-        width: 200
-        height: 236
+        x: 242
+        y: 10
+        width: 52
+        height: 60
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -227,7 +227,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 3907dcbc8e52b1ee0800000000000000
+      spriteID: 0b97663376b78c960800000000000000
       internalID: -1289395186529636205
       vertices: []
       indices: 
@@ -237,10 +237,10 @@ TextureImporter:
       name: PlayerDieFrame_06
       rect:
         serializedVersion: 2
-        x: 1195
-        y: 33
-        width: 230
-        height: 232
+        x: 298
+        y: 8
+        width: 59
+        height: 60
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -249,7 +249,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 6da9855d11dc9d4c0800000000000000
+      spriteID: 4693af5626f3574c0800000000000000
       internalID: -4262150095851971882
       vertices: []
       indices: 
@@ -259,10 +259,10 @@ TextureImporter:
       name: PlayerDieFrame_07
       rect:
         serializedVersion: 2
-        x: 1508
-        y: 46
-        width: 251
-        height: 197
+        x: 376
+        y: 11
+        width: 65
+        height: 51
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -271,7 +271,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 3a2567c8a8b365ed0800000000000000
+      spriteID: a3b92c8baa6b9cc30800000000000000
       internalID: -2425685883044343133
       vertices: []
       indices: 
@@ -281,10 +281,10 @@ TextureImporter:
       name: PlayerDieFrame_08
       rect:
         serializedVersion: 2
-        x: 1812
-        y: 46
-        width: 251
-        height: 199
+        x: 452
+        y: 11
+        width: 65
+        height: 51
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -293,7 +293,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 14848ee61fa90c430800000000000000
+      spriteID: 88e9e643183b5db20800000000000000
       internalID: 3801208447239211073
       vertices: []
       indices: 
@@ -303,10 +303,10 @@ TextureImporter:
       name: PlayerDieFrame_09
       rect:
         serializedVersion: 2
-        x: 2106
-        y: 46
-        width: 253
-        height: 191
+        x: 526
+        y: 11
+        width: 65
+        height: 50
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -315,7 +315,7 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 38cc3b720c5c539b0800000000000000
+      spriteID: 87b51a0b3195653b0800000000000000
       internalID: -5100953573836731261
       vertices: []
       indices: 
@@ -325,7 +325,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 72102e31cdf5e9446aa20fe82c471b79
+    spriteID: 
     internalID: 0
     vertices: []
     indices: 
@@ -335,15 +335,15 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      PlayerDieFrame_01: 50816
-      PlayerDieFrame_02: 50816
-      PlayerDieFrame_03: 50816
-      PlayerDieFrame_04: 50816
-      PlayerDieFrame_05: 50816
-      PlayerDieFrame_06: 50816
-      PlayerDieFrame_07: 50816
-      PlayerDieFrame_08: 50816
-      PlayerDieFrame_09: 50816
+      PlayerDieFrame_01: 3370691597187714730
+      PlayerDieFrame_02: 5615313514559202853
+      PlayerDieFrame_03: -8750659323451920689
+      PlayerDieFrame_04: -6718211521346954695
+      PlayerDieFrame_05: -1289395186529636205
+      PlayerDieFrame_06: -4262150095851971882
+      PlayerDieFrame_07: -2425685883044343133
+      PlayerDieFrame_08: 3801208447239211073
+      PlayerDieFrame_09: -5100953573836731261
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 
