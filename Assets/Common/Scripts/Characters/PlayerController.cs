@@ -417,6 +417,11 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
                 continue;
             }
 
+            if (!zone.IsWithinAttachSnapRangeX(playerBounds))
+            {
+                continue;
+            }
+
             var coverage = zone.GetAutoAttachCoverage(playerBounds);
             var centerDistanceSqr = (zone.transform.position - transform.position).sqrMagnitude;
             if (coverage > bestCoverage || (Mathf.Approximately(coverage, bestCoverage) && centerDistanceSqr < bestCenterDistanceSqr))
@@ -470,7 +475,12 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
                 continue;
             }
 
-            var snapX = zone.GetHorizontalSnapX(playerBounds);
+            if (!zone.IsWithinAttachSnapRangeX(playerBounds))
+            {
+                continue;
+            }
+
+            var snapX = zone.GetClimbAlignmentTargetX(playerBounds);
             if (Mathf.Abs(snapX - body.position.x) <= 0.0001f)
             {
                 continue;
@@ -513,7 +523,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
-        var snappedX = zone.GetHorizontalSnapX(bodyCollider.bounds);
+        var previousX = body.position.x;
+        var snappedX = zone.GetClimbAlignmentTargetX(bodyCollider.bounds);
         if (Mathf.Abs(snappedX - body.position.x) <= 0.0001f)
         {
             return;
@@ -523,7 +534,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         body.position = new Vector2(snappedX, body.position.y);
         Physics2D.SyncTransforms();
         LogClimbDebug(
-            $"SnapHorizontallyIntoClimbZone zone={zone.name} snappedX={snappedX:F3} " +
+            $"SnapHorizontallyIntoClimbZone zone={zone.name} playerX={previousX:F3} targetX={snappedX:F3} snappedPlayerX={body.position.x:F3} " +
             $"playerBounds={bodyCollider.bounds} zoneBounds={GetZoneBounds(zone)}");
     }
 
@@ -542,7 +553,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
-        var targetX = partialZone.GetHorizontalSnapX(bodyCollider.bounds);
+        var targetX = partialZone.GetClimbAlignmentTargetX(bodyCollider.bounds);
         var deltaX = targetX - body.position.x;
         if (Mathf.Abs(deltaX) <= 0.0001f)
         {

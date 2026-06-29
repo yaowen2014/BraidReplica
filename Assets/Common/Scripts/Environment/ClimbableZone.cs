@@ -5,6 +5,7 @@ public sealed class ClimbableZone : MonoBehaviour
 {
     private const float AutoAttachAreaCoverageThreshold = 0.35f;
     private const float AutoAttachHorizontalCoverageThreshold = 0.75f;
+    private const float AttachSnapRangeTolerance = 0.0001f;
 
     public enum ClimbMovementMode
     {
@@ -18,8 +19,16 @@ public sealed class ClimbableZone : MonoBehaviour
         OnVerticalInput
     }
 
+    public enum HorizontalAlignmentMode
+    {
+        ClampInsideZone,
+        CenterOfZone
+    }
+
     [SerializeField] private ClimbMovementMode movementMode = ClimbMovementMode.VerticalOnly;
     [SerializeField] private ClimbAttachMode attachMode = ClimbAttachMode.OnVerticalInput;
+    [SerializeField] private HorizontalAlignmentMode horizontalAlignmentMode = HorizontalAlignmentMode.ClampInsideZone;
+    [SerializeField, Min(0f)] private float attachSnapRangeX = 0.25f;
     [SerializeField, Min(0.1f)] private float verticalClimbSpeed = 4f;
     [SerializeField, Min(0.1f)] private float horizontalClimbSpeed = 4f;
     [SerializeField, Min(0f)] private float detachHorizontalSpeed = 3f;
@@ -178,6 +187,38 @@ public sealed class ClimbableZone : MonoBehaviour
         }
 
         return Mathf.Clamp(playerBounds.center.x, minCenterX, maxCenterX);
+    }
+
+    public float GetClimbAlignmentTargetX(Bounds playerBounds)
+    {
+        EnsureTriggerCollider();
+        if (triggerCollider == null)
+        {
+            return playerBounds.center.x;
+        }
+
+        return horizontalAlignmentMode == HorizontalAlignmentMode.CenterOfZone
+            ? triggerCollider.bounds.center.x
+            : GetHorizontalSnapX(playerBounds);
+    }
+
+    public float GetCenterDeltaX(Bounds playerBounds)
+    {
+        return Mathf.Abs(playerBounds.center.x - GetClimbAlignmentTargetX(playerBounds));
+    }
+
+    public bool IsWithinAttachSnapRangeX(Bounds playerBounds)
+    {
+        if (horizontalAlignmentMode != HorizontalAlignmentMode.CenterOfZone)
+        {
+            return true;
+        }
+
+        var deltaX = GetCenterDeltaX(playerBounds);
+        var result = deltaX <= attachSnapRangeX + AttachSnapRangeTolerance;
+        LogClimbDebug(
+            $"IsWithinAttachSnapRangeX mode={horizontalAlignmentMode} deltaX={deltaX:F3} range={attachSnapRangeX:F3} result={result}");
+        return result;
     }
 
     public int GetBoundaryDetachDirection(Bounds playerBounds)
