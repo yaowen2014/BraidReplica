@@ -190,7 +190,6 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
-        UpdatePlayerDrivenHorizontalVelocity();
         var horizontalSign = GetGroundConnectivityHorizontalSign();
         var grounded = GroundConnectivity2D.HasContinuousGroundSupport(
             body,
@@ -219,8 +218,10 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
                 ShouldIgnoreGroundHit);
         }
 
+        UpdatePlayerDrivenHorizontalVelocity(grounded);
         var velocity = body.linearVelocity;
-        velocity.x = GetEffectiveGroundHorizontalVelocity() + GetPlatformCompensationVelocityX();
+        velocity.x = (grounded ? GetEffectiveGroundHorizontalVelocity() : playerDrivenHorizontalVelocity) +
+                     GetPlatformCompensationVelocityX();
 
         if (jumpQueued && grounded)
         {
@@ -598,8 +599,13 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         return climbAlignmentAssistDirection * moveSpeed;
     }
 
-    private void UpdatePlayerDrivenHorizontalVelocity()
+    private void UpdatePlayerDrivenHorizontalVelocity(bool grounded)
     {
+        if (!grounded && Mathf.Abs(horizontalInput) <= 0.01f)
+        {
+            return;
+        }
+
         var targetVelocity = horizontalInput * moveSpeed;
         var acceleration = Mathf.Abs(horizontalInput) > 0.01f ? horizontalAcceleration : horizontalDeceleration;
         playerDrivenHorizontalVelocity = Mathf.MoveTowards(
