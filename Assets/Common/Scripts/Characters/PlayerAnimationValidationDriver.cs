@@ -10,6 +10,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
 
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private float moveThreshold = 0.05f;
+    [SerializeField] private float climbMotionThreshold = 0.05f;
     [SerializeField] private float groundCheckDistance = 0.12f;
 
     private Animator animator;
@@ -43,7 +44,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         animator.SetFloat(MoveSpeedHash, dead || moveSpeed <= moveThreshold ? 0f : moveSpeed);
         animator.SetBool(GroundedHash, !dead && grounded);
         animator.SetBool(ClimbingHash, !dead && climbing);
-        animator.speed = 1f;
+        animator.speed = ShouldFreezeClimbAnimation(dead, climbing) ? 0f : 1f;
 
         if (spriteRenderer != null)
         {
@@ -78,6 +79,16 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
     private float GetFacingHorizontalSpeed()
     {
         return playerController != null ? playerController.PlayerDrivenHorizontalSpeed : (body != null ? body.linearVelocity.x : 0f);
+    }
+
+    private bool ShouldFreezeClimbAnimation(bool dead, bool climbing)
+    {
+        if (dead || !climbing || body == null)
+        {
+            return false;
+        }
+
+        return body.linearVelocity.sqrMagnitude <= climbMotionThreshold * climbMotionThreshold;
     }
 
     private bool IsGrounded()
