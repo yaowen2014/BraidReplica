@@ -30,6 +30,13 @@ public sealed class EnemyPatrolAnimationDriver : MonoBehaviour
     private void Update()
     {
         ResolveReferences();
+
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && manager.IsRewindingFor(this))
+        {
+            return;
+        }
+
         ApplyAnimationState();
     }
 
