@@ -3,14 +3,24 @@ using UnityEngine;
 [RequireComponent(typeof(Animator), typeof(Rigidbody2D), typeof(Collider2D))]
 public sealed class PlayerAnimationValidationDriver : MonoBehaviour
 {
+    private enum AirPhase
+    {
+        JumpStart = 0,
+        JumpApex = 1,
+        JumpFall = 2
+    }
+
     private static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
     private static readonly int GroundedHash = Animator.StringToHash("Grounded");
     private static readonly int ClimbingHash = Animator.StringToHash("Climbing");
     private static readonly int DeadHash = Animator.StringToHash("Dead");
+    private static readonly int AirPhaseHash = Animator.StringToHash("AirPhase");
 
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private float moveThreshold = 0.05f;
     [SerializeField] private float climbMotionThreshold = 0.05f;
+    [SerializeField, Min(0f)] private float apexVerticalSpeedThreshold = 0.2f;
+    [SerializeField, Min(0f)] private float fallEntryVerticalSpeedThreshold = 1.25f;
     [SerializeField] private float groundCheckDistance = 0.12f;
 
     private Animator animator;
@@ -18,6 +28,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
     private Collider2D bodyCollider;
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private PlayerController playerController;
+    private AirPhase currentAirPhase = AirPhase.JumpStart;
 
     private void Awake()
     {
@@ -39,11 +50,13 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         var moveSpeed = Mathf.Abs(GetPlayerDrivenHorizontalSpeed());
         var grounded = IsGrounded();
         var climbing = IsClimbing();
+        currentAirPhase = DetermineAirPhase(dead, grounded, climbing);
 
         animator.SetBool(DeadHash, dead);
         animator.SetFloat(MoveSpeedHash, dead || moveSpeed <= moveThreshold ? 0f : moveSpeed);
         animator.SetBool(GroundedHash, !dead && grounded);
         animator.SetBool(ClimbingHash, !dead && climbing);
+        animator.SetInteger(AirPhaseHash, (int)currentAirPhase);
         animator.speed = ShouldFreezeClimbAnimation(dead, climbing) ? 0f : 1f;
 
         if (spriteRenderer != null)
@@ -79,6 +92,27 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
     private float GetFacingHorizontalSpeed()
     {
         return playerController != null ? playerController.PlayerDrivenHorizontalSpeed : (body != null ? body.linearVelocity.x : 0f);
+    }
+
+    private AirPhase DetermineAirPhase(bool dead, bool grounded, bool climbing)
+    {
+        if (dead || grounded || climbing || body == null)
+        {
+            return AirPhase.JumpStart;
+        }
+
+        var verticalSpeed = body.linearVelocity.y;
+        if (verticalSpeed >= apexVerticalSpeedThreshold)
+        {
+            return AirPhase.JumpStart;
+        }
+
+        if (verticalSpeed <= -fallEntryVerticalSpeedThreshold)
+        {
+            return AirPhase.JumpFall;
+        }
+
+        return AirPhase.JumpApex;
     }
 
     private bool ShouldFreezeClimbAnimation(bool dead, bool climbing)
