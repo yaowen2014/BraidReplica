@@ -106,6 +106,8 @@ GameObject:
   - component: {fileID: 1683909071531417303}
   - component: {fileID: 5003251385038689333}
   - component: {fileID: 9141800335865624031}
+  - component: {fileID: 8622793813399130765}
+  - component: {fileID: 2317396078619401658}
   m_Layer: 6
   m_Name: PatrolEnemy
   m_TagString: Untagged
@@ -267,3 +269,32 @@ MonoBehaviour:
   controlledRenderer: {fileID: 2172261202175658576}
   playbackSpeed: 1
   layerIndex: 0
+--- !u!114 &8622793813399130765
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8594308037301718854}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a246e66a484ec6c4aab7a80c723d6ad7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyKeyState
+  heldKeyVisual: {fileID: 0}
+--- !u!114 &2317396078619401658
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8594308037301718854}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4a4332c57674994893c1730e53890ed, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyHeldKeyVisual
+  ownerSpriteRenderer: {fileID: 0}
+  heldKeyRenderer: {fileID: 0}
+  localOffset: {x: 0.28, y: 0.12, z: 0}
+  sortingOrderOffset: 1

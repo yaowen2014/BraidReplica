@@ -242,6 +242,12 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         {
             spriteRenderer.enabled = true;
         }
+
+        var enemyKeyState = GetComponent<EnemyKeyState>();
+        if (enemyKeyState != null)
+        {
+            enemyKeyState.DropHeldKey(transform.position);
+        }
     }
 
     public void CaptureSnapshot()
