@@ -4,11 +4,12 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class EnemyHeldKeyVisual : MonoBehaviour
 {
+    private const string HandSocketName = "HandSocket";
     private const string HeldKeyVisualName = "HeldKeyVisual";
 
+    [SerializeField] private Transform handSocket;
     [SerializeField] private SpriteRenderer ownerSpriteRenderer;
     [SerializeField] private SpriteRenderer heldKeyRenderer;
-    [SerializeField] private Vector3 localOffset = new Vector3(0.28f, 0.12f, 0f);
     [SerializeField] private int sortingOrderOffset = 1;
 
     private bool shouldBeVisible;
@@ -27,6 +28,7 @@ public sealed class EnemyHeldKeyVisual : MonoBehaviour
 
     public void SetVisible(bool visible)
     {
+        ResolveReferences();
         shouldBeVisible = visible;
         ApplyVisibility();
     }
@@ -59,35 +61,47 @@ public sealed class EnemyHeldKeyVisual : MonoBehaviour
         if (ownerSpriteRenderer == null)
         {
             ownerSpriteRenderer = GetComponent<SpriteRenderer>();
+            if (ownerSpriteRenderer == null)
+            {
+                ownerSpriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
+            }
         }
 
-        if (heldKeyRenderer == null && Application.isPlaying)
+        if (handSocket == null)
         {
-            var child = transform.Find(HeldKeyVisualName);
-            if (child == null)
+            var socket = transform.Find(HandSocketName);
+            if (socket != null)
             {
-                child = new GameObject(HeldKeyVisualName).transform;
-                child.SetParent(transform, false);
+                handSocket = socket;
             }
+        }
 
-            heldKeyRenderer = child.GetComponent<SpriteRenderer>();
-            if (heldKeyRenderer == null)
+        if (heldKeyRenderer == null && handSocket != null)
+        {
+            var heldKey = handSocket.Find(HeldKeyVisualName);
+            if (heldKey != null)
             {
-                heldKeyRenderer = child.gameObject.AddComponent<SpriteRenderer>();
+                heldKeyRenderer = heldKey.GetComponent<SpriteRenderer>();
             }
         }
     }
 
     private void SyncFacingAndSorting()
     {
-        if (ownerSpriteRenderer == null || heldKeyRenderer == null)
+        if (handSocket == null || ownerSpriteRenderer == null)
         {
             return;
         }
 
-        var position = localOffset;
-        position.x = ownerSpriteRenderer.flipX ? -Mathf.Abs(localOffset.x) : Mathf.Abs(localOffset.x);
-        heldKeyRenderer.transform.localPosition = position;
+        var socketPosition = handSocket.localPosition;
+        socketPosition.x = ownerSpriteRenderer.flipX ? -Mathf.Abs(socketPosition.x) : Mathf.Abs(socketPosition.x);
+        handSocket.localPosition = socketPosition;
+
+        if (heldKeyRenderer == null)
+        {
+            return;
+        }
+
         heldKeyRenderer.flipX = ownerSpriteRenderer.flipX;
         heldKeyRenderer.sortingLayerID = ownerSpriteRenderer.sortingLayerID;
         heldKeyRenderer.sortingOrder = ownerSpriteRenderer.sortingOrder + sortingOrderOffset;
