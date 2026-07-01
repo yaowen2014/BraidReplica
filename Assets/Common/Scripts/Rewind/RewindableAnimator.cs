@@ -4,11 +4,21 @@ using UnityEngine;
 [RequireComponent(typeof(Animator))]
 public sealed class RewindableAnimator : MonoBehaviour, IRewindable
 {
+    private struct ParameterSnapshot
+    {
+        public int Hash;
+        public AnimatorControllerParameterType Type;
+        public float FloatValue;
+        public int IntValue;
+        public bool BoolValue;
+    }
+
     private struct Snapshot
     {
         public int StateHash;
         public float NormalizedTime;
         public float Speed;
+        public ParameterSnapshot[] Parameters;
     }
 
     [SerializeField] private Animator animator;
@@ -73,7 +83,8 @@ public sealed class RewindableAnimator : MonoBehaviour, IRewindable
         {
             StateHash = stateInfo.fullPathHash,
             NormalizedTime = Mathf.Repeat(stateInfo.normalizedTime, 1f),
-            Speed = animator.speed
+            Speed = animator.speed,
+            Parameters = CaptureParameters()
         });
     }
 
@@ -116,6 +127,8 @@ public sealed class RewindableAnimator : MonoBehaviour, IRewindable
             return;
         }
 
+        ApplyParameters(snapshot.Parameters);
+
         if (snapshot.StateHash != 0)
         {
             animator.Play(snapshot.StateHash, layerIndex, snapshot.NormalizedTime);
@@ -156,6 +169,72 @@ public sealed class RewindableAnimator : MonoBehaviour, IRewindable
         animator = animator != null ? animator : GetComponent<Animator>();
         controlledRenderer = controlledRenderer != null ? controlledRenderer : GetComponent<SpriteRenderer>();
         referencesInitialized = animator != null;
+    }
+
+    private ParameterSnapshot[] CaptureParameters()
+    {
+        var parameters = animator.parameters;
+        if (parameters == null || parameters.Length == 0)
+        {
+            return System.Array.Empty<ParameterSnapshot>();
+        }
+
+        var snapshots = new ParameterSnapshot[parameters.Length];
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            var parameter = parameters[i];
+            var snapshot = new ParameterSnapshot
+            {
+                Hash = parameter.nameHash,
+                Type = parameter.type
+            };
+
+            switch (parameter.type)
+            {
+                case AnimatorControllerParameterType.Float:
+                    snapshot.FloatValue = animator.GetFloat(parameter.nameHash);
+                    break;
+
+                case AnimatorControllerParameterType.Int:
+                    snapshot.IntValue = animator.GetInteger(parameter.nameHash);
+                    break;
+
+                case AnimatorControllerParameterType.Bool:
+                    snapshot.BoolValue = animator.GetBool(parameter.nameHash);
+                    break;
+            }
+
+            snapshots[i] = snapshot;
+        }
+
+        return snapshots;
+    }
+
+    private void ApplyParameters(ParameterSnapshot[] parameterSnapshots)
+    {
+        if (parameterSnapshots == null)
+        {
+            return;
+        }
+
+        for (var i = 0; i < parameterSnapshots.Length; i++)
+        {
+            var snapshot = parameterSnapshots[i];
+            switch (snapshot.Type)
+            {
+                case AnimatorControllerParameterType.Float:
+                    animator.SetFloat(snapshot.Hash, snapshot.FloatValue);
+                    break;
+
+                case AnimatorControllerParameterType.Int:
+                    animator.SetInteger(snapshot.Hash, snapshot.IntValue);
+                    break;
+
+                case AnimatorControllerParameterType.Bool:
+                    animator.SetBool(snapshot.Hash, snapshot.BoolValue);
+                    break;
+            }
+        }
     }
 
     private void ApplyRuntimePlaybackState()
