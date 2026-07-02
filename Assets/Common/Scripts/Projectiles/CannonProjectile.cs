@@ -393,10 +393,9 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         return manager == null || manager.ShouldAdvanceWorldSimulation(target);
     }
 
-    private static bool TryGetEnemy(Collider2D other, out EnemyPatrol enemy)
+    private static bool TryGetEnemy(Collider2D other, out CommonEnemyBehaviour enemy)
     {
-        enemy = other.GetComponent<EnemyPatrol>() ?? other.GetComponentInParent<EnemyPatrol>();
-        return enemy != null;
+        return CommonEnemyResolver.TryResolve(other, out enemy);
     }
 
     private static bool TryGetPlayer(Collider2D other, out PlayerController player)

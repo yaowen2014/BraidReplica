@@ -1,7 +1,7 @@
 using UnityEngine;
 
 [RequireComponent(typeof(Collider2D), typeof(Rigidbody2D))]
-public sealed class EnemyPatrol : MonoBehaviour, IRewindable
+public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 {
     public enum HorizontalDirection
     {
@@ -61,10 +61,18 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
     private bool referencesInitialized;
     private bool hadGroundMovementSupportLastFrame;
 
-    public bool IsDead { get; private set; }
+    private bool isDead;
+
+    public override bool IsDead => isDead;
     public bool IsPresentInTimeline => isPresentInTimeline;
     public bool IsGroundedForAnimation => isGroundedForAnimation;
     public HorizontalDirection FacingDirection => facingDirection;
+
+    public override bool MatchesInteractionCollider(Collider2D collider)
+    {
+        EnsureReferences();
+        return collider != null && collider == bodyCollider;
+    }
 
     private void Awake()
     {
@@ -214,7 +222,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         body.simulated = shouldSimulate;
     }
 
-    public void Die()
+    public override void Die()
     {
         EnsureReferences();
         if (IsDead)
@@ -222,7 +230,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             return;
         }
 
-        IsDead = true;
+        isDead = true;
         deathFlightActive = true;
         deathVisualActive = true;
         isGroundedForAnimation = false;
@@ -309,7 +317,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
         body.gravityScale = snapshot.GravityScale;
         facingDirection = snapshot.FacingDirection;
         isPresentInTimeline = snapshot.IsPresentInTimeline;
-        IsDead = snapshot.IsDead;
+        isDead = snapshot.IsDead;
         isGroundedForAnimation = snapshot.IsGroundedForAnimation;
         deathFlightActive = snapshot.IsDeathFlightActive;
         deathVisualActive = snapshot.IsDeathVisualActive;
@@ -484,7 +492,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
                 continue;
             }
 
-            if (hitCollider.GetComponent<EnemyPatrol>() != null)
+            if (CommonEnemyResolver.TryResolve(hitCollider, out _))
             {
                 continue;
             }
@@ -515,7 +523,7 @@ public sealed class EnemyPatrol : MonoBehaviour, IRewindable
             return true;
         }
 
-        return hitCollider.GetComponent<EnemyPatrol>() != null;
+        return CommonEnemyResolver.TryResolve(hitCollider, out _);
     }
 
     private int GetFacingSign()

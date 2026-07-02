@@ -124,25 +124,9 @@ public sealed class DeadlySurface : MonoBehaviour
         return other.GetComponentInParent<PlayerController>();
     }
 
-    private static EnemyPatrol FindEnemy(Collider2D other)
+    private static CommonEnemyBehaviour FindEnemy(Collider2D other)
     {
-        var enemy = other.GetComponent<EnemyPatrol>();
-        if (enemy != null)
-        {
-            return enemy;
-        }
-
-        var attachedBody = other.attachedRigidbody;
-        if (attachedBody != null)
-        {
-            enemy = attachedBody.GetComponent<EnemyPatrol>();
-            if (enemy != null)
-            {
-                return enemy;
-            }
-        }
-
-        return other.GetComponentInParent<EnemyPatrol>();
+        return CommonEnemyResolver.TryResolve(other, out var enemy) ? enemy : null;
     }
 
     private static bool ShouldApplyHazardTo(Component target)

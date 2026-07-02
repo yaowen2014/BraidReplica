@@ -906,13 +906,12 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
-        var enemy = collision.gameObject.GetComponent<EnemyPatrol>();
-        if (enemy == null || enemy.IsDead)
+        if (!CommonEnemyResolver.TryResolve(collision.collider, out var enemy) || enemy.IsDead)
         {
             return;
         }
 
-        if (IsStompCollision(collision, enemy))
+        if (enemy.SupportsPlayerStomp && IsStompCollision(collision, enemy))
         {
             enemy.Die();
             BounceAfterStomp();
@@ -1009,7 +1008,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         return GroundConnectivity2D.IsGrounded(bodyCollider, groundCheckDistance, groundHits, ShouldIgnoreGroundHit);
     }
 
-    private bool IsStompCollision(Collision2D collision, EnemyPatrol enemy)
+    private bool IsStompCollision(Collision2D collision, CommonEnemyBehaviour enemy)
     {
         if (!IsAirborne)
         {
@@ -1135,8 +1134,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return false;
         }
 
-        return collider.GetComponent<EnemyPatrol>() != null ||
-               collider.GetComponentInParent<EnemyPatrol>() != null;
+        return CommonEnemyResolver.TryResolve(collider, out _);
     }
 
     private void UpdateAirborneFallSpeedCache(bool grounded, float verticalVelocity)

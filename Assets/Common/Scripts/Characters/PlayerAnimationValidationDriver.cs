@@ -172,7 +172,6 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
             return false;
         }
 
-        return collider.GetComponent<EnemyPatrol>() != null ||
-               collider.GetComponentInParent<EnemyPatrol>() != null;
+        return CommonEnemyResolver.TryResolve(collider, out _);
     }
 }
