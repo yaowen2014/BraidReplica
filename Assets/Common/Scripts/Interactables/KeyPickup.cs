@@ -1,15 +1,20 @@
+using System.Collections.Generic;
 using UnityEngine;
 
-[RequireComponent(typeof(Collider2D), typeof(SpriteRenderer))]
+[RequireComponent(typeof(Rigidbody2D), typeof(SpriteRenderer))]
 public sealed class KeyPickup : MonoBehaviour, IRewindable
 {
     private struct Snapshot
     {
         public bool IsCollected;
-        public bool ColliderEnabled;
+        public bool PhysicsColliderEnabled;
+        public bool PickupTriggerEnabled;
         public bool SpriteVisible;
         public Vector3 Position;
         public Quaternion Rotation;
+        public Vector2 LinearVelocity;
+        public float AngularVelocity;
+        public bool BodySimulated;
         public EnemyKeyState EnemyHolder;
     }
 
@@ -18,9 +23,13 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
     [SerializeField, Min(0f)] private float dropGroundSurfacePadding = 0.02f;
 
     private RewindBuffer<Snapshot> buffer;
-    private Collider2D triggerCollider;
+    private Rigidbody2D body;
+    private Collider2D physicsCollider;
+    private Collider2D pickupTrigger;
     private SpriteRenderer spriteRenderer;
     private EnemyKeyState enemyHolder;
+    private readonly HashSet<Collider2D> ignoredCharacterColliders = new();
+    private bool rewindEndSimulatedState;
 
     public bool IsCollected { get; private set; }
     public EnemyKeyState EnemyHolder => enemyHolder;
@@ -28,12 +37,14 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
     private void Awake()
     {
         ResolveReferences();
+        rewindEndSimulatedState = body != null && body.simulated;
         EnsureBuffer();
     }
 
     private void OnEnable()
     {
         ResolveReferences();
+        rewindEndSimulatedState = body != null && body.simulated;
 
         var manager = TimeRewindManager.Instance;
         if (manager != null)
@@ -41,14 +52,23 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
             manager.Register(this);
             EnsureBuffer();
         }
+
+        SyncCharacterCollisionIgnores();
     }
 
     private void OnDisable()
     {
+        RestoreIgnoredCharacterCollisions();
+
         if (TimeRewindManager.Instance != null)
         {
             TimeRewindManager.Instance.Unregister(this);
         }
+    }
+
+    private void Update()
+    {
+        SyncCharacterCollisionIgnores();
     }
 
     private void OnTriggerEnter2D(Collider2D other)
@@ -72,10 +92,14 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         var snapshot = new Snapshot
         {
             IsCollected = IsCollected,
-            ColliderEnabled = triggerCollider != null && triggerCollider.enabled,
+            PhysicsColliderEnabled = physicsCollider != null && physicsCollider.enabled,
+            PickupTriggerEnabled = pickupTrigger != null && pickupTrigger.enabled,
             SpriteVisible = spriteRenderer != null && spriteRenderer.enabled,
             Position = transform.position,
             Rotation = transform.rotation,
+            LinearVelocity = body != null ? body.linearVelocity : Vector2.zero,
+            AngularVelocity = body != null ? body.angularVelocity : 0f,
+            BodySimulated = body != null && body.simulated,
             EnemyHolder = enemyHolder
         };
         buffer.Push(in snapshot);
@@ -103,46 +127,67 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        if (body == null)
+        {
+            return;
+        }
+
+        body.linearVelocity = Vector2.zero;
+        body.angularVelocity = 0f;
+        body.simulated = false;
     }
 
     public void OnRewindEnd()
     {
+        if (body == null)
+        {
+            return;
+        }
+
+        body.simulated = rewindEndSimulatedState;
+        SyncCharacterCollisionIgnores();
     }
 
     public void ReleaseToScene(Vector3 preferredWorldPosition)
     {
+        ResolveReferences();
+
         enemyHolder = null;
         IsCollected = false;
         transform.SetPositionAndRotation(ResolveDropPosition(preferredWorldPosition), Quaternion.identity);
 
-        if (triggerCollider != null)
+        if (body != null)
         {
-            triggerCollider.enabled = true;
-            triggerCollider.isTrigger = true;
+            body.linearVelocity = Vector2.zero;
+            body.angularVelocity = 0f;
         }
 
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.enabled = true;
-        }
+        rewindEndSimulatedState = true;
+        SetVisibility(true);
+        SetColliderStates(true, true);
+        SetBodySimulated(true);
+        SyncCharacterCollisionIgnores();
     }
 
     private void ApplySnapshot(in Snapshot snapshot)
     {
+        ResolveReferences();
+
         IsCollected = snapshot.IsCollected;
         enemyHolder = snapshot.EnemyHolder;
         transform.SetPositionAndRotation(snapshot.Position, snapshot.Rotation);
 
-        if (triggerCollider != null)
+        if (body != null)
         {
-            triggerCollider.enabled = snapshot.ColliderEnabled;
-            triggerCollider.isTrigger = true;
+            body.linearVelocity = snapshot.LinearVelocity;
+            body.angularVelocity = snapshot.AngularVelocity;
         }
 
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.enabled = snapshot.SpriteVisible;
-        }
+        rewindEndSimulatedState = snapshot.BodySimulated;
+        SetColliderStates(snapshot.PhysicsColliderEnabled, snapshot.PickupTriggerEnabled);
+        SetVisibility(snapshot.SpriteVisible);
+        SetBodySimulated(false);
+        SyncCharacterCollisionIgnores();
     }
 
     private void TryCollect(Collider2D other)
@@ -175,32 +220,22 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
     {
         IsCollected = true;
         enemyHolder = null;
-
-        if (triggerCollider != null)
-        {
-            triggerCollider.enabled = false;
-        }
-
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.enabled = false;
-        }
+        rewindEndSimulatedState = false;
+        SetVisibility(false);
+        SetColliderStates(false, false);
+        SetBodySimulated(false);
+        SyncCharacterCollisionIgnores();
     }
 
     private void CollectForEnemy(EnemyKeyState keyState)
     {
         IsCollected = true;
         enemyHolder = keyState;
-
-        if (triggerCollider != null)
-        {
-            triggerCollider.enabled = false;
-        }
-
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.enabled = false;
-        }
+        rewindEndSimulatedState = false;
+        SetVisibility(false);
+        SetColliderStates(false, false);
+        SetBodySimulated(false);
+        SyncCharacterCollisionIgnores();
     }
 
     private Vector3 ResolveDropPosition(Vector3 preferredWorldPosition)
@@ -212,15 +247,15 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
 
         var origin = preferredWorldPosition + Vector3.up * dropGroundProbeHeight;
         var hit = Physics2D.Raycast(origin, Vector2.down, dropGroundSearchDistance + dropGroundProbeHeight);
-        if (hit.collider == null || hit.collider == triggerCollider || hit.collider.isTrigger)
+        if (hit.collider == null || hit.collider == pickupTrigger || hit.collider == physicsCollider || hit.collider.isTrigger)
         {
             return resolvedPosition;
         }
 
         var halfHeight = 0f;
-        if (triggerCollider != null)
+        if (physicsCollider != null)
         {
-            halfHeight = Mathf.Max(halfHeight, triggerCollider.bounds.extents.y);
+            halfHeight = Mathf.Max(halfHeight, physicsCollider.bounds.extents.y);
         }
 
         if (spriteRenderer != null)
@@ -234,9 +269,31 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
 
     private void ResolveReferences()
     {
-        if (triggerCollider == null)
+        if (body == null)
         {
-            triggerCollider = GetComponent<Collider2D>();
+            body = GetComponent<Rigidbody2D>();
+        }
+
+        if (physicsCollider == null || pickupTrigger == null)
+        {
+            var colliders = GetComponents<Collider2D>();
+            for (var i = 0; i < colliders.Length; i++)
+            {
+                var collider = colliders[i];
+                if (collider == null)
+                {
+                    continue;
+                }
+
+                if (collider.isTrigger)
+                {
+                    pickupTrigger ??= collider;
+                }
+                else
+                {
+                    physicsCollider ??= collider;
+                }
+            }
         }
 
         if (spriteRenderer == null)
@@ -244,10 +301,128 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
             spriteRenderer = GetComponent<SpriteRenderer>();
         }
 
-        if (triggerCollider != null)
+        if (physicsCollider != null)
         {
-            triggerCollider.isTrigger = true;
+            physicsCollider.isTrigger = false;
         }
+
+        if (pickupTrigger != null)
+        {
+            pickupTrigger.isTrigger = true;
+        }
+    }
+
+    private void SetColliderStates(bool physicsEnabled, bool pickupEnabled)
+    {
+        if (physicsCollider != null)
+        {
+            physicsCollider.enabled = physicsEnabled;
+        }
+
+        if (pickupTrigger != null)
+        {
+            pickupTrigger.enabled = pickupEnabled;
+        }
+    }
+
+    private void SetVisibility(bool visible)
+    {
+        if (spriteRenderer != null)
+        {
+            spriteRenderer.enabled = visible;
+        }
+    }
+
+    private void SetBodySimulated(bool simulated)
+    {
+        if (body != null)
+        {
+            body.simulated = simulated;
+        }
+    }
+
+    private void SyncCharacterCollisionIgnores()
+    {
+        if (physicsCollider != null && physicsCollider.enabled)
+        {
+            RefreshIgnoredCharacterColliders();
+            return;
+        }
+
+        RestoreIgnoredCharacterCollisions();
+    }
+
+    private void RefreshIgnoredCharacterColliders()
+    {
+        if (physicsCollider == null)
+        {
+            return;
+        }
+
+        var activeCharacterColliders = new HashSet<Collider2D>();
+
+        var players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
+        for (var i = 0; i < players.Length; i++)
+        {
+            AddCharacterCollider(players[i] != null ? players[i].GetComponent<Collider2D>() : null, activeCharacterColliders);
+        }
+
+        var enemies = FindObjectsByType<EnemyPatrol>(FindObjectsSortMode.None);
+        for (var i = 0; i < enemies.Length; i++)
+        {
+            AddCharacterCollider(enemies[i] != null ? enemies[i].GetComponent<Collider2D>() : null, activeCharacterColliders);
+        }
+
+        var staleColliders = new List<Collider2D>();
+        foreach (var ignoredCollider in ignoredCharacterColliders)
+        {
+            if (activeCharacterColliders.Contains(ignoredCollider))
+            {
+                continue;
+            }
+
+            if (ignoredCollider != null)
+            {
+                Physics2D.IgnoreCollision(physicsCollider, ignoredCollider, false);
+            }
+
+            staleColliders.Add(ignoredCollider);
+        }
+
+        for (var i = 0; i < staleColliders.Count; i++)
+        {
+            ignoredCharacterColliders.Remove(staleColliders[i]);
+        }
+    }
+
+    private void RestoreIgnoredCharacterCollisions()
+    {
+        if (physicsCollider == null)
+        {
+            ignoredCharacterColliders.Clear();
+            return;
+        }
+
+        foreach (var ignoredCollider in ignoredCharacterColliders)
+        {
+            if (ignoredCollider != null)
+            {
+                Physics2D.IgnoreCollision(physicsCollider, ignoredCollider, false);
+            }
+        }
+
+        ignoredCharacterColliders.Clear();
+    }
+
+    private void AddCharacterCollider(Collider2D collider, HashSet<Collider2D> activeCharacterColliders)
+    {
+        if (collider == null || physicsCollider == null || !activeCharacterColliders.Add(collider))
+        {
+            return;
+        }
+
+        Physics2D.IgnoreCollision(physicsCollider, collider, true);
+        ignoredCharacterColliders.Add(collider);
     }
 
     private static PlayerKeyState ResolvePlayerKeyState(Collider2D other)
