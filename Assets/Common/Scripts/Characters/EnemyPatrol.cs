@@ -225,6 +225,12 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     public override void Die()
     {
         EnsureReferences();
+        if (!Application.isPlaying)
+        {
+            Debug.LogWarning($"Ignored {nameof(EnemyPatrol)}.{nameof(Die)} on '{name}' outside Play Mode.", this);
+            return;
+        }
+
         if (IsDead)
         {
             return;

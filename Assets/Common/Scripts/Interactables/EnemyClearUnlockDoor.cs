@@ -4,51 +4,158 @@ using UnityEngine;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Collider2D))]
-public sealed class EnemyClearUnlockDoor : MonoBehaviour
+public sealed class EnemyClearUnlockDoor : MonoBehaviour, IRewindable
 {
+    private struct Snapshot
+    {
+        public bool IsUnlocked;
+        public bool ColliderEnabled;
+        public int RemainingAliveEnemyCount;
+        public int DeadEnemyCount;
+        public float PanelLocalY;
+    }
+
     [SerializeField] private bool trackAllSceneEnemies = true;
     [SerializeField] private EnemyPatrol[] trackedEnemies = Array.Empty<EnemyPatrol>();
     [SerializeField] private Collider2D blockingCollider;
-    [SerializeField] private SpriteRenderer lockedVisual;
-    [SerializeField] private SpriteRenderer unlockedVisual;
-    [SerializeField] private TextMesh remainingCountText;
+    [SerializeField] private SpriteRenderer borderRenderer;
+    [SerializeField] private SpriteRenderer panelRenderer;
+    [SerializeField] [Min(0.01f)] private float openDuration = 0.18f;
+    [SerializeField] private SpriteRenderer[] aliveSlotRenderers = Array.Empty<SpriteRenderer>();
+    [SerializeField] private SpriteRenderer[] deadSlotRenderers = Array.Empty<SpriteRenderer>();
+    [SerializeField] private SpriteRenderer[] deadCrossSlotRenderers = Array.Empty<SpriteRenderer>();
 
     private readonly HashSet<EnemyPatrol> uniqueEnemies = new();
+    private RewindBuffer<Snapshot> buffer;
     private EnemyPatrol[] resolvedTrackedEnemies = Array.Empty<EnemyPatrol>();
+    private float closedPanelLocalY;
+    private float openPanelLocalY;
+    private float panelMoveSpeed;
 
     public bool IsUnlocked { get; private set; }
     public int RemainingAliveEnemyCount { get; private set; }
+    public int DeadEnemyCount { get; private set; }
 
     private void Awake()
     {
         ResolveReferences();
-        ResolveTrackedEnemies();
+        CachePanelMotionAnchors();
         RefreshState();
+        ApplyCurrentStateImmediate();
+        EnsureBuffer();
     }
 
     private void OnEnable()
     {
         ResolveReferences();
-        ResolveTrackedEnemies();
+        CachePanelMotionAnchors();
         RefreshState();
+        ApplyCurrentStateImmediate();
+
+        var manager = TimeRewindManager.Instance;
+        if (manager != null)
+        {
+            manager.Register(this);
+            EnsureBuffer();
+        }
     }
 
-    private void LateUpdate()
+    private void Update()
     {
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
+        {
+            return;
+        }
+
         RefreshState();
+        AdvancePanelTowardsTarget();
+    }
+
+    private void OnDisable()
+    {
+        if (TimeRewindManager.Instance != null)
+        {
+            TimeRewindManager.Instance.Unregister(this);
+        }
     }
 
     private void Reset()
     {
         ResolveReferences();
-        ApplyVisualState();
+        CachePanelMotionAnchors();
+        RefreshState();
+        ApplyCurrentStateImmediate();
     }
 
     private void OnValidate()
     {
         ResolveReferences();
-        ResolveTrackedEnemies();
-        ApplyVisualState();
+        CachePanelMotionAnchors();
+        RefreshState();
+        ApplyCurrentStateImmediate();
+    }
+
+    public void CaptureSnapshot()
+    {
+        EnsureBuffer();
+        if (buffer == null)
+        {
+            return;
+        }
+
+        var snapshot = new Snapshot
+        {
+            IsUnlocked = IsUnlocked,
+            ColliderEnabled = blockingCollider != null && blockingCollider.enabled,
+            RemainingAliveEnemyCount = RemainingAliveEnemyCount,
+            DeadEnemyCount = DeadEnemyCount,
+            PanelLocalY = panelRenderer != null ? panelRenderer.transform.localPosition.y : 0f
+        };
+        buffer.Push(in snapshot);
+    }
+
+    public void StepBackward()
+    {
+        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        {
+            return;
+        }
+
+        ApplySnapshot(snapshot);
+    }
+
+    public void StepForward()
+    {
+        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        {
+            return;
+        }
+
+        ApplySnapshot(snapshot);
+    }
+
+    public void OnRewindStart()
+    {
+    }
+
+    public void OnRewindEnd()
+    {
+    }
+
+    private void ApplySnapshot(in Snapshot snapshot)
+    {
+        IsUnlocked = snapshot.IsUnlocked;
+        RemainingAliveEnemyCount = snapshot.RemainingAliveEnemyCount;
+        DeadEnemyCount = snapshot.DeadEnemyCount;
+
+        if (blockingCollider != null)
+        {
+            blockingCollider.enabled = snapshot.ColliderEnabled;
+        }
+
+        ApplySlotVisualState();
+        SetPanelLocalY(snapshot.PanelLocalY);
     }
 
     private void ResolveReferences()
@@ -58,24 +165,81 @@ public sealed class EnemyClearUnlockDoor : MonoBehaviour
             blockingCollider = GetComponent<Collider2D>();
         }
 
-        if (remainingCountText == null)
+        if (borderRenderer == null)
         {
-            remainingCountText = GetComponentInChildren<TextMesh>(true);
+            var borderTransform = transform.Find("Border");
+            if (borderTransform != null)
+            {
+                borderRenderer = borderTransform.GetComponent<SpriteRenderer>();
+            }
+        }
+
+        if (panelRenderer == null)
+        {
+            var panelTransform = transform.Find("Panel");
+            if (panelTransform != null)
+            {
+                panelRenderer = panelTransform.GetComponent<SpriteRenderer>();
+            }
+        }
+    }
+
+    private void CachePanelMotionAnchors()
+    {
+        if (panelRenderer == null)
+        {
+            closedPanelLocalY = 0f;
+            openPanelLocalY = 0f;
+            panelMoveSpeed = 0f;
+            return;
+        }
+
+        closedPanelLocalY = panelRenderer.transform.localPosition.y;
+        openPanelLocalY = closedPanelLocalY;
+        if (borderRenderer != null)
+        {
+            var panelPosition = panelRenderer.transform.position;
+            var targetWorldY = borderRenderer.bounds.center.y - borderRenderer.bounds.extents.y - panelRenderer.bounds.extents.y;
+            var targetLocalPosition = transform.InverseTransformPoint(new Vector3(panelPosition.x, targetWorldY, panelPosition.z));
+            openPanelLocalY = targetLocalPosition.y;
+        }
+
+        var travelDistance = Mathf.Abs(openPanelLocalY - closedPanelLocalY);
+        panelMoveSpeed = travelDistance <= Mathf.Epsilon ? 0f : travelDistance / Mathf.Max(0.01f, openDuration);
+    }
+
+    private void EnsureBuffer()
+    {
+        if (buffer != null)
+        {
+            return;
+        }
+
+        var manager = TimeRewindManager.Instance;
+        if (manager != null)
+        {
+            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
         }
     }
 
     private void RefreshState()
     {
+        ResolveTrackedEnemies();
+        var totalEnemyCount = CountTrackedEnemies();
         var aliveEnemyCount = CountAliveEnemies();
-        var shouldUnlock = aliveEnemyCount == 0;
-        if (aliveEnemyCount == RemainingAliveEnemyCount && shouldUnlock == IsUnlocked)
+        var deadEnemyCount = Mathf.Clamp(totalEnemyCount - aliveEnemyCount, 0, GetProgressSlotCount());
+        var shouldUnlock = aliveEnemyCount == 0 && totalEnemyCount > 0;
+        if (aliveEnemyCount == RemainingAliveEnemyCount &&
+            deadEnemyCount == DeadEnemyCount &&
+            shouldUnlock == IsUnlocked)
         {
             return;
         }
 
         RemainingAliveEnemyCount = aliveEnemyCount;
+        DeadEnemyCount = deadEnemyCount;
         IsUnlocked = shouldUnlock;
-        ApplyVisualState();
+        ApplyDoorState();
     }
 
     private void ResolveTrackedEnemies()
@@ -107,12 +271,22 @@ public sealed class EnemyClearUnlockDoor : MonoBehaviour
         uniqueEnemies.CopyTo(resolvedTrackedEnemies);
     }
 
+    private int CountTrackedEnemies()
+    {
+        var trackedCount = 0;
+        for (var i = 0; i < resolvedTrackedEnemies.Length; i++)
+        {
+            if (resolvedTrackedEnemies[i] != null)
+            {
+                trackedCount++;
+            }
+        }
+
+        return trackedCount;
+    }
+
     private int CountAliveEnemies()
     {
-        if (trackAllSceneEnemies && resolvedTrackedEnemies.Length == 0)
-        {
-            ResolveTrackedEnemies();
-        }
         var aliveEnemyCount = 0;
         for (var i = 0; i < resolvedTrackedEnemies.Length; i++)
         {
@@ -131,26 +305,77 @@ public sealed class EnemyClearUnlockDoor : MonoBehaviour
         return aliveEnemyCount;
     }
 
-    private void ApplyVisualState()
+    private void ApplyCurrentStateImmediate()
+    {
+        ApplyDoorState();
+        SetPanelLocalY(IsUnlocked ? openPanelLocalY : closedPanelLocalY);
+    }
+
+    private void ApplyDoorState()
     {
         if (blockingCollider != null)
         {
             blockingCollider.enabled = !IsUnlocked;
         }
 
-        if (lockedVisual != null)
+        ApplySlotVisualState();
+    }
+
+    private void ApplySlotVisualState()
+    {
+        var slotCount = GetProgressSlotCount();
+        for (var i = 0; i < slotCount; i++)
         {
-            lockedVisual.enabled = !IsUnlocked;
+            var isDead = i < DeadEnemyCount;
+            SetRendererEnabled(aliveSlotRenderers[i], !isDead);
+            SetRendererEnabled(deadSlotRenderers[i], isDead);
+            SetRendererEnabled(deadCrossSlotRenderers[i], isDead);
+        }
+    }
+
+    private void AdvancePanelTowardsTarget()
+    {
+        if (panelRenderer == null || panelMoveSpeed <= 0f)
+        {
+            return;
         }
 
-        if (unlockedVisual != null)
+        var panelTransform = panelRenderer.transform;
+        var currentLocalPosition = panelTransform.localPosition;
+        var targetLocalY = IsUnlocked ? openPanelLocalY : closedPanelLocalY;
+        var nextLocalY = Mathf.MoveTowards(currentLocalPosition.y, targetLocalY, panelMoveSpeed * Time.deltaTime);
+        if (Mathf.Approximately(currentLocalPosition.y, nextLocalY))
         {
-            unlockedVisual.enabled = IsUnlocked;
+            return;
         }
 
-        if (remainingCountText != null)
+        currentLocalPosition.y = nextLocalY;
+        panelTransform.localPosition = currentLocalPosition;
+    }
+
+    private void SetPanelLocalY(float localY)
+    {
+        if (panelRenderer == null)
         {
-            remainingCountText.text = RemainingAliveEnemyCount.ToString();
+            return;
+        }
+
+        var panelTransform = panelRenderer.transform;
+        var localPosition = panelTransform.localPosition;
+        localPosition.y = localY;
+        panelTransform.localPosition = localPosition;
+    }
+
+    private int GetProgressSlotCount()
+    {
+        return Mathf.Min(aliveSlotRenderers.Length, deadSlotRenderers.Length, deadCrossSlotRenderers.Length);
+    }
+
+    private static void SetRendererEnabled(SpriteRenderer renderer, bool enabled)
+    {
+        if (renderer != null)
+        {
+            renderer.enabled = enabled;
         }
     }
 }

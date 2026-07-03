@@ -1046,6 +1046,12 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     public void Die()
     {
+        if (!Application.isPlaying)
+        {
+            Debug.LogWarning($"Ignored {nameof(PlayerController)}.{nameof(Die)} on '{name}' outside Play Mode.", this);
+            return;
+        }
+
         if (isDead)
         {
             return;

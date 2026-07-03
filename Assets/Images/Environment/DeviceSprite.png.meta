@@ -22,58 +22,58 @@ TextureImporter:
     second: DeviceSprite_5
   - first:
       213: -7451843586920649850
-    second: DeviceSprite_6
+    second: EnemyIcon_Alive_01
   - first:
       213: 5736909534928021888
-    second: DeviceSprite_7
+    second: EnemyIcon_Dead_01
   - first:
       213: -4902524907044864018
-    second: DeviceSprite_8
+    second: EnemyIcon_Alive_02
   - first:
       213: 8659317665102801239
-    second: DeviceSprite_9
+    second: EnemyIcon_Dead_02
   - first:
       213: 5102110273568386740
-    second: DeviceSprite_10
+    second: EnemyIcon_Alive_03
   - first:
       213: 155510737634045257
-    second: DeviceSprite_11
+    second: EnemyIcon_Dead_03
   - first:
       213: -8690445458758842164
-    second: DeviceSprite_12
+    second: EnemyIcon_Alive_04
   - first:
       213: 7417079009726317601
-    second: DeviceSprite_13
+    second: EnemyIcon_Dead_04
   - first:
       213: -3196434414366353601
-    second: DeviceSprite_14
+    second: EnemyIcon_Alive_05
   - first:
       213: -7504428368613325159
-    second: DeviceSprite_15
+    second: EnemyIcon_Dead_05
   - first:
       213: 6487981252889924016
-    second: DeviceSprite_16
+    second: EnemyIcon_Alive_06
   - first:
       213: -5480860854469623298
-    second: DeviceSprite_17
+    second: EnemyIcon_Dead_06
   - first:
       213: -7371818033959299329
-    second: DeviceSprite_18
+    second: EnemyIcon_DeadCross_01
   - first:
       213: 6482397791527408293
-    second: DeviceSprite_19
+    second: EnemyIcon_DeadCross_02
   - first:
       213: -2235816070175575804
-    second: DeviceSprite_20
+    second: EnemyIcon_DeadCross_03
   - first:
       213: -6348084144786159987
-    second: DeviceSprite_21
+    second: EnemyIcon_DeadCross_04
   - first:
       213: 8655111764451115090
-    second: DeviceSprite_22
+    second: EnemyIcon_DeadCross_05
   - first:
       213: 5779285555423210922
-    second: DeviceSprite_23
+    second: EnemyIcon_DeadCross_06
   - first:
       213: -5783017870115511656
     second: DeviceSprite_24
@@ -276,7 +276,7 @@ TextureImporter:
         width: 101
         height: 122
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -298,7 +298,7 @@ TextureImporter:
         width: 81
         height: 122
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -320,7 +320,7 @@ TextureImporter:
         width: 40
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -342,7 +342,7 @@ TextureImporter:
         width: 44
         height: 36
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -364,7 +364,7 @@ TextureImporter:
         width: 46
         height: 38
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -378,7 +378,7 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_5
+      name: EnemyCountContainer
       rect:
         serializedVersion: 2
         x: 72
@@ -386,7 +386,7 @@ TextureImporter:
         width: 56
         height: 60
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -400,15 +400,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_6
+      name: EnemyIcon_Alive_01
       rect:
         serializedVersion: 2
-        x: 157
-        y: 630
-        width: 16
-        height: 15
+        x: 158
+        y: 631
+        width: 14
+        height: 13
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -422,15 +422,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_7
+      name: EnemyIcon_Dead_01
       rect:
         serializedVersion: 2
-        x: 172
-        y: 630
-        width: 16
-        height: 15
+        x: 173
+        y: 631
+        width: 14
+        height: 13
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -444,15 +444,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_8
+      name: EnemyIcon_Alive_02
       rect:
         serializedVersion: 2
-        x: 199
-        y: 629
-        width: 16
-        height: 16
+        x: 200
+        y: 630
+        width: 14
+        height: 14
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -466,15 +466,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_9
+      name: EnemyIcon_Dead_02
       rect:
         serializedVersion: 2
-        x: 214
-        y: 629
-        width: 16
-        height: 17
+        x: 215
+        y: 630
+        width: 14
+        height: 15
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -488,15 +488,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_10
+      name: EnemyIcon_Alive_03
       rect:
         serializedVersion: 2
-        x: 240
-        y: 629
-        width: 16
-        height: 17
+        x: 241
+        y: 630
+        width: 14
+        height: 15
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -510,15 +510,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_11
+      name: EnemyIcon_Dead_03
       rect:
         serializedVersion: 2
-        x: 255
-        y: 629
-        width: 17
-        height: 17
+        x: 256
+        y: 630
+        width: 15
+        height: 15
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -532,15 +532,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_12
+      name: EnemyIcon_Alive_04
       rect:
         serializedVersion: 2
-        x: 281
-        y: 630
-        width: 17
-        height: 15
+        x: 282
+        y: 631
+        width: 15
+        height: 13
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -554,15 +554,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_13
+      name: EnemyIcon_Dead_04
       rect:
         serializedVersion: 2
-        x: 297
-        y: 629
-        width: 15
-        height: 16
+        x: 298
+        y: 630
+        width: 13
+        height: 14
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -576,15 +576,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_14
+      name: EnemyIcon_Alive_05
       rect:
         serializedVersion: 2
-        x: 323
-        y: 630
-        width: 17
-        height: 16
+        x: 324
+        y: 631
+        width: 15
+        height: 14
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -598,15 +598,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_15
+      name: EnemyIcon_Dead_05
       rect:
         serializedVersion: 2
-        x: 339
-        y: 630
-        width: 16
-        height: 16
+        x: 340
+        y: 631
+        width: 14
+        height: 14
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -620,15 +620,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_16
+      name: EnemyIcon_Alive_06
       rect:
         serializedVersion: 2
-        x: 365
-        y: 629
-        width: 16
-        height: 16
+        x: 366
+        y: 630
+        width: 14
+        height: 14
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -642,15 +642,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_17
+      name: EnemyIcon_Dead_06
       rect:
         serializedVersion: 2
-        x: 380
-        y: 630
-        width: 16
-        height: 16
+        x: 381
+        y: 631
+        width: 14
+        height: 14
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -664,15 +664,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_18
+      name: EnemyIcon_DeadCross_01
       rect:
         serializedVersion: 2
-        x: 415
-        y: 629
-        width: 13
-        height: 17
+        x: 416
+        y: 630
+        width: 11
+        height: 15
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -686,15 +686,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_19
+      name: EnemyIcon_DeadCross_02
       rect:
         serializedVersion: 2
-        x: 431
-        y: 629
-        width: 12
-        height: 17
+        x: 432
+        y: 630
+        width: 10
+        height: 15
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -708,15 +708,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_20
+      name: EnemyIcon_DeadCross_03
       rect:
         serializedVersion: 2
-        x: 448
-        y: 629
-        width: 12
-        height: 17
+        x: 449
+        y: 630
+        width: 10
+        height: 15
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -730,15 +730,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_21
+      name: EnemyIcon_DeadCross_04
       rect:
         serializedVersion: 2
-        x: 463
-        y: 629
-        width: 13
-        height: 17
+        x: 464
+        y: 630
+        width: 11
+        height: 15
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -752,15 +752,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_22
+      name: EnemyIcon_DeadCross_05
       rect:
         serializedVersion: 2
-        x: 481
-        y: 629
-        width: 14
-        height: 17
+        x: 482
+        y: 630
+        width: 12
+        height: 15
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -774,15 +774,15 @@ TextureImporter:
       edges: []
       weights: []
     - serializedVersion: 2
-      name: DeviceSprite_23
+      name: EnemyIcon_DeadCross_06
       rect:
         serializedVersion: 2
-        x: 498
-        y: 629
-        width: 16
-        height: 17
+        x: 499
+        y: 630
+        width: 14
+        height: 15
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -804,7 +804,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -826,7 +826,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -848,7 +848,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -870,7 +870,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -892,7 +892,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -914,7 +914,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -936,7 +936,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -958,7 +958,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -980,7 +980,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1002,7 +1002,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1024,7 +1024,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1046,7 +1046,7 @@ TextureImporter:
         width: 46
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1068,7 +1068,7 @@ TextureImporter:
         width: 42
         height: 54
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1090,7 +1090,7 @@ TextureImporter:
         width: 34
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1112,7 +1112,7 @@ TextureImporter:
         width: 36
         height: 48
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1134,7 +1134,7 @@ TextureImporter:
         width: 39
         height: 48
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1156,7 +1156,7 @@ TextureImporter:
         width: 36
         height: 46
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1178,7 +1178,7 @@ TextureImporter:
         width: 35
         height: 47
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1200,7 +1200,7 @@ TextureImporter:
         width: 62
         height: 48
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1222,7 +1222,7 @@ TextureImporter:
         width: 47
         height: 45
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1244,7 +1244,7 @@ TextureImporter:
         width: 18
         height: 73
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1266,7 +1266,7 @@ TextureImporter:
         width: 57
         height: 23
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1288,7 +1288,7 @@ TextureImporter:
         width: 99
         height: 78
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1310,7 +1310,7 @@ TextureImporter:
         width: 100
         height: 71
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1332,7 +1332,7 @@ TextureImporter:
         width: 98
         height: 73
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1354,7 +1354,7 @@ TextureImporter:
         width: 86
         height: 82
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1376,7 +1376,7 @@ TextureImporter:
         width: 98
         height: 73
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1398,7 +1398,7 @@ TextureImporter:
         width: 99
         height: 73
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1420,7 +1420,7 @@ TextureImporter:
         width: 100
         height: 73
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1442,7 +1442,7 @@ TextureImporter:
         width: 85
         height: 82
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1464,7 +1464,7 @@ TextureImporter:
         width: 210
         height: 93
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1486,7 +1486,7 @@ TextureImporter:
         width: 42
         height: 78
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1508,7 +1508,7 @@ TextureImporter:
         width: 42
         height: 74
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -1525,7 +1525,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 
+    spriteID: fedb47ea848fcaa499dc8f8892f6a6ff
     internalID: 0
     vertices: []
     indices: 
@@ -1537,21 +1537,23 @@ TextureImporter:
     nameFileIdTable:
       DeviceSprite_0: 529326517666465400
       DeviceSprite_1: -8814845644420878729
-      DeviceSprite_10: 5102110273568386740
-      DeviceSprite_11: 155510737634045257
-      DeviceSprite_12: -8690445458758842164
-      DeviceSprite_13: 7417079009726317601
-      DeviceSprite_14: -3196434414366353601
-      DeviceSprite_15: -7504428368613325159
-      DeviceSprite_16: 6487981252889924016
-      DeviceSprite_17: -5480860854469623298
-      DeviceSprite_18: -7371818033959299329
-      DeviceSprite_19: 6482397791527408293
+      EnemyIcon_Alive_03: 5102110273568386740
+      EnemyIcon_Alive_04: -8690445458758842164
+      EnemyIcon_Alive_05: -3196434414366353601
+      EnemyIcon_Alive_06: 6487981252889924016
+      EnemyIcon_DeadCross_01: -7371818033959299329
+      EnemyIcon_DeadCross_02: 6482397791527408293
+      EnemyIcon_DeadCross_03: -2235816070175575804
+      EnemyIcon_DeadCross_04: -6348084144786159987
+      EnemyIcon_DeadCross_05: 8655111764451115090
+      EnemyIcon_DeadCross_06: 5779285555423210922
+      EnemyIcon_Dead_01: 5736909534928021888
+      EnemyIcon_Dead_02: 8659317665102801239
+      EnemyIcon_Dead_03: 155510737634045257
+      EnemyIcon_Dead_04: 7417079009726317601
+      EnemyIcon_Dead_05: -7504428368613325159
+      EnemyIcon_Dead_06: -5480860854469623298
       DeviceSprite_2: -1287369381981088478
-      DeviceSprite_20: -2235816070175575804
-      DeviceSprite_21: -6348084144786159987
-      DeviceSprite_22: 8655111764451115090
-      DeviceSprite_23: 5779285555423210922
       DeviceSprite_24: -5783017870115511656
       DeviceSprite_25: -2557429408918675334
       DeviceSprite_26: 1962767212366006808
@@ -1580,7 +1582,6 @@ TextureImporter:
       DeviceSprite_47: -3820521495502018997
       DeviceSprite_48: -1523311827562191424
       DeviceSprite_49: -3260945424862734859
-      DeviceSprite_5: 2356208760982523510
       DeviceSprite_50: 3120411967961277723
       DeviceSprite_51: -3576350663665128086
       DeviceSprite_52: 5304540469859123349
@@ -1588,10 +1589,9 @@ TextureImporter:
       DeviceSprite_54: -5745469878724387689
       DeviceSprite_55: -5492712918662317136
       DeviceSprite_56: 6142451564985451215
-      DeviceSprite_6: -7451843586920649850
-      DeviceSprite_7: 5736909534928021888
-      DeviceSprite_8: -4902524907044864018
-      DeviceSprite_9: 8659317665102801239
+      EnemyIcon_Alive_01: -7451843586920649850
+      EnemyIcon_Alive_02: -4902524907044864018
+      EnemyCountContainer: 2356208760982523510
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

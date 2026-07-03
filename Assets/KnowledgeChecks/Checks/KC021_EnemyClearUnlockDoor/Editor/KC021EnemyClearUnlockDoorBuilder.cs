@@ -11,11 +11,53 @@ public static class KC021EnemyClearUnlockDoorBuilder
     private const string ScenePath = SceneDirectory + "/KC021_EnemyClearUnlockDoor.unity";
     private const string DoorPrefabDirectory = "Assets/Common/Prefabs/Interactables";
     private const string DoorPrefabPath = DoorPrefabDirectory + "/EnemyClearUnlockDoor.prefab";
+    private const string DoorTemplatePrefabPath = "Assets/Common/Prefabs/Interactables/Door.prefab";
+    private const string DeviceSpriteAssetPath = "Assets/Images/Environment/DeviceSprite.png";
     private const string SolidObstaclePrefabPath = "Assets/Common/Prefabs/Environment/SolidObstacle.prefab";
     private const string OneWayPlatformPrefabPath = "Assets/Common/Prefabs/Environment/OneWayPlatform.prefab";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
-    private const string EnemyPrefabPath = "Assets/Common/Prefabs/Characters/Enemy.prefab";
+    private const string EnemyPrefabPath = "Assets/Common/Prefabs/Characters/PatrolEnemy.prefab";
     private const string TimeRewindManagerPrefabPath = "Assets/Common/Prefabs/Systems/TimeRewindManager.prefab";
+
+    private static readonly string[] AliveSpriteNames =
+    {
+        "EnemyIcon_Alive_01",
+        "EnemyIcon_Alive_02",
+        "EnemyIcon_Alive_03",
+        "EnemyIcon_Alive_04",
+        "EnemyIcon_Alive_05",
+        "EnemyIcon_Alive_06"
+    };
+
+    private static readonly string[] DeadSpriteNames =
+    {
+        "EnemyIcon_Dead_01",
+        "EnemyIcon_Dead_02",
+        "EnemyIcon_Dead_03",
+        "EnemyIcon_Dead_04",
+        "EnemyIcon_Dead_05",
+        "EnemyIcon_Dead_06"
+    };
+
+    private static readonly string[] DeadCrossSpriteNames =
+    {
+        "EnemyIcon_DeadCross_01",
+        "EnemyIcon_DeadCross_02",
+        "EnemyIcon_DeadCross_03",
+        "EnemyIcon_DeadCross_04",
+        "EnemyIcon_DeadCross_05",
+        "EnemyIcon_DeadCross_06"
+    };
+
+    private static readonly Vector3[] SlotLocalPositions =
+    {
+        new Vector3(-0.16f, 0.19f, 0f),
+        new Vector3(0.16f, 0.19f, 0f),
+        new Vector3(-0.16f, 0.01f, 0f),
+        new Vector3(0.16f, 0.01f, 0f),
+        new Vector3(-0.16f, -0.17f, 0f),
+        new Vector3(0.16f, -0.17f, 0f)
+    };
 
     [MenuItem("Tools/KC021/Build Or Rebuild Enemy Clear Unlock Door Validation Scene")]
     public static void BuildOrRebuild()
@@ -36,68 +78,113 @@ public static class KC021EnemyClearUnlockDoorBuilder
 
     private static GameObject BuildOrRebuildDoorPrefab()
     {
+        var doorTemplate = LoadPrefab(DoorTemplatePrefabPath);
+        var templateCollider = doorTemplate.GetComponent<BoxCollider2D>();
+        var borderTemplate = doorTemplate.transform.Find("Border")?.GetComponent<SpriteRenderer>();
+        var panelTemplate = doorTemplate.transform.Find("Panel")?.GetComponent<SpriteRenderer>();
+        if (templateCollider == null || borderTemplate == null || panelTemplate == null)
+        {
+            throw new FileNotFoundException("Door.prefab is missing required Border/Panel/Collider setup.");
+        }
+
         var root = new GameObject("EnemyClearUnlockDoor");
-
         var collider = root.AddComponent<BoxCollider2D>();
-        collider.size = new Vector2(1.2f, 2.6f);
-        collider.offset = new Vector2(0f, 0.15f);
+        collider.size = templateCollider.size;
+        collider.offset = templateCollider.offset;
+        var panelLocalPosition = panelTemplate.transform.localPosition;
 
-        var lockedVisual = CreateDoorVisual(root.transform, "LockedVisual", new Color(0.86f, 0.24f, 0.2f, 1f), true);
-        var unlockedVisual = CreateDoorVisual(root.transform, "UnlockedVisual", new Color(0.22f, 0.8f, 0.42f, 1f), false);
-        var countText = CreateCountText(root.transform);
+        CreateSpriteRenderer(
+            root.transform,
+            "Border",
+            borderTemplate.sprite,
+            Vector3.zero,
+            Vector3.one,
+            sortingOrder: 5,
+            color: Color.white,
+            maskInteraction: SpriteMaskInteraction.None,
+            enabled: true);
+
+        var panelRenderer = CreateSpriteRenderer(
+            root.transform,
+            "Panel",
+            panelTemplate.sprite,
+            panelLocalPosition,
+            Vector3.one,
+            sortingOrder: 1,
+            color: Color.white,
+            maskInteraction: SpriteMaskInteraction.VisibleInsideMask,
+            enabled: true);
+
+        CreatePanelMask(root.transform, panelTemplate.sprite, panelLocalPosition);
+
+        var containerRenderer = CreateSpriteRenderer(
+            panelRenderer.transform,
+            "EnemyCountContainer",
+            LoadDeviceSprite("EnemyCountContainer"),
+            new Vector3(-0.02f, 0.02f, 0f),
+            Vector3.one,
+            sortingOrder: 2,
+            color: Color.white,
+            maskInteraction: SpriteMaskInteraction.VisibleInsideMask,
+            enabled: true);
+
+        var aliveSlotRenderers = new SpriteRenderer[SlotLocalPositions.Length];
+        var deadSlotRenderers = new SpriteRenderer[SlotLocalPositions.Length];
+        var deadCrossSlotRenderers = new SpriteRenderer[SlotLocalPositions.Length];
+        for (var i = 0; i < SlotLocalPositions.Length; i++)
+        {
+            var slot = new GameObject($"Slot_{i + 1:00}");
+            slot.transform.SetParent(containerRenderer.transform, false);
+            slot.transform.localPosition = SlotLocalPositions[i];
+
+            aliveSlotRenderers[i] = CreateSpriteRenderer(
+                slot.transform,
+                "Alive",
+                LoadDeviceSprite(AliveSpriteNames[i]),
+                Vector3.zero,
+                Vector3.one,
+                sortingOrder: 3,
+                color: Color.white,
+                maskInteraction: SpriteMaskInteraction.VisibleInsideMask,
+                enabled: true);
+
+            deadSlotRenderers[i] = CreateSpriteRenderer(
+                slot.transform,
+                "Dead",
+                LoadDeviceSprite(DeadSpriteNames[i]),
+                Vector3.zero,
+                Vector3.one,
+                sortingOrder: 3,
+                color: Color.white,
+                maskInteraction: SpriteMaskInteraction.VisibleInsideMask,
+                enabled: false);
+
+            deadCrossSlotRenderers[i] = CreateSpriteRenderer(
+                slot.transform,
+                "DeadCross",
+                LoadDeviceSprite(DeadCrossSpriteNames[i]),
+                Vector3.zero,
+                Vector3.one,
+                sortingOrder: 4,
+                color: Color.white,
+                maskInteraction: SpriteMaskInteraction.VisibleInsideMask,
+                enabled: false);
+        }
 
         var door = root.AddComponent<EnemyClearUnlockDoor>();
         var serializedDoor = new SerializedObject(door);
         serializedDoor.FindProperty("trackAllSceneEnemies").boolValue = true;
         serializedDoor.FindProperty("blockingCollider").objectReferenceValue = collider;
-        serializedDoor.FindProperty("lockedVisual").objectReferenceValue = lockedVisual;
-        serializedDoor.FindProperty("unlockedVisual").objectReferenceValue = unlockedVisual;
-        serializedDoor.FindProperty("remainingCountText").objectReferenceValue = countText;
+        serializedDoor.FindProperty("borderRenderer").objectReferenceValue = root.transform.Find("Border")?.GetComponent<SpriteRenderer>();
+        serializedDoor.FindProperty("panelRenderer").objectReferenceValue = panelRenderer;
+        AssignRendererArray(serializedDoor.FindProperty("aliveSlotRenderers"), aliveSlotRenderers);
+        AssignRendererArray(serializedDoor.FindProperty("deadSlotRenderers"), deadSlotRenderers);
+        AssignRendererArray(serializedDoor.FindProperty("deadCrossSlotRenderers"), deadCrossSlotRenderers);
         serializedDoor.ApplyModifiedPropertiesWithoutUndo();
 
         var prefab = PrefabUtility.SaveAsPrefabAsset(root, DoorPrefabPath);
         Object.DestroyImmediate(root);
         return prefab;
-    }
-
-    private static SpriteRenderer CreateDoorVisual(Transform parent, string name, Color color, bool enabled)
-    {
-        var visual = new GameObject(name);
-        visual.transform.SetParent(parent, false);
-        visual.transform.localPosition = new Vector3(0f, 0.15f, 0f);
-        visual.transform.localScale = new Vector3(1.4f, 2.9f, 1f);
-
-        var renderer = visual.AddComponent<SpriteRenderer>();
-        renderer.sprite = LoadReferenceSprite();
-        renderer.color = color;
-        renderer.sortingOrder = 4;
-        renderer.enabled = enabled;
-        return renderer;
-    }
-
-    private static TextMesh CreateCountText(Transform parent)
-    {
-        var count = new GameObject("RemainingCount");
-        count.transform.SetParent(parent, false);
-        count.transform.localPosition = new Vector3(0f, 0.62f, -0.1f);
-
-        var textMesh = count.AddComponent<TextMesh>();
-        textMesh.text = "0";
-        textMesh.anchor = TextAnchor.MiddleCenter;
-        textMesh.alignment = TextAlignment.Center;
-        textMesh.characterSize = 0.18f;
-        textMesh.fontSize = 48;
-        textMesh.color = Color.white;
-        textMesh.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-        var meshRenderer = count.GetComponent<MeshRenderer>();
-        if (meshRenderer != null)
-        {
-            meshRenderer.sharedMaterial = textMesh.font != null ? textMesh.font.material : meshRenderer.sharedMaterial;
-            meshRenderer.sortingOrder = 6;
-        }
-
-        return textMesh;
     }
 
     private static void BuildOrRebuildValidationScene(GameObject doorPrefab)
@@ -129,7 +216,8 @@ public static class KC021EnemyClearUnlockDoorBuilder
             CreateEnemy("Enemy_02", new Vector3(-5.5f, -2.05f, 0f)),
             CreateEnemy("Enemy_03", new Vector3(-2f, -2.05f, 0f)),
             CreateEnemy("Enemy_04", new Vector3(1.5f, -2.05f, 0f)),
-            CreateEnemy("Enemy_05", new Vector3(4.8f, -2.05f, 0f))
+            CreateEnemy("Enemy_05", new Vector3(4.8f, -2.05f, 0f)),
+            CreateEnemy("Enemy_06", new Vector3(7.6f, -2.05f, 0f))
         };
 
         var door = (GameObject)PrefabUtility.InstantiatePrefab(doorPrefab);
@@ -248,18 +336,50 @@ public static class KC021EnemyClearUnlockDoorBuilder
         EditorBuildSettings.scenes = existingScenes.ToArray();
     }
 
-    private static Sprite LoadReferenceSprite()
+    private static SpriteRenderer CreateSpriteRenderer(
+        Transform parent,
+        string name,
+        Sprite sprite,
+        Vector3 localPosition,
+        Vector3 localScale,
+        int sortingOrder,
+        Color color,
+        SpriteMaskInteraction maskInteraction,
+        bool enabled)
     {
-        var prefab = LoadPrefab(OneWayPlatformPrefabPath);
-        var spriteRenderer = prefab.GetComponent<SpriteRenderer>();
-        if (spriteRenderer != null && spriteRenderer.sprite != null)
-        {
-            return spriteRenderer.sprite;
-        }
+        var child = new GameObject(name);
+        child.transform.SetParent(parent, false);
+        child.transform.localPosition = localPosition;
+        child.transform.localScale = localScale;
 
-        prefab = LoadPrefab(SolidObstaclePrefabPath);
-        spriteRenderer = prefab.GetComponent<SpriteRenderer>();
-        return spriteRenderer != null ? spriteRenderer.sprite : null;
+        var renderer = child.AddComponent<SpriteRenderer>();
+        renderer.sprite = sprite;
+        renderer.color = color;
+        renderer.sortingOrder = sortingOrder;
+        renderer.maskInteraction = maskInteraction;
+        renderer.enabled = enabled;
+        return renderer;
+    }
+
+    private static void CreatePanelMask(Transform parent, Sprite panelSprite, Vector3 localPosition)
+    {
+        var maskObject = new GameObject("PanelMask");
+        maskObject.transform.SetParent(parent, false);
+        maskObject.transform.localPosition = localPosition;
+
+        var spriteMask = maskObject.AddComponent<SpriteMask>();
+        spriteMask.sprite = panelSprite;
+        spriteMask.frontSortingOrder = 4;
+        spriteMask.backSortingOrder = 0;
+    }
+
+    private static void AssignRendererArray(SerializedProperty property, SpriteRenderer[] renderers)
+    {
+        property.arraySize = renderers.Length;
+        for (var i = 0; i < renderers.Length; i++)
+        {
+            property.GetArrayElementAtIndex(i).objectReferenceValue = renderers[i];
+        }
     }
 
     private static GameObject LoadPrefab(string path)
@@ -271,5 +391,18 @@ public static class KC021EnemyClearUnlockDoorBuilder
         }
 
         return prefab;
+    }
+
+    private static Sprite LoadDeviceSprite(string name)
+    {
+        var sprite = AssetDatabase.LoadAllAssetsAtPath(DeviceSpriteAssetPath)
+            .OfType<Sprite>()
+            .FirstOrDefault(item => item.name == name);
+        if (sprite == null)
+        {
+            throw new FileNotFoundException($"Missing device sprite named '{name}'.");
+        }
+
+        return sprite;
     }
 }
