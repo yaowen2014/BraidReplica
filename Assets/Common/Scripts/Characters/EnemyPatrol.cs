@@ -508,6 +508,11 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
                 continue;
             }
 
+            if (hitCollider.GetComponent<KeyPickup>() != null || hitCollider.GetComponentInParent<KeyPickup>() != null)
+            {
+                continue;
+            }
+
             if (Mathf.Abs(hit.normal.x) > 0.2f)
             {
                 return true;

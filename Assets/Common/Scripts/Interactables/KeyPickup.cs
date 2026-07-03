@@ -28,7 +28,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
     private Collider2D pickupTrigger;
     private SpriteRenderer spriteRenderer;
     private EnemyKeyState enemyHolder;
-    private readonly HashSet<Collider2D> ignoredCharacterColliders = new();
+    private readonly HashSet<Collider2D> ignoredDynamicColliders = new();
     private bool rewindEndSimulatedState;
 
     public bool IsCollected { get; private set; }
@@ -53,12 +53,12 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
             EnsureBuffer();
         }
 
-        SyncCharacterCollisionIgnores();
+        SyncDynamicCollisionIgnores();
     }
 
     private void OnDisable()
     {
-        RestoreIgnoredCharacterCollisions();
+        RestoreIgnoredDynamicCollisions();
 
         if (TimeRewindManager.Instance != null)
         {
@@ -68,7 +68,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
 
     private void Update()
     {
-        SyncCharacterCollisionIgnores();
+        SyncDynamicCollisionIgnores();
     }
 
     private void OnTriggerEnter2D(Collider2D other)
@@ -145,7 +145,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         }
 
         body.simulated = rewindEndSimulatedState;
-        SyncCharacterCollisionIgnores();
+        SyncDynamicCollisionIgnores();
     }
 
     public void ReleaseToScene(Vector3 preferredWorldPosition)
@@ -166,7 +166,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         SetVisibility(true);
         SetColliderStates(true, true);
         SetBodySimulated(true);
-        SyncCharacterCollisionIgnores();
+        SyncDynamicCollisionIgnores();
     }
 
     private void ApplySnapshot(in Snapshot snapshot)
@@ -187,7 +187,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         SetColliderStates(snapshot.PhysicsColliderEnabled, snapshot.PickupTriggerEnabled);
         SetVisibility(snapshot.SpriteVisible);
         SetBodySimulated(false);
-        SyncCharacterCollisionIgnores();
+        SyncDynamicCollisionIgnores();
     }
 
     private void TryCollect(Collider2D other)
@@ -224,7 +224,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         SetVisibility(false);
         SetColliderStates(false, false);
         SetBodySimulated(false);
-        SyncCharacterCollisionIgnores();
+        SyncDynamicCollisionIgnores();
     }
 
     private void CollectForEnemy(EnemyKeyState keyState)
@@ -235,7 +235,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         SetVisibility(false);
         SetColliderStates(false, false);
         SetBodySimulated(false);
-        SyncCharacterCollisionIgnores();
+        SyncDynamicCollisionIgnores();
     }
 
     private Vector3 ResolveDropPosition(Vector3 preferredWorldPosition)
@@ -341,42 +341,54 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         }
     }
 
-    private void SyncCharacterCollisionIgnores()
+    private void SyncDynamicCollisionIgnores()
     {
         if (physicsCollider != null && physicsCollider.enabled)
         {
-            RefreshIgnoredCharacterColliders();
+            RefreshIgnoredDynamicColliders();
             return;
         }
 
-        RestoreIgnoredCharacterCollisions();
+        RestoreIgnoredDynamicCollisions();
     }
 
-    private void RefreshIgnoredCharacterColliders()
+    private void RefreshIgnoredDynamicColliders()
     {
         if (physicsCollider == null)
         {
             return;
         }
 
-        var activeCharacterColliders = new HashSet<Collider2D>();
+        var activeDynamicColliders = new HashSet<Collider2D>();
 
         var players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
         for (var i = 0; i < players.Length; i++)
         {
-            AddCharacterCollider(players[i] != null ? players[i].GetComponent<Collider2D>() : null, activeCharacterColliders);
+            AddIgnoredDynamicCollider(players[i] != null ? players[i].GetComponent<Collider2D>() : null, activeDynamicColliders);
         }
 
         var enemies = FindObjectsByType<EnemyPatrol>(FindObjectsSortMode.None);
         for (var i = 0; i < enemies.Length; i++)
         {
-            AddCharacterCollider(enemies[i] != null ? enemies[i].GetComponent<Collider2D>() : null, activeCharacterColliders);
+            AddIgnoredDynamicCollider(enemies[i] != null ? enemies[i].GetComponent<Collider2D>() : null, activeDynamicColliders);
+        }
+
+        var ambushRabbits = FindObjectsByType<AmbushRabbitEnemy>(FindObjectsSortMode.None);
+        for (var i = 0; i < ambushRabbits.Length; i++)
+        {
+            AddIgnoredDynamicCollider(ambushRabbits[i] != null ? ambushRabbits[i].GetComponent<Collider2D>() : null, activeDynamicColliders);
+        }
+
+        var projectiles = FindObjectsByType<CannonProjectile>(FindObjectsSortMode.None);
+        for (var i = 0; i < projectiles.Length; i++)
+        {
+            AddIgnoredDynamicCollider(projectiles[i] != null ? projectiles[i].GetComponent<Collider2D>() : null, activeDynamicColliders);
         }
 
         var staleColliders = new List<Collider2D>();
-        foreach (var ignoredCollider in ignoredCharacterColliders)
+        foreach (var ignoredCollider in ignoredDynamicColliders)
         {
-            if (activeCharacterColliders.Contains(ignoredCollider))
+            if (activeDynamicColliders.Contains(ignoredCollider))
             {
                 continue;
             }
@@ -391,19 +403,19 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
 
         for (var i = 0; i < staleColliders.Count; i++)
         {
-            ignoredCharacterColliders.Remove(staleColliders[i]);
+            ignoredDynamicColliders.Remove(staleColliders[i]);
         }
     }
 
-    private void RestoreIgnoredCharacterCollisions()
+    private void RestoreIgnoredDynamicCollisions()
     {
         if (physicsCollider == null)
         {
-            ignoredCharacterColliders.Clear();
+            ignoredDynamicColliders.Clear();
             return;
         }
 
-        foreach (var ignoredCollider in ignoredCharacterColliders)
+        foreach (var ignoredCollider in ignoredDynamicColliders)
         {
             if (ignoredCollider != null)
             {
@@ -411,18 +423,18 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
             }
         }
 
-        ignoredCharacterColliders.Clear();
+        ignoredDynamicColliders.Clear();
     }
 
-    private void AddCharacterCollider(Collider2D collider, HashSet<Collider2D> activeCharacterColliders)
+    private void AddIgnoredDynamicCollider(Collider2D collider, HashSet<Collider2D> activeDynamicColliders)
     {
-        if (collider == null || physicsCollider == null || !activeCharacterColliders.Add(collider))
+        if (collider == null || physicsCollider == null || !activeDynamicColliders.Add(collider))
         {
             return;
         }
 
         Physics2D.IgnoreCollision(physicsCollider, collider, true);
-        ignoredCharacterColliders.Add(collider);
+        ignoredDynamicColliders.Add(collider);
     }
 
     private static PlayerKeyState ResolvePlayerKeyState(Collider2D other)
