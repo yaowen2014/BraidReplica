@@ -1,3 +1,4 @@
+using System.Linq;
 using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -19,6 +20,9 @@ public static class KC018SolidMovingPlatformLeverBuilder
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
     private const string EnemyPrefabPath = "Assets/Common/Prefabs/Characters/Enemy.prefab";
     private const string TimeRewindManagerPrefabPath = "Assets/Common/Prefabs/Systems/TimeRewindManager.prefab";
+    private const string DeviceSpritePath = "Assets/Images/Environment/DeviceSprite.png";
+    private const string LeverBaseSpriteName = "LeverBase_Variant01";
+    private const string LeverHandleSpriteName = "LeverHandle";
 
     [MenuItem("Tools/KC018/Build Or Rebuild Solid Moving Platform Lever Assets")]
     public static void BuildOrRebuild()
@@ -83,11 +87,24 @@ public static class KC018SolidMovingPlatformLeverBuilder
 
         var visual = new GameObject("Visual");
         visual.transform.SetParent(root.transform, false);
-        visual.transform.localScale = new Vector3(0.1f, 0.1f, 1f);
 
-        var spriteRenderer = visual.AddComponent<SpriteRenderer>();
-        spriteRenderer.sprite = LoadLeverSprite();
-        spriteRenderer.color = Color.white;
+        var baseRenderer = visual.AddComponent<SpriteRenderer>();
+        baseRenderer.sprite = LoadLeverBaseSprite();
+        baseRenderer.color = Color.white;
+        baseRenderer.sortingOrder = 1;
+
+        var handlePivot = new GameObject("HandlePivot");
+        handlePivot.transform.SetParent(visual.transform, false);
+        handlePivot.transform.localPosition = new Vector3(0.04f, -0.05f, 0f);
+
+        var handle = new GameObject("Handle");
+        handle.transform.SetParent(handlePivot.transform, false);
+        handle.transform.localPosition = new Vector3(0f, 0.36f, 0f);
+
+        var handleRenderer = handle.AddComponent<SpriteRenderer>();
+        handleRenderer.sprite = LoadLeverHandleSprite();
+        handleRenderer.color = Color.white;
+        handleRenderer.sortingOrder = 0;
 
         var collider = root.AddComponent<BoxCollider2D>();
         collider.isTrigger = true;
@@ -97,7 +114,8 @@ public static class KC018SolidMovingPlatformLeverBuilder
         var serializedObject = new SerializedObject(lever);
         serializedObject.FindProperty("defaultDirection").enumValueIndex = 0;
         serializedObject.FindProperty("boundPlatform").objectReferenceValue = platformPrefab.GetComponent<SolidMovingPlatform>();
-        serializedObject.FindProperty("spriteRenderer").objectReferenceValue = spriteRenderer;
+        serializedObject.FindProperty("spriteRenderer").objectReferenceValue = handleRenderer;
+        serializedObject.FindProperty("handlePivot").objectReferenceValue = handlePivot.transform;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
 
         var prefab = PrefabUtility.SaveAsPrefabAsset(root, LeverPrefabPath);
@@ -257,19 +275,21 @@ public static class KC018SolidMovingPlatformLeverBuilder
         return spriteRenderer != null ? spriteRenderer.sprite : null;
     }
 
-    private static Sprite LoadLeverSprite()
+    private static Sprite LoadLeverBaseSprite()
     {
-        var existingLeverPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(LeverPrefabPath);
-        if (existingLeverPrefab != null)
-        {
-            var existingSpriteRenderer = existingLeverPrefab.GetComponentInChildren<SpriteRenderer>(true);
-            if (existingSpriteRenderer != null && existingSpriteRenderer.sprite != null)
-            {
-                return existingSpriteRenderer.sprite;
-            }
-        }
+        return LoadNamedSprite(DeviceSpritePath, LeverBaseSpriteName);
+    }
 
-        return LoadReferenceSprite();
+    private static Sprite LoadLeverHandleSprite()
+    {
+        return LoadNamedSprite(DeviceSpritePath, LeverHandleSpriteName);
+    }
+
+    private static Sprite LoadNamedSprite(string path, string spriteName)
+    {
+        return AssetDatabase.LoadAllAssetRepresentationsAtPath(path)
+            .OfType<Sprite>()
+            .FirstOrDefault(sprite => sprite.name == spriteName);
     }
 
     private static GameObject LoadPrefab(string path)

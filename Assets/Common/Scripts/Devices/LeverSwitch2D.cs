@@ -5,6 +5,9 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(Collider2D))]
 public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 {
+    private const float LeftTiltAngle = 38f;
+    private const float RightTiltAngle = -38f;
+
     public enum LeverDirection
     {
         Left = -1,
@@ -21,6 +24,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     [SerializeField] private LeverDirection defaultDirection = LeverDirection.Left;
     [SerializeField] private SolidMovingPlatform boundPlatform;
     [SerializeField] private SpriteRenderer spriteRenderer;
+    [SerializeField] private Transform handlePivot;
 
     private RewindBuffer<Snapshot> buffer;
     private Collider2D triggerCollider;
@@ -35,7 +39,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     private void Awake()
     {
         TryInitializeRewind();
-        ResolveSpriteRenderer();
+        ResolveVisualReferences();
         triggerCollider = GetComponent<Collider2D>();
         if (triggerCollider != null)
         {
@@ -50,7 +54,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     private void OnEnable()
     {
         TryInitializeRewind();
-        ResolveSpriteRenderer();
+        ResolveVisualReferences();
         currentDirection = defaultDirection;
         ApplyVisualState();
         SyncIgnoreTimeRewindBinding();
@@ -112,19 +116,23 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 
     private void Reset()
     {
-        ResolveSpriteRenderer();
+        ResolveVisualReferences();
         var collider2D = GetComponent<Collider2D>();
         if (collider2D != null)
         {
             collider2D.isTrigger = true;
         }
 
+        currentDirection = defaultDirection;
+        ApplyVisualState();
         SyncIgnoreTimeRewindBinding();
     }
 
     private void OnValidate()
     {
-        ResolveSpriteRenderer();
+        ResolveVisualReferences();
+        currentDirection = defaultDirection;
+        ApplyVisualState();
         SyncIgnoreTimeRewindBinding();
     }
 
@@ -154,12 +162,43 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 
     private void ApplyVisualState()
     {
-        if (spriteRenderer == null)
+        if (handlePivot != null)
+        {
+            var zRotation = currentDirection == LeverDirection.Left ? LeftTiltAngle : RightTiltAngle;
+            handlePivot.localRotation = Quaternion.Euler(0f, 0f, zRotation);
+
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.flipX = false;
+            }
+
+            return;
+        }
+
+        if (spriteRenderer != null)
+        {
+            spriteRenderer.flipX = currentDirection == LeverDirection.Left;
+        }
+    }
+
+    private void ResolveVisualReferences()
+    {
+        ResolveHandlePivot();
+        ResolveSpriteRenderer();
+    }
+
+    private void ResolveHandlePivot()
+    {
+        if (handlePivot != null)
         {
             return;
         }
 
-        spriteRenderer.flipX = currentDirection == LeverDirection.Left;
+        var handlePivotTransform = transform.Find("Visual/HandlePivot");
+        if (handlePivotTransform != null)
+        {
+            handlePivot = handlePivotTransform;
+        }
     }
 
     private void ResolveSpriteRenderer()
@@ -167,6 +206,15 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         if (spriteRenderer != null)
         {
             return;
+        }
+
+        if (handlePivot != null)
+        {
+            spriteRenderer = handlePivot.GetComponentInChildren<SpriteRenderer>(true);
+            if (spriteRenderer != null)
+            {
+                return;
+            }
         }
 
         spriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
