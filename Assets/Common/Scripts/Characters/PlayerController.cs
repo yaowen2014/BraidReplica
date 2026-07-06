@@ -33,6 +33,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField] private Color groundedColor = new(0.25f, 0.7f, 1f);
     [SerializeField] private Color airborneColor = new(0.55f, 0.9f, 1f);
     [SerializeField] private Color climbingColor = new(0.9f, 0.95f, 0.55f);
+    [Header("Audio")]
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip[] jumpClips;
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] supportHits = new RaycastHit2D[8];
@@ -70,6 +73,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         body = GetComponent<Rigidbody2D>();
         bodyCollider = GetComponent<Collider2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+        EnsureAudioSource();
         platformRider = GetComponent<PlatformRider2D>();
         if (platformRider == null && Application.isPlaying)
         {
@@ -226,6 +230,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         if (jumpQueued && grounded)
         {
             velocity.y = jumpVelocity;
+            PlayRandomJumpClip();
         }
 
         if (velocity.y < 0f)
@@ -1105,6 +1110,68 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         return platformRider != null ? platformRider.CurrentPlatformVelocity.x : 0f;
+    }
+
+    private void EnsureAudioSource()
+    {
+        if (audioSource == null)
+        {
+            audioSource = GetComponent<AudioSource>();
+        }
+
+        if (audioSource == null && Application.isPlaying)
+        {
+            audioSource = gameObject.AddComponent<AudioSource>();
+        }
+
+        if (audioSource == null)
+        {
+            return;
+        }
+
+        audioSource.playOnAwake = false;
+        audioSource.loop = false;
+        audioSource.spatialBlend = 0f;
+    }
+
+    private void PlayRandomJumpClip()
+    {
+        if (audioSource == null || jumpClips == null || jumpClips.Length == 0)
+        {
+            return;
+        }
+
+        var availableClipCount = 0;
+        for (var i = 0; i < jumpClips.Length; i++)
+        {
+            if (jumpClips[i] != null)
+            {
+                availableClipCount++;
+            }
+        }
+
+        if (availableClipCount == 0)
+        {
+            return;
+        }
+
+        var selectedClipIndex = Random.Range(0, availableClipCount);
+        for (var i = 0; i < jumpClips.Length; i++)
+        {
+            var clip = jumpClips[i];
+            if (clip == null)
+            {
+                continue;
+            }
+
+            if (selectedClipIndex == 0)
+            {
+                audioSource.PlayOneShot(clip);
+                return;
+            }
+
+            selectedClipIndex--;
+        }
     }
 
     private int GetGroundConnectivityHorizontalSign()
