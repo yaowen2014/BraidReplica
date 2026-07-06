@@ -36,6 +36,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [Header("Audio")]
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private AudioClip[] jumpClips;
+    [SerializeField] private AudioClip stompBounceMidClip;
+    [SerializeField] private AudioClip stompBounceHighClip;
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] supportHits = new RaycastHit2D[8];
@@ -1041,11 +1043,13 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private void BounceAfterStomp()
     {
+        var useHighBounce = maxFallSpeedSinceUngrounded >= stompBounceSpeedThreshold;
         var velocity = body.linearVelocity;
-        velocity.y = maxFallSpeedSinceUngrounded >= stompBounceSpeedThreshold
+        velocity.y = useHighBounce
             ? highSpeedStompVerticalSpeed
             : minimumStompVerticalSpeed;
         body.linearVelocity = velocity;
+        PlayStompBounceClip(useHighBounce);
         ResetAirborneFallSpeedCache();
     }
 
@@ -1172,6 +1176,22 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
             selectedClipIndex--;
         }
+    }
+
+    private void PlayStompBounceClip(bool useHighBounce)
+    {
+        if (audioSource == null)
+        {
+            return;
+        }
+
+        var clip = useHighBounce ? stompBounceHighClip : stompBounceMidClip;
+        if (clip == null)
+        {
+            return;
+        }
+
+        audioSource.PlayOneShot(clip);
     }
 
     private int GetGroundConnectivityHorizontalSign()
