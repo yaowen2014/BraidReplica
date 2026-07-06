@@ -44,6 +44,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     [SerializeField] private PlatformEdgeBehavior platformEdgeBehavior = PlatformEdgeBehavior.WalkOff;
     [SerializeField] private HorizontalDirection facingDirection = HorizontalDirection.Left;
     [SerializeField] private SpriteRenderer spriteRenderer;
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip[] deathClips;
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[4];
@@ -240,6 +242,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         deathFlightActive = true;
         deathVisualActive = true;
         isGroundedForAnimation = false;
+        PlayRandomDeathClip();
         body.linearVelocity = new Vector2(GetFacingSign() * deathLaunchHorizontalSpeed, deathLaunchVerticalSpeed);
         body.angularVelocity = 0f;
         body.gravityScale = defaultGravityScale;
@@ -550,6 +553,46 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         }
     }
 
+    private void PlayRandomDeathClip()
+    {
+        if (audioSource == null || deathClips == null || deathClips.Length == 0)
+        {
+            return;
+        }
+
+        var availableClipCount = 0;
+        for (var i = 0; i < deathClips.Length; i++)
+        {
+            if (deathClips[i] != null)
+            {
+                availableClipCount++;
+            }
+        }
+
+        if (availableClipCount == 0)
+        {
+            return;
+        }
+
+        var selectedClipIndex = Random.Range(0, availableClipCount);
+        for (var i = 0; i < deathClips.Length; i++)
+        {
+            var clip = deathClips[i];
+            if (clip == null)
+            {
+                continue;
+            }
+
+            if (selectedClipIndex == 0)
+            {
+                audioSource.PlayOneShot(clip);
+                return;
+            }
+
+            selectedClipIndex--;
+        }
+    }
+
     private void EnsureReferences()
     {
         if (referencesInitialized)
@@ -579,6 +622,22 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             {
                 platformRider = gameObject.AddComponent<PlatformRider2D>();
             }
+        }
+
+        if (audioSource == null)
+        {
+            audioSource = GetComponent<AudioSource>();
+            if (audioSource == null && Application.isPlaying)
+            {
+                audioSource = gameObject.AddComponent<AudioSource>();
+            }
+        }
+
+        if (audioSource != null)
+        {
+            audioSource.playOnAwake = false;
+            audioSource.loop = false;
+            audioSource.spatialBlend = 0f;
         }
 
         if (body != null)
