@@ -38,6 +38,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField] private AudioClip[] jumpClips;
     [SerializeField] private AudioClip stompBounceMidClip;
     [SerializeField] private AudioClip stompBounceHighClip;
+    [SerializeField] private AudioClip[] deathClips;
+    [SerializeField] private AudioClip enemyKillClip;
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] supportHits = new RaycastHit2D[8];
@@ -925,7 +927,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
-        Die();
+        DieFromEnemyCollision();
     }
 
     public void CaptureSnapshot()
@@ -1066,6 +1068,30 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
+        PlayRandomDeathClip();
+        ApplyDeathState();
+    }
+
+    private void DieFromEnemyCollision()
+    {
+        if (!Application.isPlaying)
+        {
+            Debug.LogWarning($"Ignored {nameof(PlayerController)}.{nameof(DieFromEnemyCollision)} on '{name}' outside Play Mode.", this);
+            return;
+        }
+
+        if (isDead)
+        {
+            return;
+        }
+
+        PlayEnemyKillClip();
+        PlayRandomDeathClip();
+        ApplyDeathState();
+    }
+
+    private void ApplyDeathState()
+    {
         isDead = true;
         horizontalInput = 0f;
         verticalInput = 0f;
@@ -1192,6 +1218,56 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         audioSource.PlayOneShot(clip);
+    }
+
+    private void PlayRandomDeathClip()
+    {
+        if (audioSource == null || deathClips == null || deathClips.Length == 0)
+        {
+            return;
+        }
+
+        var availableClipCount = 0;
+        for (var i = 0; i < deathClips.Length; i++)
+        {
+            if (deathClips[i] != null)
+            {
+                availableClipCount++;
+            }
+        }
+
+        if (availableClipCount == 0)
+        {
+            return;
+        }
+
+        var selectedClipIndex = Random.Range(0, availableClipCount);
+        for (var i = 0; i < deathClips.Length; i++)
+        {
+            var clip = deathClips[i];
+            if (clip == null)
+            {
+                continue;
+            }
+
+            if (selectedClipIndex == 0)
+            {
+                audioSource.PlayOneShot(clip);
+                return;
+            }
+
+            selectedClipIndex--;
+        }
+    }
+
+    private void PlayEnemyKillClip()
+    {
+        if (audioSource == null || enemyKillClip == null)
+        {
+            return;
+        }
+
+        audioSource.PlayOneShot(enemyKillClip);
     }
 
     private int GetGroundConnectivityHorizontalSign()
