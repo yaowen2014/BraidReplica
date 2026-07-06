@@ -21,6 +21,10 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
     [SerializeField, Min(0f)] private float dropGroundSearchDistance = 8f;
     [SerializeField, Min(0f)] private float dropGroundProbeHeight = 0.5f;
     [SerializeField, Min(0f)] private float dropGroundSurfacePadding = 0.02f;
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip playerPickupClip;
+    [SerializeField] private AudioClip playerExemptPickupClip;
+    [SerializeField] private AudioClip enemyPickupClip;
 
     private RewindBuffer<Snapshot> buffer;
     private Rigidbody2D body;
@@ -203,7 +207,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         var playerKeyState = ResolvePlayerKeyState(other);
         if (playerKeyState != null && playerKeyState.TryAcquireKey(ignoreTimeRewind))
         {
-            CollectForPlayer();
+            CollectForPlayer(ignoreTimeRewind);
             return;
         }
 
@@ -216,8 +220,9 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         CollectForEnemy(enemyKeyState);
     }
 
-    private void CollectForPlayer()
+    private void CollectForPlayer(bool ignoreTimeRewind)
     {
+        PlayPickupClip(ignoreTimeRewind ? playerExemptPickupClip : playerPickupClip);
         IsCollected = true;
         enemyHolder = null;
         rewindEndSimulatedState = false;
@@ -229,6 +234,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
 
     private void CollectForEnemy(EnemyKeyState keyState)
     {
+        PlayPickupClip(enemyPickupClip);
         IsCollected = true;
         enemyHolder = keyState;
         rewindEndSimulatedState = false;
@@ -301,6 +307,22 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
             spriteRenderer = GetComponent<SpriteRenderer>();
         }
 
+        if (audioSource == null)
+        {
+            audioSource = GetComponent<AudioSource>();
+            if (audioSource == null && Application.isPlaying)
+            {
+                audioSource = gameObject.AddComponent<AudioSource>();
+            }
+        }
+
+        if (audioSource != null)
+        {
+            audioSource.playOnAwake = false;
+            audioSource.loop = false;
+            audioSource.spatialBlend = 0f;
+        }
+
         if (physicsCollider != null)
         {
             physicsCollider.isTrigger = false;
@@ -310,6 +332,16 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         {
             pickupTrigger.isTrigger = true;
         }
+    }
+
+    private void PlayPickupClip(AudioClip clip)
+    {
+        if (audioSource == null || clip == null)
+        {
+            return;
+        }
+
+        audioSource.PlayOneShot(clip);
     }
 
     private void SetColliderStates(bool physicsEnabled, bool pickupEnabled)

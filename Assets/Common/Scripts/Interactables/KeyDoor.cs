@@ -15,6 +15,9 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
     [SerializeField] private SpriteRenderer panelRenderer;
     [SerializeField] private UsedKeyDrop usedKeyDropPrefab;
     [SerializeField] [Min(0.01f)] private float openDuration = 0.18f;
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip unlockClip;
+    [SerializeField] private AudioClip usedKeyBreakClip;
 
     private RewindBuffer<Snapshot> buffer;
     private float closedPanelLocalY;
@@ -180,6 +183,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         }
 
         IsOpen = true;
+        PlayDoorClip(unlockClip);
 
         if (blockingCollider != null)
         {
@@ -272,6 +276,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
             return;
         }
 
+        PlayDoorClip(usedKeyBreakClip);
         usedKeyDropInstance.DropAt(worldPosition, sourceCharacterCollider);
     }
 
@@ -299,6 +304,32 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
                 panelRenderer = panel.GetComponent<SpriteRenderer>();
             }
         }
+
+        if (audioSource == null)
+        {
+            audioSource = GetComponent<AudioSource>();
+            if (audioSource == null && Application.isPlaying)
+            {
+                audioSource = gameObject.AddComponent<AudioSource>();
+            }
+        }
+
+        if (audioSource != null)
+        {
+            audioSource.playOnAwake = false;
+            audioSource.loop = false;
+            audioSource.spatialBlend = 0f;
+        }
+    }
+
+    private void PlayDoorClip(AudioClip clip)
+    {
+        if (audioSource == null || clip == null)
+        {
+            return;
+        }
+
+        audioSource.PlayOneShot(clip);
     }
 
     private void CachePanelMotionAnchors()
