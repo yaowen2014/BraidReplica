@@ -144,6 +144,7 @@ public static class KC016CloudPlatformCannonBuilder
         serializedObject.FindProperty("generationDurationSeconds").floatValue = 0.45f;
         serializedObject.FindProperty("moveSpeed").floatValue = 3f;
         serializedObject.FindProperty("destroyOnSolidObstacle").boolValue = true;
+        serializedObject.FindProperty("solidObstacleFadeOutDurationSeconds").floatValue = 0.2f;
         serializedObject.FindProperty("obstacleCheckDistance").floatValue = 0.08f;
         serializedObject.FindProperty("spriteRenderer").objectReferenceValue = spriteRenderer;
         serializedObject.FindProperty("edgeCollider").objectReferenceValue = platform.GetComponent<EdgeCollider2D>();
