@@ -86,12 +86,12 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
 
     private float GetPlayerDrivenHorizontalSpeed()
     {
-        return playerController != null ? playerController.PlayerDrivenHorizontalSpeed : (body != null ? body.linearVelocity.x : 0f);
+        return playerController != null ? playerController.AnimationHorizontalSpeed : (body != null ? body.linearVelocity.x : 0f);
     }
 
     private float GetFacingHorizontalSpeed()
     {
-        return playerController != null ? playerController.PlayerDrivenHorizontalSpeed : (body != null ? body.linearVelocity.x : 0f);
+        return playerController != null ? playerController.AnimationHorizontalSpeed : (body != null ? body.linearVelocity.x : 0f);
     }
 
     private AirPhase DetermineAirPhase(bool dead, bool grounded, bool climbing)

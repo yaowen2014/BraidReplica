@@ -288,6 +288,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     public bool HasActiveHorizontalInput => Mathf.Abs(horizontalInput) > 0.01f;
     public float InputDrivenHorizontalSpeed => horizontalInput * moveSpeed;
     public float PlayerDrivenHorizontalSpeed => playerDrivenHorizontalVelocity;
+    public float AnimationHorizontalSpeed => GetAnimationHorizontalSpeed();
     public float PlatformCompensationSpeed => GetPlatformCompensationVelocityX();
     public bool HasGroundMovementSupport => hasGroundMovementSupport;
     public float MaxFallSpeedSinceUngrounded => maxFallSpeedSinceUngrounded;
@@ -638,6 +639,21 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         return climbAlignmentAssistDirection * moveSpeed;
+    }
+
+    private float GetAnimationHorizontalSpeed()
+    {
+        if (isClimbing)
+        {
+            return body != null ? body.linearVelocity.x : 0f;
+        }
+
+        if (hasGroundMovementSupport)
+        {
+            return GetEffectiveGroundHorizontalVelocity();
+        }
+
+        return playerDrivenHorizontalVelocity;
     }
 
     private void UpdatePlayerDrivenHorizontalVelocity(bool grounded)
