@@ -6,8 +6,18 @@ using System.Collections.Generic;
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D), typeof(RewindableRigidbody2D))]
 public sealed class PlayerController : MonoBehaviour, IRewindable
 {
+    private enum BottomSupportSurfaceType
+    {
+        None,
+        SolidClimbBlockingSupport,
+        OneWayPlatformSupport
+    }
+
+    private const string ClimbBoundsObjectName = "ClimbBounds";
     private const int MaxClimbZoneOverlapResults = 8;
     private const float ClimbDownOneWayPlatformPassThroughCheckDistance = 0.08f;
+    private const float MinGroundContactNormalY = 0.2f;
+    private const float ClimbDetachGroundContactBottomTolerance = 0.05f;
 
     private struct Snapshot
     {
@@ -29,6 +39,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField] private float groundCheckDistance = 0.12f;
     [SerializeField] private float verticalConnectivityTolerance = 4f;
     [SerializeField] private float verticalConnectivityProbeInset = 0.05f;
+    [Header("Climb")]
+    [SerializeField] private Collider2D climbBoundsCollider;
     [SerializeField] private bool enableClimbDebug;
     [SerializeField] private Color groundedColor = new(0.25f, 0.7f, 1f);
     [SerializeField] private Color airborneColor = new(0.55f, 0.9f, 1f);
@@ -43,6 +55,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] supportHits = new RaycastHit2D[8];
+    private readonly ContactPoint2D[] groundContacts = new ContactPoint2D[8];
     private readonly Collider2D[] climbZoneOverlapResults = new Collider2D[MaxClimbZoneOverlapResults];
     private readonly HashSet<Collider2D> ignoredOneWayPlatformColliders = new();
     private readonly HashSet<Collider2D> activeOneWayPlatformPassThroughColliders = new();
@@ -76,6 +89,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     {
         body = GetComponent<Rigidbody2D>();
         bodyCollider = GetComponent<Collider2D>();
+        climbBoundsCollider = ResolveClimbBoundsCollider();
+        ValidateClimbBoundsCollider();
         spriteRenderer = GetComponent<SpriteRenderer>();
         EnsureAudioSource();
         platformRider = GetComponent<PlatformRider2D>();
@@ -174,9 +189,17 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         if (isClimbing && activeClimbZone != null)
         {
-            var boundaryDetachDirection = activeClimbZone.GetBoundaryDetachDirection(bodyCollider.bounds);
+            var climbBounds = GetClimbBounds();
+            var boundaryDetachDirection = activeClimbZone.GetBoundaryDetachDirection(climbBounds);
             if (boundaryDetachDirection != 0)
             {
+                if (!IsPushingOutwardFromClimbBoundary(boundaryDetachDirection))
+                {
+                    SnapHorizontallyIntoClimbZone(activeClimbZone);
+                    UpdateVisuals();
+                    return;
+                }
+
                 QueueClimbDetach(boundaryDetachDirection);
                 ApplyQueuedClimbDetach();
                 UpdateVisuals();
@@ -186,6 +209,12 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         if (isClimbing && activeClimbZone != null)
         {
+            if (TryDetachFromClimbAtBottom())
+            {
+                UpdateVisuals();
+                return;
+            }
+
             UpdateClimbDownOneWayPlatformPassThrough();
             body.gravityScale = 0f;
             body.linearVelocity = ConstrainClimbVelocityToZoneBounds(
@@ -268,17 +297,20 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         using var updateDebugScope = ClimbDebugLogSampling.BeginUpdateChain(enableClimbDebug);
         var hasVerticalClimbIntent = Mathf.Abs(verticalInput) > 0.01f;
         var hasClimbIntent = hasVerticalClimbIntent || Mathf.Abs(horizontalInput) > 0.01f || jumpQueued;
+        var climbBounds = GetClimbBounds();
+        var downwardAttachBlockedBySupport = !isClimbing && ShouldBlockDownwardClimbAttach(verticalInput);
         var candidateZone = !isClimbing && hasVerticalClimbIntent
+            && !downwardAttachBlockedBySupport
             ? FindBestCurrentClimbZone(horizontalInput, verticalInput)
             : null;
-        UpdateClimbAlignmentAssist(candidateZone, hasVerticalClimbIntent);
+        UpdateClimbAlignmentAssist(candidateZone, hasVerticalClimbIntent && !downwardAttachBlockedBySupport);
         if (hasClimbIntent)
         {
             var shouldAttach = candidateZone != null;
             LogClimbDebug(
                 $"UpdateClimbState h={horizontalInput:F2} v={verticalInput:F2} jump={jumpQueued} " +
                 $"active={GetZoneName(isClimbing ? activeClimbZone : candidateZone)} " +
-                $"isClimbing={isClimbing} shouldAttach={shouldAttach} playerBounds={bodyCollider.bounds}");
+                $"isClimbing={isClimbing} shouldAttach={shouldAttach} climbBounds={climbBounds}");
         }
 
         if (isClimbing)
@@ -290,11 +322,11 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
                 return;
             }
 
-            if (!activeClimbZone.Overlaps(bodyCollider.bounds))
+            if (!activeClimbZone.Overlaps(climbBounds))
             {
                 LogClimbDebugImmediate(
                     $"UpdateClimbState stopping climb because player no longer overlaps active zone={GetZoneName(activeClimbZone)} " +
-                    $"playerBounds={bodyCollider.bounds} zoneBounds={GetZoneBounds(activeClimbZone)}");
+                    $"climbBounds={climbBounds} zoneBounds={GetZoneBounds(activeClimbZone)}");
                 StopClimbing();
                 return;
             }
@@ -340,7 +372,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         body.linearVelocity = Vector2.zero;
         LogClimbDebug(
             $"BeginClimbing zone={GetZoneName(zone)} playerPos={transform.position} " +
-            $"zoneBounds={GetZoneBounds(zone)} playerBounds={bodyCollider.bounds}");
+            $"zoneBounds={GetZoneBounds(zone)} climbBounds={GetClimbBounds()}");
     }
 
     private void StopClimbing()
@@ -397,13 +429,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return null;
         }
 
-        var filter = new ContactFilter2D
-        {
-            useTriggers = true
-        };
-
-        var hitCount = bodyCollider.Overlap(filter, climbZoneOverlapResults);
-        var playerBounds = bodyCollider.bounds;
+        var playerBounds = GetClimbBounds();
+        var hitCount = OverlapClimbZones(playerBounds);
         ClimbableZone bestZone = null;
         var bestCoverage = 0f;
         var bestCenterDistanceSqr = float.PositiveInfinity;
@@ -411,7 +438,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         for (var i = 0; i < hitCount; i++)
         {
             var overlapCollider = climbZoneOverlapResults[i];
-            if (overlapCollider == null || overlapCollider == bodyCollider)
+            if (IsSelfCollider(overlapCollider))
             {
                 continue;
             }
@@ -422,12 +449,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
                 continue;
             }
 
-            if (!zone.MeetsAutoAttachCoverage(playerBounds))
-            {
-                continue;
-            }
-
-            if (!zone.IsWithinAttachSnapRangeX(playerBounds))
+            if (!zone.CanBeginClimbFromCurrentBounds(playerBounds))
             {
                 continue;
             }
@@ -452,13 +474,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return null;
         }
 
-        var filter = new ContactFilter2D
-        {
-            useTriggers = true
-        };
-
-        var hitCount = bodyCollider.Overlap(filter, climbZoneOverlapResults);
-        var playerBounds = bodyCollider.bounds;
+        var playerBounds = GetClimbBounds();
+        var hitCount = OverlapClimbZones(playerBounds);
         ClimbableZone bestZone = null;
         var bestAttachScore = float.NegativeInfinity;
         var bestImprovementScore = float.NegativeInfinity;
@@ -467,7 +484,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         for (var i = 0; i < hitCount; i++)
         {
             var overlapCollider = climbZoneOverlapResults[i];
-            if (overlapCollider == null || overlapCollider == bodyCollider)
+            if (IsSelfCollider(overlapCollider))
             {
                 continue;
             }
@@ -480,35 +497,31 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
             var currentAreaCoverage = zone.GetAutoAttachCoverage(playerBounds);
             var currentHorizontalCoverage = zone.GetHorizontalOverlapCoverage(playerBounds);
-            if (currentAreaCoverage <= 0f || currentHorizontalCoverage <= 0f || zone.MeetsAutoAttachCoverage(playerBounds))
+            if (currentAreaCoverage <= 0f ||
+                currentHorizontalCoverage <= 0f ||
+                zone.HasReachedPartialAlignmentCompletion(playerBounds))
             {
                 continue;
             }
 
-            if (!zone.IsWithinAttachSnapRangeX(playerBounds))
+            if (!zone.CanUsePartialAlignmentAssist(playerBounds))
             {
                 continue;
             }
 
             var snapX = zone.GetClimbAlignmentTargetX(playerBounds);
-            if (Mathf.Abs(snapX - body.position.x) <= 0.0001f)
+            if (Mathf.Abs(snapX - playerBounds.center.x) <= 0.0001f)
             {
                 continue;
             }
 
             var snappedBounds = playerBounds;
             snappedBounds.center = new Vector3(snapX, playerBounds.center.y, playerBounds.center.z);
-            var snappedAreaCoverage = zone.GetAutoAttachCoverage(snappedBounds);
-            var snappedHorizontalCoverage = zone.GetHorizontalOverlapCoverage(snappedBounds);
-            var horizontalImprovement = snappedHorizontalCoverage - currentHorizontalCoverage;
-            var areaImprovement = snappedAreaCoverage - currentAreaCoverage;
-            if (horizontalImprovement <= 0.0001f && areaImprovement <= 0.0001f)
+            if (!zone.TryGetPartialAlignmentScores(playerBounds, snappedBounds, out var attachScore, out var improvementScore))
             {
                 continue;
             }
 
-            var attachScore = snappedHorizontalCoverage * 10f + snappedAreaCoverage;
-            var improvementScore = horizontalImprovement * 10f + areaImprovement;
             var centerDistanceSqr = (zone.transform.position - transform.position).sqrMagnitude;
             if (attachScore > bestAttachScore ||
                 (Mathf.Approximately(attachScore, bestAttachScore) && improvementScore > bestImprovementScore) ||
@@ -533,19 +546,36 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
-        var previousX = body.position.x;
-        var snappedX = zone.GetClimbAlignmentTargetX(bodyCollider.bounds);
-        if (Mathf.Abs(snappedX - body.position.x) <= 0.0001f)
+        var climbBounds = GetClimbBounds();
+        var previousCenterX = climbBounds.center.x;
+        var snappedX = zone.GetClimbAlignmentTargetX(climbBounds);
+        var deltaX = snappedX - climbBounds.center.x;
+        if (Mathf.Abs(deltaX) <= 0.0001f)
         {
             return;
         }
 
-        transform.position = new Vector3(snappedX, transform.position.y, transform.position.z);
-        body.position = new Vector2(snappedX, body.position.y);
+        transform.position = new Vector3(transform.position.x + deltaX, transform.position.y, transform.position.z);
+        body.position = new Vector2(body.position.x + deltaX, body.position.y);
         Physics2D.SyncTransforms();
         LogClimbDebug(
-            $"SnapHorizontallyIntoClimbZone zone={zone.name} playerX={previousX:F3} targetX={snappedX:F3} snappedPlayerX={body.position.x:F3} " +
-            $"playerBounds={bodyCollider.bounds} zoneBounds={GetZoneBounds(zone)}");
+            $"SnapHorizontallyIntoClimbZone zone={zone.name} climbCenterX={previousCenterX:F3} targetX={snappedX:F3} " +
+            $"snappedClimbCenterX={GetClimbBounds().center.x:F3} climbBounds={GetClimbBounds()} zoneBounds={GetZoneBounds(zone)}");
+    }
+
+    private bool IsPushingOutwardFromClimbBoundary(int boundaryDetachDirection)
+    {
+        if (boundaryDetachDirection < 0)
+        {
+            return horizontalInput < -0.01f;
+        }
+
+        if (boundaryDetachDirection > 0)
+        {
+            return horizontalInput > 0.01f;
+        }
+
+        return false;
     }
 
     private void UpdateClimbAlignmentAssist(ClimbableZone directAttachZone, bool hasVerticalClimbIntent)
@@ -563,8 +593,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
-        var targetX = partialZone.GetClimbAlignmentTargetX(bodyCollider.bounds);
-        var deltaX = targetX - body.position.x;
+        var climbBounds = GetClimbBounds();
+        var targetX = partialZone.GetClimbAlignmentTargetX(climbBounds);
+        var deltaX = targetX - climbBounds.center.x;
         if (Mathf.Abs(deltaX) <= 0.0001f)
         {
             ClearClimbAlignmentAssist();
@@ -576,7 +607,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         climbAlignmentAssistDirection = Mathf.Sign(deltaX);
         LogClimbDebug(
             $"ClimbAlignmentAssist zone={partialZone.name} direction={climbAlignmentAssistDirection:F0} targetX={targetX:F3} " +
-            $"playerX={body.position.x:F3} bounds={bodyCollider.bounds}");
+            $"climbCenterX={climbBounds.center.x:F3} climbBounds={climbBounds}");
     }
 
     private void ClearClimbAlignmentAssist()
@@ -593,8 +624,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return playerDrivenHorizontalVelocity;
         }
 
+        var climbBounds = GetClimbBounds();
         var maxAssistStep = moveSpeed * Time.fixedDeltaTime;
-        var deltaX = climbAlignmentAssistTargetX - body.position.x;
+        var deltaX = climbAlignmentAssistTargetX - climbBounds.center.x;
         if (Mathf.Abs(deltaX) <= 0.0001f)
         {
             return 0f;
@@ -630,6 +662,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return climbVelocity;
         }
 
+        var climbBounds = GetClimbBounds();
         if (climbVelocity.y > 0.0001f)
         {
             var zoneTopY = activeClimbZone.GetTopY();
@@ -638,8 +671,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
                 return climbVelocity;
             }
 
-            var playerBounds = bodyCollider.bounds;
-            var allowedUpDistance = zoneTopY - playerBounds.max.y;
+            var allowedUpDistance = zoneTopY - climbBounds.max.y;
             if (allowedUpDistance <= 0f)
             {
                 SnapPlayerTopToY(zoneTopY);
@@ -660,8 +692,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
                 return climbVelocity;
             }
 
-            var playerBounds = bodyCollider.bounds;
-            var allowedDownDistance = playerBounds.min.y - zoneBottomY;
+            var allowedDownDistance = climbBounds.min.y - zoneBottomY;
             if (allowedDownDistance <= 0f)
             {
                 SnapPlayerBottomToY(zoneBottomY);
@@ -683,7 +714,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
-        var currentBounds = bodyCollider.bounds;
+        var currentBounds = GetClimbBounds();
         var deltaY = targetBottomY - currentBounds.min.y;
         if (Mathf.Abs(deltaY) <= 0.0001f)
         {
@@ -694,7 +725,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         body.position = new Vector2(body.position.x, body.position.y + deltaY);
         Physics2D.SyncTransforms();
         LogClimbDebug(
-            $"SnapPlayerBottomToY targetBottom={targetBottomY:F3} playerBounds={bodyCollider.bounds} zoneBounds={GetZoneBounds(activeClimbZone)}");
+            $"SnapPlayerBottomToY targetBottom={targetBottomY:F3} climbBounds={GetClimbBounds()} zoneBounds={GetZoneBounds(activeClimbZone)}");
     }
 
     private void SnapPlayerTopToY(float targetTopY)
@@ -704,7 +735,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return;
         }
 
-        var currentBounds = bodyCollider.bounds;
+        var currentBounds = GetClimbBounds();
         var deltaY = targetTopY - currentBounds.max.y;
         if (Mathf.Abs(deltaY) <= 0.0001f)
         {
@@ -715,7 +746,27 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         body.position = new Vector2(body.position.x, body.position.y + deltaY);
         Physics2D.SyncTransforms();
         LogClimbDebug(
-            $"SnapPlayerTopToY targetTop={targetTopY:F3} playerBounds={bodyCollider.bounds} zoneBounds={GetZoneBounds(activeClimbZone)}");
+            $"SnapPlayerTopToY targetTop={targetTopY:F3} climbBounds={GetClimbBounds()} zoneBounds={GetZoneBounds(activeClimbZone)}");
+    }
+
+    private bool TryDetachFromClimbAtBottom()
+    {
+        if (!isClimbing || activeClimbZone == null || body == null || bodyCollider == null || verticalInput >= -0.01f)
+        {
+            return false;
+        }
+
+        var supportType = GetBottomSupportSurfaceType();
+        if (supportType != BottomSupportSurfaceType.SolidClimbBlockingSupport)
+        {
+            return false;
+        }
+
+        LogClimbDebug(
+            $"TryDetachFromClimbAtBottom zone={GetZoneName(activeClimbZone)} supportType={supportType} bodyBounds={bodyCollider.bounds}");
+        QueueClimbDetach(0);
+        ApplyQueuedClimbDetach();
+        return true;
     }
 
     private void UpdateClimbDownOneWayPlatformPassThrough()
@@ -1012,9 +1063,119 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ResetAirborneFallSpeedCache();
     }
 
+    private Bounds GetClimbBounds()
+    {
+        if (climbBoundsCollider != null)
+        {
+            return climbBoundsCollider.bounds;
+        }
+
+        if (bodyCollider != null)
+        {
+            return bodyCollider.bounds;
+        }
+
+        return new Bounds(transform.position, Vector3.zero);
+    }
+
+    private int OverlapClimbZones(Bounds climbBounds)
+    {
+        var filter = new ContactFilter2D
+        {
+            useTriggers = true
+        };
+
+        return Physics2D.OverlapBox(
+            (Vector2)climbBounds.center,
+            (Vector2)climbBounds.size,
+            0f,
+            filter,
+            climbZoneOverlapResults);
+    }
+
+    private static ContactFilter2D CreateSolidContactFilter()
+    {
+        return new ContactFilter2D
+        {
+            useTriggers = false
+        };
+    }
+
     private bool IsGrounded()
     {
         return GroundConnectivity2D.IsGrounded(bodyCollider, groundCheckDistance, groundHits, ShouldIgnoreGroundHit);
+    }
+
+    private Collider2D GetOtherContactCollider(ContactPoint2D contact)
+    {
+        if (contact.collider == bodyCollider)
+        {
+            return contact.otherCollider;
+        }
+
+        if (contact.otherCollider == bodyCollider)
+        {
+            return contact.collider;
+        }
+
+        return null;
+    }
+
+    private BottomSupportSurfaceType GetBottomSupportSurfaceType()
+    {
+        if (body == null || bodyCollider == null)
+        {
+            return BottomSupportSurfaceType.None;
+        }
+
+        var hitCount = body.GetContacts(CreateSolidContactFilter(), groundContacts);
+        if (hitCount <= 0)
+        {
+            return BottomSupportSurfaceType.None;
+        }
+
+        var bodyBottomY = bodyCollider.bounds.min.y;
+        var maxGroundContactY = bodyBottomY + ClimbDetachGroundContactBottomTolerance;
+        var foundOneWaySupport = false;
+        for (var i = 0; i < hitCount; i++)
+        {
+            var contact = groundContacts[i];
+            var hitCollider = GetOtherContactCollider(contact);
+            if (ShouldIgnoreGroundHit(hitCollider))
+            {
+                continue;
+            }
+
+            if (Mathf.Abs(contact.normal.y) <= MinGroundContactNormalY)
+            {
+                continue;
+            }
+
+            if (contact.point.y > maxGroundContactY)
+            {
+                continue;
+            }
+
+            if (IsSolidObstacle(hitCollider))
+            {
+                return BottomSupportSurfaceType.SolidClimbBlockingSupport;
+            }
+
+            if (IsOneWayPlatformCollider(hitCollider))
+            {
+                foundOneWaySupport = true;
+            }
+        }
+
+        return foundOneWaySupport
+            ? BottomSupportSurfaceType.OneWayPlatformSupport
+            : BottomSupportSurfaceType.None;
+    }
+
+    private bool ShouldBlockDownwardClimbAttach(float requestedVerticalInput)
+    {
+        return requestedVerticalInput < -0.01f &&
+               GetBottomSupportSurfaceType() == BottomSupportSurfaceType.SolidClimbBlockingSupport;
     }
 
     private bool IsStompCollision(Collision2D collision, CommonEnemyBehaviour enemy)
@@ -1130,6 +1291,38 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         {
             buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
         }
+    }
+
+    private void OnValidate()
+    {
+        climbBoundsCollider = ResolveClimbBoundsCollider();
+        ValidateClimbBoundsCollider();
+    }
+
+    private Collider2D ResolveClimbBoundsCollider()
+    {
+        if (climbBoundsCollider != null)
+        {
+            return climbBoundsCollider;
+        }
+
+        var climbBoundsTransform = transform.Find(ClimbBoundsObjectName);
+        return climbBoundsTransform != null ? climbBoundsTransform.GetComponent<Collider2D>() : null;
+    }
+
+    private void ValidateClimbBoundsCollider()
+    {
+        if (climbBoundsCollider == null)
+        {
+            return;
+        }
+
+        climbBoundsCollider.isTrigger = true;
+    }
+
+    private bool IsSelfCollider(Collider2D collider)
+    {
+        return collider == null || (body != null && collider.attachedRigidbody == body);
     }
 
     private float GetPlatformCompensationVelocityX()
@@ -1304,6 +1497,11 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         return CommonEnemyResolver.TryResolve(collider, out _);
+    }
+
+    private static bool IsSolidObstacle(Collider2D collider)
+    {
+        return collider != null && collider.GetComponentInParent<SolidObstacleMarker>() != null;
     }
 
     private void UpdateAirborneFallSpeedCache(bool grounded, float verticalVelocity)

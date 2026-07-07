@@ -6,6 +6,9 @@ public sealed class ClimbableZone : MonoBehaviour
     private const float AutoAttachAreaCoverageThreshold = 0.35f;
     private const float AutoAttachHorizontalCoverageThreshold = 0.75f;
     private const float AttachSnapRangeTolerance = 0.0001f;
+    private const float BoundaryDetachTolerance = 0.01f;
+    private const float CenterAutoAttachCompletionTolerance = 0.01f;
+    private const float PartialAlignmentImprovementTolerance = 0.0001f;
 
     public enum ClimbMovementMode
     {
@@ -221,6 +224,96 @@ public sealed class ClimbableZone : MonoBehaviour
         return result;
     }
 
+    public bool CanUsePartialAlignmentAssist(Bounds playerBounds)
+    {
+        var horizontalCoverage = GetHorizontalOverlapCoverage(playerBounds);
+        if (horizontalCoverage <= 0f)
+        {
+            LogClimbDebug(
+                $"CanUsePartialAlignmentAssist mode={horizontalAlignmentMode} horizontal={horizontalCoverage:F2} result=false");
+            return false;
+        }
+
+        if (horizontalAlignmentMode != HorizontalAlignmentMode.CenterOfZone)
+        {
+            return true;
+        }
+
+        LogClimbDebug(
+            $"CanUsePartialAlignmentAssist mode={horizontalAlignmentMode} horizontal={horizontalCoverage:F2} result=true");
+        return true;
+    }
+
+    public bool CanBeginClimbFromCurrentBounds(Bounds playerBounds)
+    {
+        if (!MeetsAutoAttachCoverage(playerBounds))
+        {
+            return false;
+        }
+
+        if (horizontalAlignmentMode != HorizontalAlignmentMode.CenterOfZone)
+        {
+            return IsWithinAttachSnapRangeX(playerBounds);
+        }
+
+        var deltaX = GetCenterDeltaX(playerBounds);
+        var result = deltaX <= CenterAutoAttachCompletionTolerance;
+        LogClimbDebug(
+            $"CanBeginClimbFromCurrentBounds mode={horizontalAlignmentMode} deltaX={deltaX:F3} tolerance={CenterAutoAttachCompletionTolerance:F3} result={result}");
+        return result;
+    }
+
+    public bool HasReachedPartialAlignmentCompletion(Bounds playerBounds)
+    {
+        if (horizontalAlignmentMode != HorizontalAlignmentMode.CenterOfZone)
+        {
+            var result = MeetsAutoAttachCoverage(playerBounds);
+            LogClimbDebug(
+                $"HasReachedPartialAlignmentCompletion mode={horizontalAlignmentMode} result={result}");
+            return result;
+        }
+
+        var resultForCenteredZone = CanBeginClimbFromCurrentBounds(playerBounds);
+        LogClimbDebug(
+            $"HasReachedPartialAlignmentCompletion mode={horizontalAlignmentMode} result={resultForCenteredZone}");
+        return resultForCenteredZone;
+    }
+
+    public bool TryGetPartialAlignmentScores(
+        Bounds playerBounds,
+        Bounds snappedBounds,
+        out float attachScore,
+        out float improvementScore)
+    {
+        if (horizontalAlignmentMode == HorizontalAlignmentMode.CenterOfZone)
+        {
+            var currentDelta = GetCenterDeltaX(playerBounds);
+            var snappedDelta = GetCenterDeltaX(snappedBounds);
+            improvementScore = currentDelta - snappedDelta;
+            attachScore = -snappedDelta;
+            var result = improvementScore > PartialAlignmentImprovementTolerance;
+            LogClimbDebug(
+                $"TryGetPartialAlignmentScores mode={horizontalAlignmentMode} currentDelta={currentDelta:F3} " +
+                $"snappedDelta={snappedDelta:F3} improvement={improvementScore:F3} result={result}");
+            return result;
+        }
+
+        var currentAreaCoverage = GetAutoAttachCoverage(playerBounds);
+        var currentHorizontalCoverage = GetHorizontalOverlapCoverage(playerBounds);
+        var snappedAreaCoverage = GetAutoAttachCoverage(snappedBounds);
+        var snappedHorizontalCoverage = GetHorizontalOverlapCoverage(snappedBounds);
+        var horizontalImprovement = snappedHorizontalCoverage - currentHorizontalCoverage;
+        var areaImprovement = snappedAreaCoverage - currentAreaCoverage;
+        improvementScore = horizontalImprovement * 10f + areaImprovement;
+        attachScore = snappedHorizontalCoverage * 10f + snappedAreaCoverage;
+        var hasImprovement = horizontalImprovement > PartialAlignmentImprovementTolerance ||
+                             areaImprovement > PartialAlignmentImprovementTolerance;
+        LogClimbDebug(
+            $"TryGetPartialAlignmentScores mode={horizontalAlignmentMode} horizontalImprovement={horizontalImprovement:F3} " +
+            $"areaImprovement={areaImprovement:F3} attachScore={attachScore:F3} result={hasImprovement}");
+        return hasImprovement;
+    }
+
     public int GetBoundaryDetachDirection(Bounds playerBounds)
     {
         if (movementMode != ClimbMovementMode.HorizontalAndVertical || triggerCollider == null)
@@ -229,12 +322,12 @@ public sealed class ClimbableZone : MonoBehaviour
         }
 
         var zoneBounds = triggerCollider.bounds;
-        if (playerBounds.min.x < zoneBounds.min.x)
+        if (playerBounds.min.x < zoneBounds.min.x - BoundaryDetachTolerance)
         {
             return -1;
         }
 
-        if (playerBounds.max.x > zoneBounds.max.x)
+        if (playerBounds.max.x > zoneBounds.max.x + BoundaryDetachTolerance)
         {
             return 1;
         }
