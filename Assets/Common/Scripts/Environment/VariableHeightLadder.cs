@@ -45,7 +45,8 @@ public sealed class VariableHeightLadder : MonoBehaviour
     [SerializeField, Min(0.1f)] private float climbZoneWidth = 1f;
     [SerializeField] private Vector2 climbZoneOffset;
     [FormerlySerializedAs("extraClimbZoneHeight")]
-    [SerializeField] private float boxColliderTopOffset;
+    [FormerlySerializedAs("boxColliderTopOffset")]
+    [SerializeField, Min(0f)] private float climbZoneTopOverflow = 0.7f;
     [SerializeField] private string sortingLayerName = "Default";
     [SerializeField] private int sortingOrder;
 
@@ -203,7 +204,7 @@ public sealed class VariableHeightLadder : MonoBehaviour
 
         var visualHeightScale = visualRoot != null ? Mathf.Abs(visualRoot.localScale.y) : 1f;
         var scaledVisualMinY = visualBounds.MinY * visualHeightScale;
-        var scaledVisualMaxY = (visualBounds.MaxY + boxColliderTopOffset) * visualHeightScale;
+        var scaledVisualMaxY = (visualBounds.MaxY + climbZoneTopOverflow) * visualHeightScale;
         var colliderHeight = scaledVisualMaxY - scaledVisualMinY;
         var colliderCenterY = (scaledVisualMinY + scaledVisualMaxY) * 0.5f;
         collider.size = new Vector2(climbZoneWidth, colliderHeight);

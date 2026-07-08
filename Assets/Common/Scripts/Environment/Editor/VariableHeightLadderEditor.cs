@@ -15,7 +15,7 @@ public sealed class VariableHeightLadderEditor : Editor
         var randomSeedProperty = serializedObject.FindProperty("randomSeed");
         var climbZoneWidthProperty = serializedObject.FindProperty("climbZoneWidth");
         var climbZoneOffsetProperty = serializedObject.FindProperty("climbZoneOffset");
-        var boxColliderTopOffsetProperty = serializedObject.FindProperty("boxColliderTopOffset");
+        var climbZoneTopOverflowProperty = serializedObject.FindProperty("climbZoneTopOverflow");
         var sortingLayerNameProperty = serializedObject.FindProperty("sortingLayerName");
         var sortingOrderProperty = serializedObject.FindProperty("sortingOrder");
 
@@ -27,7 +27,7 @@ public sealed class VariableHeightLadderEditor : Editor
         EditorGUILayout.PropertyField(visualRootProperty);
         EditorGUILayout.PropertyField(climbZoneWidthProperty);
         EditorGUILayout.PropertyField(climbZoneOffsetProperty);
-        EditorGUILayout.PropertyField(boxColliderTopOffsetProperty, new GUIContent("Box Collider Top Offset"));
+        EditorGUILayout.PropertyField(climbZoneTopOverflowProperty, new GUIContent("Climb Zone Top Overflow"));
         EditorGUILayout.PropertyField(sortingLayerNameProperty);
         EditorGUILayout.PropertyField(sortingOrderProperty);
 
