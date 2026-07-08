@@ -82,6 +82,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private bool hasGroundMovementSupport;
     private bool hadGroundMovementSupportLastFrame;
     private float maxFallSpeedSinceUngrounded;
+    private float lastClimbBoundsCenterX;
+    private bool hasLastClimbBoundsCenterX;
 
     public bool IsDead => isDead;
 
@@ -101,10 +103,12 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         defaultGravityScale = body.gravityScale;
         EnsureBuffer();
+        RememberCurrentClimbBoundsCenterX();
     }
 
     private void OnEnable()
     {
+        RememberCurrentClimbBoundsCenterX();
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
@@ -115,6 +119,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private void OnDisable()
     {
+        ResetClimbBoundsCenterHistory();
         ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
 
@@ -170,6 +175,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         UpdateClimbState();
+        RememberCurrentClimbBoundsCenterX();
     }
 
     private void FixedUpdate()
@@ -450,7 +456,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
                 continue;
             }
 
-            if (!zone.CanBeginClimbFromCurrentBounds(playerBounds))
+            if (!zone.CanBeginClimbFromCurrentBounds(playerBounds, lastClimbBoundsCenterX, hasLastClimbBoundsCenterX))
             {
                 continue;
             }
@@ -1061,6 +1067,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
+        ResetClimbBoundsCenterHistory();
         ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
     }
@@ -1070,6 +1077,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
+        ResetClimbBoundsCenterHistory();
         ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
     }
@@ -1092,6 +1100,18 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         return new Bounds(transform.position, Vector3.zero);
+    }
+
+    private void RememberCurrentClimbBoundsCenterX()
+    {
+        lastClimbBoundsCenterX = GetClimbBounds().center.x;
+        hasLastClimbBoundsCenterX = true;
+    }
+
+    private void ResetClimbBoundsCenterHistory()
+    {
+        hasLastClimbBoundsCenterX = false;
+        lastClimbBoundsCenterX = 0f;
     }
 
     private int OverlapClimbZones(Bounds climbBounds)
@@ -1281,6 +1301,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
+        ResetClimbBoundsCenterHistory();
         ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
         body.linearVelocity = Vector2.zero;

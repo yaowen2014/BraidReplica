@@ -246,6 +246,11 @@ public sealed class ClimbableZone : MonoBehaviour
 
     public bool CanBeginClimbFromCurrentBounds(Bounds playerBounds)
     {
+        return CanBeginClimbFromCurrentBounds(playerBounds, 0f, false);
+    }
+
+    public bool CanBeginClimbFromCurrentBounds(Bounds playerBounds, float previousCenterX, bool hasPreviousCenterX)
+    {
         if (!MeetsAutoAttachCoverage(playerBounds))
         {
             return false;
@@ -258,6 +263,16 @@ public sealed class ClimbableZone : MonoBehaviour
 
         var deltaX = GetCenterDeltaX(playerBounds);
         var result = deltaX <= CenterAutoAttachCompletionTolerance;
+        if (!result && hasPreviousCenterX)
+        {
+            var targetX = GetClimbAlignmentTargetX(playerBounds);
+            result = Mathf.Min(previousCenterX, playerBounds.center.x) <= targetX &&
+                     targetX <= Mathf.Max(previousCenterX, playerBounds.center.x);
+            LogClimbDebug(
+                $"CanBeginClimbFromCurrentBounds crossingCheck mode={horizontalAlignmentMode} previousX={previousCenterX:F3} " +
+                $"currentX={playerBounds.center.x:F3} targetX={targetX:F3} result={result}");
+        }
+
         LogClimbDebug(
             $"CanBeginClimbFromCurrentBounds mode={horizontalAlignmentMode} deltaX={deltaX:F3} tolerance={CenterAutoAttachCompletionTolerance:F3} result={result}");
         return result;
