@@ -239,8 +239,8 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 1
   m_Constraints: 4
---- !u!61 &7220119092251779360
-BoxCollider2D:
+--- !u!70 &7220119092251779360
+CapsuleCollider2D:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
@@ -274,17 +274,8 @@ BoxCollider2D:
   m_CompositeOperation: 0
   m_CompositeOrder: 0
   m_Offset: {x: 0.081207514, y: 0.018074185}
-  m_SpriteTilingProperty:
-    border: {x: 0, y: 0, z: 0, w: 0}
-    pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 0.5375, y: 0.8875}
-    newSize: {x: 0.43, y: 0.71}
-    adaptiveTilingThreshold: 0.5
-    drawMode: 0
-    adaptiveTiling: 0
-  m_AutoTiling: 0
   m_Size: {x: 0.4126439, y: 0.9173805}
-  m_EdgeRadius: 0
+  m_Direction: 0
 --- !u!114 &8407811522396191357
 MonoBehaviour:
   m_ObjectHideFlags: 0
