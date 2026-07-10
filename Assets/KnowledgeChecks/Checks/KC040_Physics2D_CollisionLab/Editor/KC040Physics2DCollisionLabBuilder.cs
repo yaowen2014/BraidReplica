@@ -196,6 +196,7 @@ public static class KC040Physics2DCollisionLabBuilder
 
         var runnerObject = new GameObject("TestRunner");
         var runner = runnerObject.AddComponent<TestRunner2D>();
+        runnerObject.AddComponent<KC040RuntimeTestCasePanel>();
         var runnerSerializedObject = new SerializedObject(runner);
         runnerSerializedObject.FindProperty("ballABody").objectReferenceValue = ballA.GetComponent<Rigidbody2D>();
         runnerSerializedObject.FindProperty("ballACollider").objectReferenceValue = ballA.GetComponent<CircleCollider2D>();
@@ -208,7 +209,7 @@ public static class KC040Physics2DCollisionLabBuilder
         runnerSerializedObject.FindProperty("wallTransform").objectReferenceValue = wall.transform;
         runnerSerializedObject.FindProperty("wallCollider").objectReferenceValue = wall.GetComponent<BoxCollider2D>();
         runnerSerializedObject.FindProperty("wallMaterial").objectReferenceValue = wallMaterial;
-        runnerSerializedObject.FindProperty("runOnStart").boolValue = true;
+        runnerSerializedObject.FindProperty("runOnStart").boolValue = false;
         runnerSerializedObject.FindProperty("autoResetAfterCollision").boolValue = false;
         runnerSerializedObject.FindProperty("launchDelaySeconds").floatValue = 0.1f;
         runnerSerializedObject.FindProperty("autoResetDelaySeconds").floatValue = 0.5f;

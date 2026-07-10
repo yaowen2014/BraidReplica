@@ -44,7 +44,7 @@ public sealed class TestRunner2D : MonoBehaviour
     [SerializeField] private PhysicsMaterial2D wallMaterial;
 
     [Header("Runner")]
-    [SerializeField] private bool runOnStart = true;
+    [SerializeField] private bool runOnStart;
     [SerializeField] private bool autoResetAfterCollision;
     [SerializeField, Min(0f)] private float launchDelaySeconds = 0.1f;
     [SerializeField, Min(0f)] private float autoResetDelaySeconds = 0.5f;
@@ -59,6 +59,8 @@ public sealed class TestRunner2D : MonoBehaviour
     private void Awake()
     {
         ResolveReferences();
+        EnsureTestCases();
+        EnsureRuntimePanel();
     }
 
     private void OnEnable()
@@ -77,12 +79,18 @@ public sealed class TestRunner2D : MonoBehaviour
 
     private void Start()
     {
-        if (!Application.isPlaying || !runOnStart)
+        if (!Application.isPlaying)
         {
             return;
         }
 
-        StartSelectedTest();
+        if (ShouldAutoRunOnStart())
+        {
+            StartSelectedTest();
+            return;
+        }
+
+        ResetState();
     }
 
     private void OnValidate()
@@ -130,6 +138,41 @@ public sealed class TestRunner2D : MonoBehaviour
         selectedTestIndex = 0;
     }
 
+    public int GetTestCaseCount()
+    {
+        EnsureTestCases();
+        return testCases?.Length ?? 0;
+    }
+
+    public int GetSelectedTestIndex()
+    {
+        EnsureTestCases();
+        return selectedTestIndex;
+    }
+
+    public string GetTestCaseName(int index)
+    {
+        EnsureTestCases();
+        if (testCases == null || index < 0 || index >= testCases.Length)
+        {
+            return string.Empty;
+        }
+
+        return testCases[index].testName ?? string.Empty;
+    }
+
+    public void SetSelectedTestIndex(int index)
+    {
+        EnsureTestCases();
+        if (testCases == null || testCases.Length == 0)
+        {
+            selectedTestIndex = 0;
+            return;
+        }
+
+        selectedTestIndex = Mathf.Clamp(index, 0, testCases.Length - 1);
+    }
+
     [ContextMenu("Apply Selected Test")]
     public void ApplySelectedTestCase()
     {
@@ -168,6 +211,12 @@ public sealed class TestRunner2D : MonoBehaviour
         collisionHandled = false;
         ActiveTestId = string.Empty;
         ActiveTestName = string.Empty;
+    }
+
+    public void RestartSelectedTest()
+    {
+        ResetState();
+        StartSelectedTest();
     }
 
     [ContextMenu("Run Selected Test")]
@@ -423,6 +472,14 @@ public sealed class TestRunner2D : MonoBehaviour
         }
     }
 
+    private void EnsureRuntimePanel()
+    {
+        if (GetComponent<KC040RuntimeTestCasePanel>() == null)
+        {
+            gameObject.AddComponent<KC040RuntimeTestCasePanel>();
+        }
+    }
+
     private void EnsureTestCases()
     {
         if (testCases == null || testCases.Length == 0)
@@ -453,6 +510,11 @@ public sealed class TestRunner2D : MonoBehaviour
         }
 
         selectedTestIndex = Mathf.Clamp(selectedTestIndex, 0, testCases.Length - 1);
+    }
+
+    private bool ShouldAutoRunOnStart()
+    {
+        return runOnStart && GetComponent<KC040RuntimeTestCasePanel>() == null;
     }
 
     private static CollisionTestCase CreateCase(
