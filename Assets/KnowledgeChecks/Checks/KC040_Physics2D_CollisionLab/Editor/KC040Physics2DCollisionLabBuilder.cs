@@ -14,6 +14,7 @@ public static class KC040Physics2DCollisionLabBuilder
     private const string SpritesDirectory = CheckRoot + "/Sprites";
     private const string ScenePath = SceneDirectory + "/KC040_Physics2D_CollisionLab.unity";
     private const string BallPrefabPath = PrefabsDirectory + "/KC040_Ball.prefab";
+    private const string SquarePrefabPath = PrefabsDirectory + "/KC040_Square.prefab";
     private const string WallPrefabPath = PrefabsDirectory + "/KC040_Wall.prefab";
     private const string BallAMaterialPath = MaterialsDirectory + "/KC040_BallA.physicsMaterial2D";
     private const string BallBMaterialPath = MaterialsDirectory + "/KC040_BallB.physicsMaterial2D";
@@ -33,9 +34,10 @@ public static class KC040Physics2DCollisionLabBuilder
         var ballBMaterial = BuildOrRebuildPhysicsMaterial(BallBMaterialPath, "KC040_BallB", 0f, 1f);
         var wallMaterial = BuildOrRebuildPhysicsMaterial(WallMaterialPath, "KC040_Wall", 0f, 1f);
         var ballPrefab = BuildOrRebuildBallPrefab(circleSprite, ballAMaterial);
+        var squarePrefab = BuildOrRebuildSquarePrefab(squareSprite, ballAMaterial);
         var wallPrefab = BuildOrRebuildWallPrefab(squareSprite, wallMaterial);
 
-        BuildOrRebuildScene(ballPrefab, wallPrefab, ballAMaterial, ballBMaterial, wallMaterial);
+        BuildOrRebuildScene(ballPrefab, squarePrefab, wallPrefab, ballAMaterial, ballBMaterial, wallMaterial);
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
@@ -144,6 +146,35 @@ public static class KC040Physics2DCollisionLabBuilder
         return prefab;
     }
 
+    private static GameObject BuildOrRebuildSquarePrefab(Sprite squareSprite, PhysicsMaterial2D colliderMaterial)
+    {
+        var root = new GameObject("KC040_Square");
+        var renderer = root.AddComponent<SpriteRenderer>();
+        renderer.sprite = squareSprite;
+        renderer.color = Color.white;
+        renderer.sortingLayerName = "Default";
+        renderer.sortingOrder = 2;
+
+        var body = root.AddComponent<Rigidbody2D>();
+        body.gravityScale = 0f;
+        body.linearDamping = 0f;
+        body.angularDamping = 0f;
+        body.interpolation = RigidbodyInterpolation2D.None;
+        body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+        body.constraints = RigidbodyConstraints2D.None;
+        body.mass = 1f;
+
+        var collider = root.AddComponent<BoxCollider2D>();
+        collider.size = Vector2.one;
+        collider.sharedMaterial = colliderMaterial;
+
+        root.AddComponent<CollisionProbe2D>();
+
+        var prefab = PrefabUtility.SaveAsPrefabAsset(root, SquarePrefabPath);
+        Object.DestroyImmediate(root);
+        return prefab;
+    }
+
     private static GameObject BuildOrRebuildWallPrefab(Sprite squareSprite, PhysicsMaterial2D wallMaterial)
     {
         var root = new GameObject("KC040_Wall");
@@ -164,6 +195,7 @@ public static class KC040Physics2DCollisionLabBuilder
 
     private static void BuildOrRebuildScene(
         GameObject ballPrefab,
+        GameObject squarePrefab,
         GameObject wallPrefab,
         PhysicsMaterial2D ballAMaterial,
         PhysicsMaterial2D ballBMaterial,
@@ -178,6 +210,11 @@ public static class KC040Physics2DCollisionLabBuilder
         ballA.name = "Ball_A";
         ballA.transform.position = new Vector3(-4f, 0f, 0f);
         ConfigureBallInstance(ballA, new Color(0.95f, 0.35f, 0.35f, 1f), ballAMaterial);
+
+        var squareA = (GameObject)PrefabUtility.InstantiatePrefab(squarePrefab);
+        squareA.name = "Square_A";
+        squareA.transform.position = new Vector3(-4f, 2.5f, 0f);
+        ConfigureSquareInstance(squareA, new Color(0.98f, 0.75f, 0.22f, 1f), ballAMaterial);
 
         var ballB = (GameObject)PrefabUtility.InstantiatePrefab(ballPrefab);
         ballB.name = "Ball_B";
@@ -202,6 +239,10 @@ public static class KC040Physics2DCollisionLabBuilder
         runnerSerializedObject.FindProperty("ballACollider").objectReferenceValue = ballA.GetComponent<CircleCollider2D>();
         runnerSerializedObject.FindProperty("ballAProbe").objectReferenceValue = ballA.GetComponent<CollisionProbe2D>();
         runnerSerializedObject.FindProperty("ballAMaterial").objectReferenceValue = ballAMaterial;
+        runnerSerializedObject.FindProperty("squareABody").objectReferenceValue = squareA.GetComponent<Rigidbody2D>();
+        runnerSerializedObject.FindProperty("squareACollider").objectReferenceValue = squareA.GetComponent<BoxCollider2D>();
+        runnerSerializedObject.FindProperty("squareAProbe").objectReferenceValue = squareA.GetComponent<CollisionProbe2D>();
+        runnerSerializedObject.FindProperty("squareAMaterial").objectReferenceValue = ballAMaterial;
         runnerSerializedObject.FindProperty("ballBBody").objectReferenceValue = ballB.GetComponent<Rigidbody2D>();
         runnerSerializedObject.FindProperty("ballBCollider").objectReferenceValue = ballB.GetComponent<CircleCollider2D>();
         runnerSerializedObject.FindProperty("ballBProbe").objectReferenceValue = ballB.GetComponent<CollisionProbe2D>();
@@ -232,6 +273,21 @@ public static class KC040Physics2DCollisionLabBuilder
         }
 
         var collider = ball.GetComponent<CircleCollider2D>();
+        if (collider != null)
+        {
+            collider.sharedMaterial = material;
+        }
+    }
+
+    private static void ConfigureSquareInstance(GameObject square, Color color, PhysicsMaterial2D material)
+    {
+        var renderer = square.GetComponent<SpriteRenderer>();
+        if (renderer != null)
+        {
+            renderer.color = color;
+        }
+
+        var collider = square.GetComponent<BoxCollider2D>();
         if (collider != null)
         {
             collider.sharedMaterial = material;

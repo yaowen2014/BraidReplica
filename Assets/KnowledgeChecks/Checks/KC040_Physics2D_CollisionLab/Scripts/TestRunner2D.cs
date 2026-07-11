@@ -4,11 +4,18 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class TestRunner2D : MonoBehaviour
 {
+    public enum ObjectShapeA
+    {
+        Circle,
+        Square
+    }
+
     [System.Serializable]
     public sealed class CollisionTestCase
     {
         public string testId;
         public string testName;
+        public ObjectShapeA objectShapeA = ObjectShapeA.Circle;
         public float massA = 1f;
         public float massB = 1f;
         public float gravityScaleA;
@@ -35,6 +42,10 @@ public sealed class TestRunner2D : MonoBehaviour
     [SerializeField] private CircleCollider2D ballACollider;
     [SerializeField] private CollisionProbe2D ballAProbe;
     [SerializeField] private PhysicsMaterial2D ballAMaterial;
+    [SerializeField] private Rigidbody2D squareABody;
+    [SerializeField] private BoxCollider2D squareACollider;
+    [SerializeField] private CollisionProbe2D squareAProbe;
+    [SerializeField] private PhysicsMaterial2D squareAMaterial;
     [SerializeField] private Rigidbody2D ballBBody;
     [SerializeField] private CircleCollider2D ballBCollider;
     [SerializeField] private CollisionProbe2D ballBProbe;
@@ -55,6 +66,8 @@ public sealed class TestRunner2D : MonoBehaviour
     private Coroutine currentRun;
     private bool awaitingCollision;
     private bool collisionHandled;
+    private Rigidbody2D activeABody;
+    private CollisionProbe2D activeAProbe;
 
     private void Awake()
     {
@@ -133,6 +146,7 @@ public sealed class TestRunner2D : MonoBehaviour
             CreateCase("13", "极高速碰撞", 1f, 1f, new Vector2(-6f, 0f), new Vector2(0f, 0f), new Vector2(150f, 0f), Vector2.zero, 1f, 0f, true, CollisionDetectionMode2D.Continuous, false, Vector2.zero, 0f),
             CreateCase("14", "球撞地面：45 度向右下撞水平地面（带重力）", 1f, 1f, new Vector2(-4f, 2f), new Vector2(20f, 20f), new Vector2(5f, -5f), Vector2.zero, 0f, 0.2f, true, CollisionDetectionMode2D.Continuous, true, new Vector2(0f, -2.5f), 90f, 1f, 0f, new Vector2(0.35f, 6f)),
             CreateCase("15", "球撞墙角：水平撞矩形顶点", 1f, 1f, new Vector2(-4f, 2.3f), new Vector2(20f, 20f), new Vector2(5f, 0f), Vector2.zero, 1f, 0f, true, CollisionDetectionMode2D.Continuous, true, Vector2.zero, 0f, 0f, 0f, new Vector2(0.35f, 4f)),
+            CreateCase("16", "方形物体撞墙角", 1f, 1f, new Vector2(-4f, 2.5f), new Vector2(20f, 20f), new Vector2(5f, 0f), Vector2.zero, 1f, 0f, false, CollisionDetectionMode2D.Continuous, true, Vector2.zero, 0f, 0f, 0f, new Vector2(0.35f, 4f), ObjectShapeA.Square),
         };
 
         selectedTestIndex = 0;
@@ -259,7 +273,7 @@ public sealed class TestRunner2D : MonoBehaviour
             $"[TestRunner2D] Start testId={testCase.testId} testName={testCase.testName}\n" +
             $"Fixed Timestep: {Time.fixedDeltaTime}\n" +
             $"Collision Detection: {testCase.collisionDetectionMode}\n" +
-            $"Ball_A mass={testCase.massA} gravityScale={testCase.gravityScaleA} position={testCase.positionA} velocity={testCase.velocityA}\n" +
+            $"Object_A shape={testCase.objectShapeA} mass={testCase.massA} gravityScale={testCase.gravityScaleA} position={testCase.positionA} velocity={testCase.velocityA}\n" +
             $"Ball_B mass={testCase.massB} gravityScale={testCase.gravityScaleB} position={testCase.positionB} velocity={testCase.velocityB}\n" +
             $"Bounciness={testCase.bounciness} Friction={testCase.friction} FreezeRotation={testCase.freezeRotation}\n" +
             $"Wall Enabled={testCase.wallEnabled} Wall Position={testCase.wallPosition} Wall RotationZ={testCase.wallRotationZ}",
@@ -270,7 +284,11 @@ public sealed class TestRunner2D : MonoBehaviour
             yield return new WaitForSeconds(launchDelaySeconds);
         }
 
-        ballABody.linearVelocity = testCase.velocityA;
+        if (activeABody != null)
+        {
+            activeABody.linearVelocity = testCase.velocityA;
+        }
+
         ballBBody.linearVelocity = testCase.velocityB;
 
         var elapsed = 0f;
@@ -298,7 +316,7 @@ public sealed class TestRunner2D : MonoBehaviour
             return;
         }
 
-        if (probe != ballAProbe && probe != ballBProbe)
+        if (probe != activeAProbe && probe != ballBProbe)
         {
             return;
         }
@@ -308,7 +326,7 @@ public sealed class TestRunner2D : MonoBehaviour
 
         Debug.Log(
             $"[TestRunner2D] Completed testId={ActiveTestId} testName={ActiveTestName}\n" +
-            $"Ball_A current velocity={ballABody.linearVelocity} angularVelocity={ballABody.angularVelocity}\n" +
+            $"Object_A current velocity={(activeABody != null ? activeABody.linearVelocity.ToString() : "No Rigidbody2D")} angularVelocity={(activeABody != null ? activeABody.angularVelocity.ToString() : "No Rigidbody2D")}\n" +
             $"Ball_B current velocity={ballBBody.linearVelocity} angularVelocity={ballBBody.angularVelocity}",
             this);
 
@@ -326,11 +344,12 @@ public sealed class TestRunner2D : MonoBehaviour
 
     private void ApplyTestCase(CollisionTestCase testCase, bool zeroVelocities)
     {
-        ConfigureBody(ballABody, ballACollider, ballAMaterial, testCase.massA, testCase.gravityScaleA, testCase.bounciness, testCase.friction, testCase.freezeRotation, testCase.collisionDetectionMode);
+        SetActiveShapeA(testCase.objectShapeA);
+        ConfigureBody(activeABody, GetActiveACollider(), GetActiveAMaterial(), testCase.massA, testCase.gravityScaleA, testCase.bounciness, testCase.friction, testCase.freezeRotation, testCase.collisionDetectionMode);
         ConfigureBody(ballBBody, ballBCollider, ballBMaterial, testCase.massB, testCase.gravityScaleB, testCase.bounciness, testCase.friction, testCase.freezeRotation, testCase.collisionDetectionMode);
         ConfigureWall(testCase);
 
-        ResetBody(ballABody, testCase.positionA, zeroVelocities ? Vector2.zero : testCase.velocityA);
+        ResetBody(activeABody, testCase.positionA, zeroVelocities ? Vector2.zero : testCase.velocityA);
         ResetBody(ballBBody, testCase.positionB, zeroVelocities ? Vector2.zero : testCase.velocityB);
 
         Physics2D.SyncTransforms();
@@ -338,7 +357,7 @@ public sealed class TestRunner2D : MonoBehaviour
 
     private void ConfigureBody(
         Rigidbody2D body,
-        CircleCollider2D circleCollider,
+        Collider2D collider,
         PhysicsMaterial2D material,
         float mass,
         float gravityScale,
@@ -347,7 +366,7 @@ public sealed class TestRunner2D : MonoBehaviour
         bool freezeRotation,
         CollisionDetectionMode2D collisionDetectionMode)
     {
-        if (body == null || circleCollider == null)
+        if (body == null || collider == null)
         {
             return;
         }
@@ -356,7 +375,7 @@ public sealed class TestRunner2D : MonoBehaviour
         {
             material.bounciness = bounciness;
             material.friction = friction;
-            circleCollider.sharedMaterial = material;
+            collider.sharedMaterial = material;
         }
 
         body.bodyType = RigidbodyType2D.Dynamic;
@@ -432,6 +451,27 @@ public sealed class TestRunner2D : MonoBehaviour
         if (ballAMaterial == null && ballACollider != null)
         {
             ballAMaterial = ballACollider.sharedMaterial;
+        }
+
+        if (squareABody == null)
+        {
+            var squareA = GameObject.Find("Square_A");
+            squareABody = squareA != null ? squareA.GetComponent<Rigidbody2D>() : null;
+        }
+
+        if (squareACollider == null && squareABody != null)
+        {
+            squareACollider = squareABody.GetComponent<BoxCollider2D>();
+        }
+
+        if (squareAProbe == null && squareABody != null)
+        {
+            squareAProbe = squareABody.GetComponent<CollisionProbe2D>();
+        }
+
+        if (squareAMaterial == null && squareACollider != null)
+        {
+            squareAMaterial = squareACollider.sharedMaterial;
         }
 
         if (ballBBody == null)
@@ -535,7 +575,8 @@ public sealed class TestRunner2D : MonoBehaviour
         float wallRotationZ,
         float gravityScaleA = 0f,
         float gravityScaleB = 0f,
-        Vector2 wallScale = default)
+        Vector2 wallScale = default,
+        ObjectShapeA objectShapeA = ObjectShapeA.Circle)
     {
         if (wallScale == default)
         {
@@ -546,6 +587,7 @@ public sealed class TestRunner2D : MonoBehaviour
         {
             testId = testId,
             testName = testName,
+            objectShapeA = objectShapeA,
             massA = massA,
             massB = massB,
             gravityScaleA = gravityScaleA,
@@ -563,5 +605,33 @@ public sealed class TestRunner2D : MonoBehaviour
             wallRotationZ = wallRotationZ,
             wallScale = wallScale
         };
+    }
+
+    private void SetActiveShapeA(ObjectShapeA objectShapeA)
+    {
+        var useSquare = objectShapeA == ObjectShapeA.Square && squareABody != null && squareACollider != null;
+        SetObjectActive(ballABody, !useSquare);
+        SetObjectActive(squareABody, useSquare);
+
+        activeABody = useSquare ? squareABody : ballABody;
+        activeAProbe = useSquare ? squareAProbe : ballAProbe;
+    }
+
+    private Collider2D GetActiveACollider()
+    {
+        return activeABody == squareABody ? squareACollider : ballACollider;
+    }
+
+    private PhysicsMaterial2D GetActiveAMaterial()
+    {
+        return activeABody == squareABody ? squareAMaterial : ballAMaterial;
+    }
+
+    private static void SetObjectActive(Rigidbody2D body, bool active)
+    {
+        if (body != null && body.gameObject.activeSelf != active)
+        {
+            body.gameObject.SetActive(active);
+        }
     }
 }
