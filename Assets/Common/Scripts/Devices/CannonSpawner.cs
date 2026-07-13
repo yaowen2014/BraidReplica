@@ -198,7 +198,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
             var enemy = spawnedEnemies[i];
             if (enemy != null)
             {
-                enemy.SetTimelinePresence(i < targetCount);
+                enemy.SetSpawnedInTimeline(i < targetCount);
             }
         }
     }
@@ -215,7 +215,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
                 continue;
             }
 
-            if (enemy.IsPresentInTimeline)
+            if (enemy.IsSpawnedInTimeline)
             {
                 break;
             }

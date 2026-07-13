@@ -59,6 +59,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     private bool isGroundedForAnimation;
     private PlatformRider2D platformRider;
     private bool isPresentInTimeline = true;
+    // CannonSpawner owns this gate, so an enemy snapshot must not restore it.
+    private bool isSpawnedInTimeline = true;
     private bool rewindEndSimulatedState;
     private bool referencesInitialized;
     private bool hadGroundMovementSupportLastFrame;
@@ -66,7 +68,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     private bool isDead;
 
     public override bool IsDead => isDead;
-    public bool IsPresentInTimeline => isPresentInTimeline;
+    public bool IsPresentInTimeline => isPresentInTimeline && isSpawnedInTimeline;
+    public bool IsSpawnedInTimeline => isSpawnedInTimeline;
     public bool IsGroundedForAnimation => isGroundedForAnimation;
     public HorizontalDirection FacingDirection => facingDirection;
 
@@ -111,7 +114,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             return;
         }
 
-        if (!isPresentInTimeline)
+        if (!IsPresentInTimeline)
         {
             ApplyTimeControlPauseState();
             return;
@@ -177,10 +180,11 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     public void Launch(Vector2 direction, float initialSpeed)
     {
         EnsureReferences();
-        SetTimelinePresence(true);
+        isPresentInTimeline = true;
         deathFlightActive = false;
         deathVisualActive = false;
         isGroundedForAnimation = false;
+        SetSpawnedInTimeline(true);
         var launchDirection = direction.sqrMagnitude > 0.0001f
             ? direction.normalized
             : new Vector2(GetFacingSign(), 0f);
@@ -195,10 +199,17 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         hadGroundMovementSupportLastFrame = false;
     }
 
-    public void SetTimelinePresence(bool shouldBePresent)
+    public void SetSpawnedInTimeline(bool shouldBePresent)
     {
         EnsureReferences();
-        isPresentInTimeline = shouldBePresent;
+        isSpawnedInTimeline = shouldBePresent;
+
+        ApplySpawnTimelinePresence();
+    }
+
+    private void ApplySpawnTimelinePresence()
+    {
+        var shouldBePresent = IsPresentInTimeline;
 
         if (!shouldBePresent)
         {
@@ -337,12 +348,12 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
         if (bodyCollider != null)
         {
-            bodyCollider.enabled = snapshot.ColliderEnabled;
+            bodyCollider.enabled = isSpawnedInTimeline && snapshot.ColliderEnabled;
         }
 
         if (spriteRenderer != null)
         {
-            spriteRenderer.enabled = snapshot.SpriteVisible;
+            spriteRenderer.enabled = isSpawnedInTimeline && snapshot.SpriteVisible;
         }
     }
 
@@ -357,7 +368,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         EnsureReferences();
         var manager = TimeRewindManager.Instance;
         body.simulated = rewindEndSimulatedState &&
-            isPresentInTimeline &&
+            IsPresentInTimeline &&
             (!IsDead || deathFlightActive) &&
             (manager == null || manager.ShouldAdvanceWorldSimulation(this));
         hadGroundMovementSupportLastFrame = false;
@@ -402,7 +413,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         {
             deathFlightActive = false;
             deathVisualActive = false;
-            SetTimelinePresence(false);
+            isPresentInTimeline = false;
+            ApplySpawnTimelinePresence();
         }
     }
 
