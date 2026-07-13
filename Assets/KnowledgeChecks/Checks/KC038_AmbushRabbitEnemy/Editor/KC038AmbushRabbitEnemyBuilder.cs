@@ -29,8 +29,8 @@ public static class KC038AmbushRabbitEnemyBuilder
 
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
     private const string SolidObstaclePrefabPath = "Assets/Common/Prefabs/Environment/SolidObstacle.prefab";
-    private const string VariableWidthOneWayPlatformPrefabPath = "Assets/Common/Prefabs/Environment/VariableWidthOneWayPlatform.prefab";
-    private const string VariableHeightLadderPrefabPath = "Assets/Common/Prefabs/Environment/VariableHeightLadder.prefab";
+    private const string VariableWidthOneWayPlatformPrefabPath = "Assets/Common/Prefabs/Environment/OneWayPlatform.prefab";
+    private const string VariableHeightLadderPrefabPath = "Assets/Common/Prefabs/Environment/Ladder.prefab";
     private const string TimeRewindManagerPrefabPath = "Assets/Common/Prefabs/Systems/TimeRewindManager.prefab";
 
     private static readonly string[] ActivateFrameNames =

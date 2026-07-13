@@ -10,7 +10,6 @@ public static class KC026VariableWidthOneWayPlatformBuilder
     private const string SceneDirectory = CheckRoot + "/Scenes";
     private const string ScenePath = SceneDirectory + "/KC026_VariableWidthOneWayPlatform.unity";
     private const string PrefabDirectory = "Assets/Common/Prefabs/Environment";
-    private const string VariablePlatformPrefabPath = PrefabDirectory + "/VariableWidthOneWayPlatform.prefab";
     private const string OneWayPlatformPrefabPath = PrefabDirectory + "/OneWayPlatform.prefab";
     private const string SolidObstaclePrefabPath = PrefabDirectory + "/SolidObstacle.prefab";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
@@ -61,7 +60,7 @@ public static class KC026VariableWidthOneWayPlatformBuilder
 
         platform.Rebuild();
 
-        var prefab = PrefabUtility.SaveAsPrefabAsset(root, VariablePlatformPrefabPath);
+        var prefab = PrefabUtility.SaveAsPrefabAsset(root, OneWayPlatformPrefabPath);
         Object.DestroyImmediate(root);
         return prefab;
     }

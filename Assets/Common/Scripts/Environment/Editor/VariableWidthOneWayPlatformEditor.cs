@@ -150,7 +150,7 @@ public sealed class VariableWidthOneWayPlatformEditor : Editor
 
 public static class VariableWidthOneWayPlatformPrefabUpdater
 {
-    private const string PrefabPath = "Assets/Common/Prefabs/Environment/VariableWidthOneWayPlatform.prefab";
+    private const string PrefabPath = "Assets/Common/Prefabs/Environment/OneWayPlatform.prefab";
 
     public static void RebuildPrefabAsset()
     {
