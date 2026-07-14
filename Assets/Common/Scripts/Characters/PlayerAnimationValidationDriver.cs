@@ -46,6 +46,12 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
             return;
         }
 
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && manager.IsRewindingFor(this))
+        {
+            return;
+        }
+
         var dead = IsDead();
         var moveSpeed = Mathf.Abs(GetPlayerDrivenHorizontalSpeed());
         var grounded = IsGrounded();

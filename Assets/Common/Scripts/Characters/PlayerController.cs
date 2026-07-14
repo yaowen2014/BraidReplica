@@ -25,6 +25,11 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         public bool ColliderEnabled;
         public bool SpriteVisible;
         public float PlayerDrivenHorizontalVelocity;
+        public bool IsClimbing;
+        public ClimbableZone ActiveClimbZone;
+        public bool HasGroundMovementSupport;
+        public bool HadGroundMovementSupportLastFrame;
+        public float MaxFallSpeedSinceUngrounded;
     }
 
     [SerializeField] private float moveSpeed = 6.5f;
@@ -1016,7 +1021,12 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             IsDead = isDead,
             ColliderEnabled = bodyCollider != null && bodyCollider.enabled,
             SpriteVisible = spriteRenderer != null && spriteRenderer.enabled,
-            PlayerDrivenHorizontalVelocity = playerDrivenHorizontalVelocity
+            PlayerDrivenHorizontalVelocity = playerDrivenHorizontalVelocity,
+            IsClimbing = isClimbing,
+            ActiveClimbZone = activeClimbZone,
+            HasGroundMovementSupport = hasGroundMovementSupport,
+            HadGroundMovementSupportLastFrame = hadGroundMovementSupportLastFrame,
+            MaxFallSpeedSinceUngrounded = maxFallSpeedSinceUngrounded
         });
     }
 
@@ -1044,7 +1054,14 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     {
         isDead = snapshot.IsDead;
         playerDrivenHorizontalVelocity = snapshot.PlayerDrivenHorizontalVelocity;
-        ResetAirborneFallSpeedCache();
+        isClimbing = snapshot.IsClimbing && snapshot.ActiveClimbZone != null;
+        activeClimbZone = isClimbing ? snapshot.ActiveClimbZone : null;
+        hasGroundMovementSupport = snapshot.HasGroundMovementSupport;
+        hadGroundMovementSupportLastFrame = snapshot.HadGroundMovementSupportLastFrame;
+        maxFallSpeedSinceUngrounded = snapshot.MaxFallSpeedSinceUngrounded;
+        detachFromClimbQueued = false;
+        detachDirection = 0;
+        ClearClimbAlignmentAssist();
 
         if (bodyCollider != null)
         {
@@ -1075,10 +1092,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     public void OnRewindEnd()
     {
         ClearClimbAlignmentAssist();
-        hasGroundMovementSupport = false;
-        hadGroundMovementSupportLastFrame = false;
         ResetClimbBoundsCenterHistory();
-        ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
     }
 
