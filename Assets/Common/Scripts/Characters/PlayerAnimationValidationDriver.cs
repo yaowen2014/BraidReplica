@@ -20,6 +20,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private float moveThreshold = 0.05f;
     [SerializeField, Min(0f)] private float climbMotionThreshold = 0.05f;
+    [SerializeField, Min(0f)] private float rewindFacingMovementThreshold = 0.001f;
     [SerializeField, Min(0f)] private float apexVerticalSpeedThreshold = 0.2f;
     [SerializeField, Min(0f)] private float fallEntryVerticalSpeedThreshold = 1.25f;
     [SerializeField] private float groundCheckDistance = 0.12f;
@@ -30,6 +31,8 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private PlayerController playerController;
     private AirPhase currentAirPhase = AirPhase.JumpStart;
+    private Vector2 previousRewindPosition;
+    private bool hasPreviousRewindPosition;
 
     private void Awake()
     {
@@ -50,8 +53,11 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         var manager = TimeRewindManager.Instance;
         if (manager != null && manager.IsRewindingFor(this))
         {
+            UpdateRewindFacing();
             return;
         }
+
+        ResetRewindFacingTracking();
 
         var dead = IsDead();
         var moveSpeed = Mathf.Abs(GetPlayerDrivenHorizontalSpeed());
@@ -79,6 +85,34 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
                 }
             }
         }
+    }
+
+    private void UpdateRewindFacing()
+    {
+        if (spriteRenderer == null || body == null)
+        {
+            ResetRewindFacingTracking();
+            return;
+        }
+
+        var currentPosition = body.position;
+        if (hasPreviousRewindPosition)
+        {
+            var horizontalDistance = currentPosition.x - previousRewindPosition.x;
+            if (Mathf.Abs(horizontalDistance) > rewindFacingMovementThreshold)
+            {
+                spriteRenderer.flipX = horizontalDistance > 0f;
+            }
+        }
+
+        previousRewindPosition = currentPosition;
+        hasPreviousRewindPosition = true;
+    }
+
+    private void ResetRewindFacingTracking()
+    {
+        previousRewindPosition = Vector2.zero;
+        hasPreviousRewindPosition = false;
     }
 
     private bool IsClimbing()
