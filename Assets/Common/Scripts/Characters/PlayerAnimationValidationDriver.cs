@@ -15,10 +15,11 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
     private static readonly int ClimbingHash = Animator.StringToHash("Climbing");
     private static readonly int DeadHash = Animator.StringToHash("Dead");
     private static readonly int AirPhaseHash = Animator.StringToHash("AirPhase");
+    private static readonly int ClimbPlaybackSpeedHash = Animator.StringToHash("ClimbPlaybackSpeed");
 
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private float moveThreshold = 0.05f;
-    [SerializeField] private float climbMotionThreshold = 0.05f;
+    [SerializeField, Min(0f)] private float climbMotionThreshold = 0.05f;
     [SerializeField, Min(0f)] private float apexVerticalSpeedThreshold = 0.2f;
     [SerializeField, Min(0f)] private float fallEntryVerticalSpeedThreshold = 1.25f;
     [SerializeField] private float groundCheckDistance = 0.12f;
@@ -63,7 +64,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         animator.SetBool(GroundedHash, !dead && grounded);
         animator.SetBool(ClimbingHash, !dead && climbing);
         animator.SetInteger(AirPhaseHash, (int)currentAirPhase);
-        animator.speed = ShouldFreezeClimbAnimation(dead, climbing) ? 0f : 1f;
+        animator.SetFloat(ClimbPlaybackSpeedHash, ShouldFreezeClimbAnimation(dead, climbing) ? 0f : 1f);
 
         if (spriteRenderer != null)
         {
