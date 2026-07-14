@@ -53,7 +53,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         var manager = TimeRewindManager.Instance;
         if (manager != null && manager.IsRewindingFor(this))
         {
-            UpdateRewindFacing();
+            UpdateRewindFacing(manager.CurrentTimeSpeed);
             return;
         }
 
@@ -87,7 +87,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         }
     }
 
-    private void UpdateRewindFacing()
+    private void UpdateRewindFacing(int timeSpeed)
     {
         if (spriteRenderer == null || body == null)
         {
@@ -99,9 +99,11 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         if (hasPreviousRewindPosition)
         {
             var horizontalDistance = currentPosition.x - previousRewindPosition.x;
-            if (Mathf.Abs(horizontalDistance) > rewindFacingMovementThreshold)
+            if (timeSpeed != 0 && Mathf.Abs(horizontalDistance) > rewindFacingMovementThreshold)
             {
-                spriteRenderer.flipX = horizontalDistance > 0f;
+                spriteRenderer.flipX = timeSpeed < 0
+                    ? horizontalDistance > 0f
+                    : horizontalDistance < 0f;
             }
         }
 
