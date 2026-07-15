@@ -87,7 +87,9 @@ public sealed class RewindableRigidbody2D : MonoBehaviour, IRewindable
             return;
         }
 
-        body.simulated = rewindEndSimulatedState;
+        var manager = TimeRewindManager.Instance;
+        body.simulated = rewindEndSimulatedState &&
+            (manager == null || manager.ShouldAdvanceWorldSimulation(this));
     }
 
     private Snapshot CreateSnapshot()

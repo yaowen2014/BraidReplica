@@ -17,18 +17,12 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
     private struct Snapshot
     {
-        public Vector3 Position;
-        public Quaternion Rotation;
-        public Vector2 LinearVelocity;
-        public float AngularVelocity;
-        public float GravityScale;
         public HorizontalDirection FacingDirection;
         public bool IsPresentInTimeline;
         public bool IsDead;
         public bool IsGroundedForAnimation;
         public bool IsDeathFlightActive;
         public bool IsDeathVisualActive;
-        public bool Simulated;
         public bool ColliderEnabled;
         public bool SpriteVisible;
     }
@@ -61,7 +55,6 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     private bool isPresentInTimeline = true;
     // CannonSpawner owns this gate, so an enemy snapshot must not restore it.
     private bool isSpawnedInTimeline = true;
-    private bool rewindEndSimulatedState;
     private bool referencesInitialized;
     private bool hadGroundMovementSupportLastFrame;
 
@@ -122,7 +115,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
         if (!body.simulated)
         {
-            body.simulated = rewindEndSimulatedState;
+            ApplySpawnTimelinePresence();
         }
 
         if (IsDead)
@@ -195,7 +188,6 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         body.angularVelocity = 0f;
         body.gravityScale = defaultGravityScale;
         body.simulated = true;
-        rewindEndSimulatedState = true;
         hadGroundMovementSupportLastFrame = false;
     }
 
@@ -229,7 +221,6 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
         var manager = TimeRewindManager.Instance;
         var shouldSimulate = shouldBePresent &&
-            rewindEndSimulatedState &&
             (!IsDead || deathFlightActive) &&
             (manager == null || manager.ShouldAdvanceWorldSimulation(this));
         body.simulated = shouldSimulate;
@@ -258,7 +249,6 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         body.angularVelocity = 0f;
         body.gravityScale = defaultGravityScale;
         body.simulated = true;
-        rewindEndSimulatedState = true;
         body.WakeUp();
 
         if (bodyCollider != null)
@@ -289,18 +279,12 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
         buffer.Push(new Snapshot
         {
-            Position = transform.position,
-            Rotation = transform.rotation,
-            LinearVelocity = body.linearVelocity,
-            AngularVelocity = body.angularVelocity,
-            GravityScale = body.gravityScale,
             FacingDirection = facingDirection,
             IsPresentInTimeline = isPresentInTimeline,
             IsDead = IsDead,
             IsGroundedForAnimation = isGroundedForAnimation,
             IsDeathFlightActive = deathFlightActive,
             IsDeathVisualActive = deathVisualActive,
-            Simulated = body.simulated,
             ColliderEnabled = bodyCollider != null && bodyCollider.enabled,
             SpriteVisible = spriteRenderer != null && spriteRenderer.enabled
         });
@@ -330,19 +314,13 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
     private void ApplySnapshot(in Snapshot snapshot)
     {
-        transform.position = snapshot.Position;
-        transform.rotation = snapshot.Rotation;
-        body.linearVelocity = snapshot.LinearVelocity;
-        body.angularVelocity = snapshot.AngularVelocity;
-        body.gravityScale = snapshot.GravityScale;
         facingDirection = snapshot.FacingDirection;
         isPresentInTimeline = snapshot.IsPresentInTimeline;
         isDead = snapshot.IsDead;
         isGroundedForAnimation = snapshot.IsGroundedForAnimation;
         deathFlightActive = snapshot.IsDeathFlightActive;
         deathVisualActive = snapshot.IsDeathVisualActive;
-        rewindEndSimulatedState = snapshot.Simulated;
-        body.simulated = false;
+        body.gravityScale = defaultGravityScale;
         hadGroundMovementSupportLastFrame = snapshot.IsGroundedForAnimation;
         ApplyFacingVisual();
 
@@ -366,11 +344,6 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     public void OnRewindEnd()
     {
         EnsureReferences();
-        var manager = TimeRewindManager.Instance;
-        body.simulated = rewindEndSimulatedState &&
-            IsPresentInTimeline &&
-            (!IsDead || deathFlightActive) &&
-            (manager == null || manager.ShouldAdvanceWorldSimulation(this));
         hadGroundMovementSupportLastFrame = false;
     }
 
@@ -655,7 +628,6 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         if (body != null)
         {
             defaultGravityScale = body.gravityScale;
-            rewindEndSimulatedState = body.simulated;
         }
 
         referencesInitialized = true;
