@@ -19,6 +19,7 @@ public sealed class TimeRewindManager : MonoBehaviour
     [SerializeField, Min(0.01f)] private float overlayFadeOutDuration = 0.2f;
 
     private readonly List<IRewindable> rewindables = new();
+    private readonly List<long> timelineFrameIds = new();
 
     private CanvasGroup overlayCanvasGroup;
     private Image overlayImage;
@@ -26,8 +27,8 @@ public sealed class TimeRewindManager : MonoBehaviour
     private bool isRewinding;
     private bool isDeathFreezeActive;
     private int currentTimeSpeed;
-    private int timelineFrameCount;
     private int currentTimelineFrameIndex = -1;
+    private long nextTimelineFrameId;
 
     public static TimeRewindManager Instance { get; private set; }
 
@@ -162,10 +163,15 @@ public sealed class TimeRewindManager : MonoBehaviour
             return;
         }
 
-        if (currentTimelineFrameIndex < timelineFrameCount - 1)
+        if (currentTimelineFrameIndex < timelineFrameIds.Count - 1)
         {
-            timelineFrameCount = currentTimelineFrameIndex + 1;
+            timelineFrameIds.RemoveRange(
+                currentTimelineFrameIndex + 1,
+                timelineFrameIds.Count - currentTimelineFrameIndex - 1);
         }
+
+        var frameId = nextTimelineFrameId++;
+        RewindTimelineFrameContext.BeginCapture(frameId);
 
         for (var i = 0; i < rewindables.Count; i++)
         {
@@ -177,8 +183,13 @@ public sealed class TimeRewindManager : MonoBehaviour
             rewindables[i].CaptureSnapshot();
         }
 
-        timelineFrameCount = Mathf.Min(BufferCapacity, timelineFrameCount + 1);
-        currentTimelineFrameIndex = timelineFrameCount - 1;
+        timelineFrameIds.Add(frameId);
+        if (timelineFrameIds.Count > BufferCapacity)
+        {
+            timelineFrameIds.RemoveAt(0);
+        }
+
+        currentTimelineFrameIndex = timelineFrameIds.Count - 1;
     }
 
     private void ApplyTimeControlStep()
@@ -200,37 +211,19 @@ public sealed class TimeRewindManager : MonoBehaviour
                     break;
                 }
 
-                for (var i = 0; i < rewindables.Count; i++)
-                {
-                    if (ShouldIgnore(rewindables[i]))
-                    {
-                        continue;
-                    }
-
-                    rewindables[i].StepBackward();
-                }
-
                 currentTimelineFrameIndex--;
+                RestoreTimelineFrame(timelineFrameIds[currentTimelineFrameIndex], stepBackward: true);
                 continue;
             }
 
-            if (currentTimelineFrameIndex >= timelineFrameCount - 1)
+            if (currentTimelineFrameIndex >= timelineFrameIds.Count - 1)
             {
                 currentTimeSpeed = 0;
                 break;
             }
 
-            for (var i = 0; i < rewindables.Count; i++)
-            {
-                if (ShouldIgnore(rewindables[i]))
-                {
-                    continue;
-                }
-
-                rewindables[i].StepForward();
-            }
-
             currentTimelineFrameIndex++;
+            RestoreTimelineFrame(timelineFrameIds[currentTimelineFrameIndex], stepBackward: false);
         }
     }
 
@@ -260,7 +253,41 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     private bool HasFutureFrames()
     {
-        return currentTimelineFrameIndex >= 0 && currentTimelineFrameIndex < timelineFrameCount - 1;
+        return currentTimelineFrameIndex >= 0 && currentTimelineFrameIndex < timelineFrameIds.Count - 1;
+    }
+
+    private void RestoreTimelineFrame(long frameId, bool stepBackward)
+    {
+        RewindTimelineFrameContext.BeginRestore(frameId);
+        RestoreTimelineFramePhase(stepBackward, structuralOnly: true);
+        RestoreTimelineFramePhase(stepBackward, structuralOnly: false);
+    }
+
+    private void RestoreTimelineFramePhase(bool stepBackward, bool structuralOnly)
+    {
+        for (var i = 0; i < rewindables.Count; i++)
+        {
+            var rewindable = rewindables[i];
+            if (ShouldIgnore(rewindable))
+            {
+                continue;
+            }
+
+            var isStructural = rewindable is IRewindRestorePriority priority && priority.RestorePriority < 0;
+            if (isStructural != structuralOnly)
+            {
+                continue;
+            }
+
+            if (stepBackward)
+            {
+                rewindable.StepBackward();
+            }
+            else
+            {
+                rewindable.StepForward();
+            }
+        }
     }
 
     private void EnsureOverlayUI()

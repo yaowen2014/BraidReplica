@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
+public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePriority
 {
     private struct Snapshot
     {
@@ -24,6 +24,8 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
     private bool isPreparingToFire;
     private bool registeredWithManager;
     private float spawnTimer;
+
+    public int RestorePriority => -100;
 
     private void Awake()
     {
@@ -56,7 +58,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
         registeredWithManager = false;
     }
 
-    private void Update()
+    private void FixedUpdate()
     {
         TryInitializeRewind();
         ResolveReferences();
@@ -72,7 +74,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable
             return;
         }
 
-        AdvanceShotCycle(Time.deltaTime);
+        AdvanceShotCycle(Time.fixedDeltaTime);
     }
 
     public void CaptureSnapshot()

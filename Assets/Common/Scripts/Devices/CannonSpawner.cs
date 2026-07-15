@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public sealed class CannonSpawner : MonoBehaviour, IRewindable
+public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePriority
 {
     private struct Snapshot
     {
@@ -23,6 +23,8 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
     private bool registeredWithManager;
     private float spawnTimer;
     private int spawnedEnemyTotalCount;
+
+    public int RestorePriority => -100;
 
     private void Awake()
     {
@@ -55,7 +57,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
         registeredWithManager = false;
     }
 
-    private void Update()
+    private void FixedUpdate()
     {
         TryInitializeRewind();
         ResolveReferences();
@@ -71,7 +73,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable
             return;
         }
 
-        AdvanceShotCycle(Time.deltaTime);
+        AdvanceShotCycle(Time.fixedDeltaTime);
     }
 
     public void CaptureSnapshot()

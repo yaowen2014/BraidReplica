@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable
+public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePriority
 {
     private struct Snapshot
     {
@@ -30,6 +30,8 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable
     private bool isPreparingToFire;
     private bool registeredWithManager;
     private float cycleElapsedTime;
+
+    public int RestorePriority => -100;
 
     private void Awake()
     {
@@ -64,7 +66,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable
         registeredWithManager = false;
     }
 
-    private void Update()
+    private void FixedUpdate()
     {
         TryInitializeRewind();
         ResolveReferences();
@@ -82,7 +84,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable
             return;
         }
 
-        AdvanceShotCycle(Time.deltaTime);
+        AdvanceShotCycle(Time.fixedDeltaTime);
     }
 
     public void CaptureSnapshot()
