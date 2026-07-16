@@ -34,12 +34,17 @@ public static class IgnoreTimeRewindInheritanceUtility
             return;
         }
 
-        if (spawnedObject.GetComponent<IgnoreTimeRewind>() != null)
+        ApplyIfNeeded(true, spawnedObject);
+    }
+
+    public static void ApplyIfNeeded(bool shouldIgnoreTimeRewind, GameObject target)
+    {
+        if (!shouldIgnoreTimeRewind || target == null)
         {
             return;
         }
 
-        spawnedObject.AddComponent<IgnoreTimeRewind>();
+        EnsureIgnoreTimeRewind(target);
     }
 
     public static void ApplyForLeverSwitch(LeverSwitch2D lever)

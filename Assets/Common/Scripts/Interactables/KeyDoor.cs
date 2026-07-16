@@ -177,7 +177,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         }
 
         var keyState = ResolvePlayerKeyState(other, otherBody);
-        if (keyState == null || !keyState.ConsumeKey())
+        if (keyState == null || !keyState.TryConsumeKey(out var consumedIgnoreTimeRewind))
         {
             return;
         }
@@ -190,7 +190,10 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
             blockingCollider.enabled = false;
         }
 
-        SpawnUsedKeyDrop(keyState.transform.position, ResolveCharacterCollider(other, otherBody, keyState));
+        SpawnUsedKeyDrop(
+            keyState.transform.position,
+            ResolveCharacterCollider(other, otherBody, keyState),
+            consumedIgnoreTimeRewind);
     }
 
     private static PlayerKeyState ResolvePlayerKeyState(GameObject other, Rigidbody2D otherBody)
@@ -241,7 +244,6 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
 
         usedKeyDropInstance = Instantiate(usedKeyDropPrefab);
         usedKeyDropInstance.name = $"{name}_UsedKey";
-        IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, usedKeyDropInstance.gameObject);
         usedKeyDropInstance.HideImmediate();
     }
 
@@ -268,7 +270,10 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         return keyState != null ? keyState.GetComponent<Collider2D>() : null;
     }
 
-    private void SpawnUsedKeyDrop(Vector3 worldPosition, Collider2D sourceCharacterCollider)
+    private void SpawnUsedKeyDrop(
+        Vector3 worldPosition,
+        Collider2D sourceCharacterCollider,
+        bool shouldIgnoreTimeRewind)
     {
         EnsureUsedKeyDropInstance();
         if (usedKeyDropInstance == null || usedKeyDropInstance.IsDropped)
@@ -276,6 +281,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
             return;
         }
 
+        IgnoreTimeRewindInheritanceUtility.ApplyIfNeeded(shouldIgnoreTimeRewind, usedKeyDropInstance.gameObject);
         PlayDoorClip(usedKeyBreakClip);
         usedKeyDropInstance.DropAt(worldPosition, sourceCharacterCollider);
     }

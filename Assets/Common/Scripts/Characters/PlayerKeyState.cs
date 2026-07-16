@@ -66,10 +66,13 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
         return true;
     }
 
-    public bool ConsumeKey()
+    public bool TryConsumeKey(out bool consumedIgnoreTimeRewind)
     {
+        consumedIgnoreTimeRewind = false;
+
         if (hasIgnoreTimeRewindKey)
         {
+            consumedIgnoreTimeRewind = true;
             hasIgnoreTimeRewindKey = false;
             hasRewindableKey = false;
             ApplyVisuals();
