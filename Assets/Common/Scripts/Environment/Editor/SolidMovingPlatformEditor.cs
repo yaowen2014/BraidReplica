@@ -22,6 +22,7 @@ public sealed class SolidMovingPlatformEditor : Editor
         else
         {
             EditorGUILayout.PropertyField(defaultVerticalDirectionProperty, new GUIContent("Default Direction"));
+            DrawVerticalVisualSection();
         }
 
         EditorGUILayout.PropertyField(moveSpeedProperty);
@@ -64,5 +65,27 @@ public sealed class SolidMovingPlatformEditor : Editor
         EditorGUILayout.PropertyField(serializedObject.FindProperty("horizontalBottomLeftSprite"), new GUIContent("Left"));
         EditorGUILayout.PropertyField(serializedObject.FindProperty("horizontalBottomMiddleSprite"), new GUIContent("Middle"));
         EditorGUILayout.PropertyField(serializedObject.FindProperty("horizontalBottomRightSprite"), new GUIContent("Right"));
+    }
+
+    private void DrawVerticalVisualSection()
+    {
+        EditorGUILayout.Space();
+        EditorGUILayout.LabelField("Vertical Visuals", EditorStyles.boldLabel);
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("verticalHeightPreset"), new GUIContent("Height Preset"));
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("verticalMiddleWidth"), new GUIContent("Middle Width"));
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("verticalAppearanceSeed"), new GUIContent("Appearance Seed"));
+
+        EditorGUILayout.Space();
+        EditorGUILayout.LabelField("Vertical Sprites", EditorStyles.miniBoldLabel);
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("verticalTopLeftSprite"), new GUIContent("Top Left"));
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("verticalTopRightSprite"), new GUIContent("Top Right"));
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("verticalMiddleLeftSprite"), new GUIContent("Middle Left"));
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("verticalMiddleRightSprite"), new GUIContent("Middle Right"));
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("verticalBottomLeftSprite"), new GUIContent("Bottom Left"));
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("verticalBottomRightSprite"), new GUIContent("Bottom Right"));
+
+        EditorGUILayout.Space();
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("verticalMetalMaskSprite"), new GUIContent("Metal Mask"));
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("verticalMetalMaterial"), new GUIContent("Metal Material"));
     }
 }

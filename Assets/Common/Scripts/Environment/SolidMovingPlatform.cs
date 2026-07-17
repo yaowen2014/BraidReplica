@@ -28,6 +28,12 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         Up = 1
     }
 
+    public enum VerticalHeightPreset
+    {
+        Short = 0,
+        Normal = 1
+    }
+
     public enum MovementDirection
     {
         Left = 0,
@@ -48,13 +54,35 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         public bool ColliderEnabled;
     }
 
+    private struct VerticalVisualLayout
+    {
+        public readonly float MiddleCenterY;
+        public readonly float BottomCenterY;
+        public readonly float MetalStripCenterY;
+        public readonly float MetalStripHeight;
+
+        public VerticalVisualLayout(
+            float middleCenterY,
+            float bottomCenterY,
+            float metalStripCenterY,
+            float metalStripHeight)
+        {
+            MiddleCenterY = middleCenterY;
+            BottomCenterY = bottomCenterY;
+            MetalStripCenterY = metalStripCenterY;
+            MetalStripHeight = metalStripHeight;
+        }
+    }
+
     private const float ObstacleCastPadding = 0.01f;
     private const string LegacyVisualName = "Visual";
     private const string HorizontalVisualRootName = "HorizontalVisualRoot";
+    private const string VerticalVisualRootName = "VerticalVisualRoot";
     private const float TopRowEndCapOffset = 0.02f;
     private const float BottomRowEndCapOffset = -0.01f;
     private const float TopRowMiddleStartOffset = 0.825f;
     private const float BottomRowMiddleStartOffset = 0.925f;
+    private const float VerticalMetalSortingOffset = -1f;
 
 #if UNITY_EDITOR
     private const string HorizontalAtlasPath = "Assets/Images/Environment/SolidMovingPlatform/SolidMovingPlatformSprite.png";
@@ -64,6 +92,14 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
     private const string HorizontalBottomLeftSpriteName = "SolidMovingPlatform_HorizontalBottom_Left";
     private const string HorizontalBottomMiddleSpriteName = "SolidMovingPlatform_HorizontalBottom_Middle";
     private const string HorizontalBottomRightSpriteName = "SolidMovingPlatform_HorizontalBottom_Right";
+    private const string VerticalTopLeftSpriteName = "SolidMovingPlatform_VerticalTop_Left";
+    private const string VerticalTopRightSpriteName = "SolidMovingPlatform_VerticalTop_Right";
+    private const string VerticalMiddleLeftSpriteName = "SolidMovingPlatform_VerticalMiddle_Left";
+    private const string VerticalMiddleRightSpriteName = "SolidMovingPlatform_VerticalMiddle_Right";
+    private const string VerticalBottomLeftSpriteName = "SolidMovingPlatform_VerticalBottom_Left";
+    private const string VerticalBottomRightSpriteName = "SolidMovingPlatform_VerticalBottom_Right";
+    private const string VerticalMetalMaskPath = "Assets/Images/Environment/SolidMovingPlatform/VerticalPlatformMetalMask.png";
+    private const string VerticalMetalMaterialPath = "Assets/Common/Materials/Sprites/VerticalPlatformAgedMetal.mat";
 #endif
 
     [SerializeField] private MovementAxis movementAxis = MovementAxis.Horizontal;
@@ -84,6 +120,20 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
     [SerializeField] private Sprite horizontalBottomLeftSprite;
     [SerializeField] private Sprite horizontalBottomMiddleSprite;
     [SerializeField] private Sprite horizontalBottomRightSprite;
+
+    [Header("Vertical Visuals")]
+    [SerializeField] private VerticalHeightPreset verticalHeightPreset = VerticalHeightPreset.Normal;
+    [SerializeField, Min(0.01f)] private float verticalMiddleWidth = 0.76f;
+    [SerializeField] private Transform verticalVisualRoot;
+    [SerializeField] private Sprite verticalTopLeftSprite;
+    [SerializeField] private Sprite verticalTopRightSprite;
+    [SerializeField] private Sprite verticalMiddleLeftSprite;
+    [SerializeField] private Sprite verticalMiddleRightSprite;
+    [SerializeField] private Sprite verticalBottomLeftSprite;
+    [SerializeField] private Sprite verticalBottomRightSprite;
+    [SerializeField] private Sprite verticalMetalMaskSprite;
+    [SerializeField] private Material verticalMetalMaterial;
+    [SerializeField] private int verticalAppearanceSeed = 101;
 
     private RewindBuffer<Snapshot> buffer;
     private Rigidbody2D body;
@@ -142,6 +192,7 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         horizontalColliderHeight = bodyCollider != null ? bodyCollider.size.y : horizontalColliderHeight;
         TryResolveVisualReferences();
         TryAssignDefaultHorizontalSprites();
+        TryAssignDefaultVerticalAssets();
         RebuildVisuals();
         ResetToDefaultDirectionAndStart();
         SyncIgnoreTimeRewindBinding();
@@ -190,6 +241,7 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         EnsureReferences();
         TryResolveVisualReferences();
         TryAssignDefaultHorizontalSprites();
+        TryAssignDefaultVerticalAssets();
 
 #if UNITY_EDITOR
         if (!Application.isPlaying && !CanEditVisualHierarchyInEditor())
@@ -202,6 +254,11 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         {
             EnsureHorizontalVisualRoot();
             RebuildHorizontalVisuals();
+        }
+        else if (movementAxis == MovementAxis.Vertical && HasVerticalSpritesConfigured())
+        {
+            EnsureVerticalVisualRoot();
+            RebuildVerticalVisuals();
         }
 
         ApplyVisualMode();
@@ -485,6 +542,15 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
                 horizontalVisualRoot = existingRoot;
             }
         }
+
+        if (verticalVisualRoot == null)
+        {
+            var existingRoot = transform.Find(VerticalVisualRootName);
+            if (existingRoot != null)
+            {
+                verticalVisualRoot = existingRoot;
+            }
+        }
     }
 
     private void EnsureHorizontalVisualRoot()
@@ -499,6 +565,18 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         horizontalVisualRoot.SetParent(transform, false);
     }
 
+    private void EnsureVerticalVisualRoot()
+    {
+        if (verticalVisualRoot != null)
+        {
+            return;
+        }
+
+        var root = new GameObject(VerticalVisualRootName);
+        verticalVisualRoot = root.transform;
+        verticalVisualRoot.SetParent(transform, false);
+    }
+
     private bool HasHorizontalSpritesConfigured()
     {
         return horizontalTopLeftSprite != null &&
@@ -507,6 +585,18 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
                horizontalBottomLeftSprite != null &&
                horizontalBottomMiddleSprite != null &&
                horizontalBottomRightSprite != null;
+    }
+
+    private bool HasVerticalSpritesConfigured()
+    {
+        return verticalTopLeftSprite != null &&
+               verticalTopRightSprite != null &&
+               verticalBottomLeftSprite != null &&
+               verticalBottomRightSprite != null &&
+               verticalMetalMaskSprite != null &&
+               verticalMetalMaterial != null &&
+               (verticalHeightPreset == VerticalHeightPreset.Short ||
+                (verticalMiddleLeftSprite != null && verticalMiddleRightSprite != null));
     }
 
     private void RebuildHorizontalVisuals()
@@ -545,6 +635,126 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
             targetMiddleWidth);
 
         UpdateHorizontalColliderFromVisualBounds();
+    }
+
+    private void RebuildVerticalVisuals()
+    {
+        if (verticalVisualRoot == null)
+        {
+            return;
+        }
+
+        if (!HasVerticalSpritesConfigured())
+        {
+            ClearVerticalVisuals();
+            return;
+        }
+
+        ClearVerticalVisuals();
+
+        var totalHeight = GetVerticalVisualHeight();
+        var topCenterY = totalHeight * 0.5f - verticalTopLeftSprite.bounds.extents.y;
+        var layout = GetVerticalVisualLayout();
+        var leftX = -(verticalMiddleWidth * 0.5f + verticalTopLeftSprite.bounds.extents.x);
+        var rightX = verticalMiddleWidth * 0.5f + verticalTopRightSprite.bounds.extents.x;
+
+        CreateVerticalMetalStrip(layout.MetalStripCenterY, layout.MetalStripHeight);
+        CreateVerticalSide("Left", leftX, topCenterY, layout.MiddleCenterY, layout.BottomCenterY,
+            verticalTopLeftSprite, verticalMiddleLeftSprite, verticalBottomLeftSprite);
+        CreateVerticalSide("Right", rightX, topCenterY, layout.MiddleCenterY, layout.BottomCenterY,
+            verticalTopRightSprite, verticalMiddleRightSprite, verticalBottomRightSprite);
+
+        UpdateVerticalColliderFromVisualBounds();
+    }
+
+    private VerticalVisualLayout GetVerticalVisualLayout()
+    {
+        return verticalHeightPreset == VerticalHeightPreset.Short
+            ? new VerticalVisualLayout(
+                middleCenterY: 0f,
+                bottomCenterY: -0.007f,
+                metalStripCenterY: 0.123f,
+                metalStripHeight: 0.6f)
+            : new VerticalVisualLayout(
+                middleCenterY: 0.211f,
+                bottomCenterY: -0.729f,
+                metalStripCenterY: 0.212f,
+                metalStripHeight: 2.23f);
+    }
+
+    private void CreateVerticalMetalStrip(float centerY, float height)
+    {
+        var strip = new GameObject("MetalStrip");
+        var stripTransform = strip.transform;
+        stripTransform.SetParent(verticalVisualRoot, false);
+        stripTransform.localPosition = new Vector3(0f, centerY, 0f);
+
+        var renderer = strip.AddComponent<SpriteRenderer>();
+        renderer.sprite = verticalMetalMaskSprite;
+        renderer.sharedMaterial = verticalMetalMaterial;
+        renderer.drawMode = SpriteDrawMode.Tiled;
+        renderer.size = new Vector2(verticalMiddleWidth, height);
+        ApplySorting(renderer, VerticalMetalSortingOffset);
+
+        var properties = new MaterialPropertyBlock();
+        renderer.GetPropertyBlock(properties);
+        properties.SetFloat("_WearSeed", verticalAppearanceSeed);
+        properties.SetFloat("_StripHalfWidth", verticalMiddleWidth * 0.5f);
+        properties.SetVector("_WearTiling", new Vector4(
+            0.35f,
+            0.35f,
+            0f,
+            0f));
+        renderer.SetPropertyBlock(properties);
+    }
+
+    private void CreateVerticalSide(
+        string sideName,
+        float localX,
+        float topCenterY,
+        float middleCenterY,
+        float bottomCenterY,
+        Sprite topSprite,
+        Sprite middleSprite,
+        Sprite bottomSprite)
+    {
+        var side = new GameObject(sideName);
+        var sideTransform = side.transform;
+        sideTransform.SetParent(verticalVisualRoot, false);
+        sideTransform.localPosition = new Vector3(localX, 0f, 0f);
+
+        CreateVerticalSegmentRenderer(sideTransform, "Top", topSprite, topCenterY);
+        if (verticalHeightPreset == VerticalHeightPreset.Normal)
+        {
+            CreateVerticalSegmentRenderer(sideTransform, "Middle", middleSprite, middleCenterY);
+        }
+
+        CreateVerticalSegmentRenderer(sideTransform, "Bottom", bottomSprite, bottomCenterY);
+    }
+
+    private void CreateVerticalSegmentRenderer(Transform parent, string segmentName, Sprite sprite, float localY)
+    {
+        var segment = new GameObject(segmentName);
+        var segmentTransform = segment.transform;
+        segmentTransform.SetParent(parent, false);
+        segmentTransform.localPosition = new Vector3(0f, localY, 0f);
+
+        var renderer = segment.AddComponent<SpriteRenderer>();
+        renderer.sprite = sprite;
+        ApplySorting(renderer);
+    }
+
+    private float GetVerticalVisualHeight()
+    {
+        var topHeight = Mathf.Max(verticalTopLeftSprite.bounds.size.y, verticalTopRightSprite.bounds.size.y);
+        var bottomHeight = Mathf.Max(verticalBottomLeftSprite.bounds.size.y, verticalBottomRightSprite.bounds.size.y);
+        if (verticalHeightPreset == VerticalHeightPreset.Short)
+        {
+            return topHeight + bottomHeight;
+        }
+
+        var middleHeight = Mathf.Max(verticalMiddleLeftSprite.bounds.size.y, verticalMiddleRightSprite.bounds.size.y);
+        return topHeight + middleHeight + bottomHeight;
     }
 
     private void BuildHorizontalRow(
@@ -686,6 +896,62 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         return foundRenderer;
     }
 
+    private void UpdateVerticalColliderFromVisualBounds()
+    {
+        if (bodyCollider == null)
+        {
+            return;
+        }
+
+        if (!TryGetVisualBounds(verticalVisualRoot, out var min, out var max))
+        {
+            bodyCollider.size = Vector2.one * 0.01f;
+            bodyCollider.offset = Vector2.zero;
+            return;
+        }
+
+        bodyCollider.size = new Vector2(
+            Mathf.Max(0.01f, max.x - min.x),
+            Mathf.Max(0.01f, max.y - min.y));
+        bodyCollider.offset = (min + max) * 0.5f;
+    }
+
+    private bool TryGetVisualBounds(Transform visualRoot, out Vector2 min, out Vector2 max)
+    {
+        min = Vector2.zero;
+        max = Vector2.zero;
+        if (visualRoot == null)
+        {
+            return false;
+        }
+
+        var renderers = visualRoot.GetComponentsInChildren<SpriteRenderer>(true);
+        var foundRenderer = false;
+        foreach (var renderer in renderers)
+        {
+            if (renderer == null || renderer.sprite == null)
+            {
+                continue;
+            }
+
+            var bounds = renderer.bounds;
+            var localMin = transform.InverseTransformPoint(bounds.min);
+            var localMax = transform.InverseTransformPoint(bounds.max);
+            if (!foundRenderer)
+            {
+                min = localMin;
+                max = localMax;
+                foundRenderer = true;
+                continue;
+            }
+
+            min = Vector2.Min(min, localMin);
+            max = Vector2.Max(max, localMax);
+        }
+
+        return foundRenderer;
+    }
+
     private float GetResolvedHorizontalMiddleWidth()
     {
         var topMiddleWidth = horizontalTopMiddleSprite != null ? horizontalTopMiddleSprite.bounds.size.x : 0f;
@@ -722,21 +988,48 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         }
     }
 
+    private void ClearVerticalVisuals()
+    {
+        if (verticalVisualRoot == null)
+        {
+            return;
+        }
+
+        for (var i = verticalVisualRoot.childCount - 1; i >= 0; i--)
+        {
+            var child = verticalVisualRoot.GetChild(i).gameObject;
+            if (Application.isPlaying)
+            {
+                Destroy(child);
+            }
+            else
+            {
+                DestroyImmediate(child);
+            }
+        }
+    }
+
     private void ApplyVisualMode()
     {
         var useHorizontalVisuals = movementAxis == MovementAxis.Horizontal && HasHorizontalSpritesConfigured();
+        var useVerticalVisuals = movementAxis == MovementAxis.Vertical && HasVerticalSpritesConfigured();
         if (legacyVisualRenderer != null)
         {
-            legacyVisualRenderer.enabled = !useHorizontalVisuals;
+            legacyVisualRenderer.enabled = !useHorizontalVisuals && !useVerticalVisuals;
         }
 
         if (horizontalVisualRoot != null)
         {
             horizontalVisualRoot.gameObject.SetActive(useHorizontalVisuals);
         }
+
+        if (verticalVisualRoot != null)
+        {
+            verticalVisualRoot.gameObject.SetActive(useVerticalVisuals);
+        }
     }
 
-    private void ApplySorting(SpriteRenderer renderer)
+    private void ApplySorting(SpriteRenderer renderer, float sortingOffset = 0f)
     {
         if (renderer == null)
         {
@@ -746,12 +1039,12 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         if (legacyVisualRenderer != null)
         {
             renderer.sortingLayerID = legacyVisualRenderer.sortingLayerID;
-            renderer.sortingOrder = legacyVisualRenderer.sortingOrder;
+            renderer.sortingOrder = legacyVisualRenderer.sortingOrder + Mathf.RoundToInt(sortingOffset);
         }
         else
         {
             renderer.sortingLayerName = "Default";
-            renderer.sortingOrder = 0;
+            renderer.sortingOrder = Mathf.RoundToInt(sortingOffset);
         }
     }
 
@@ -782,8 +1075,10 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         moveSpeed = Mathf.Max(0f, moveSpeed);
         horizontalMiddleWidth = Mathf.Max(0.01f, horizontalMiddleWidth);
         horizontalColliderHeight = Mathf.Max(0.01f, horizontalColliderHeight);
+        verticalMiddleWidth = Mathf.Max(0.01f, verticalMiddleWidth);
         TryResolveVisualReferences();
         TryAssignDefaultHorizontalSprites();
+        TryAssignDefaultVerticalAssets();
         SyncIgnoreTimeRewindBinding();
 
         if (referencesInitialized)
@@ -835,6 +1130,44 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         horizontalBottomRightSprite = horizontalBottomRightSprite != null
             ? horizontalBottomRightSprite
             : GetSpriteByName(sprites, HorizontalBottomRightSpriteName);
+#endif
+    }
+
+    private void TryAssignDefaultVerticalAssets()
+    {
+#if UNITY_EDITOR
+        var sprites = AssetDatabase.LoadAllAssetRepresentationsAtPath(HorizontalAtlasPath)
+            .OfType<Sprite>()
+            .ToDictionary(sprite => sprite.name, sprite => sprite);
+        if (sprites.Count == 0)
+        {
+            return;
+        }
+
+        verticalTopLeftSprite = verticalTopLeftSprite != null
+            ? verticalTopLeftSprite
+            : GetSpriteByName(sprites, VerticalTopLeftSpriteName);
+        verticalTopRightSprite = verticalTopRightSprite != null
+            ? verticalTopRightSprite
+            : GetSpriteByName(sprites, VerticalTopRightSpriteName);
+        verticalMiddleLeftSprite = verticalMiddleLeftSprite != null
+            ? verticalMiddleLeftSprite
+            : GetSpriteByName(sprites, VerticalMiddleLeftSpriteName);
+        verticalMiddleRightSprite = verticalMiddleRightSprite != null
+            ? verticalMiddleRightSprite
+            : GetSpriteByName(sprites, VerticalMiddleRightSpriteName);
+        verticalBottomLeftSprite = verticalBottomLeftSprite != null
+            ? verticalBottomLeftSprite
+            : GetSpriteByName(sprites, VerticalBottomLeftSpriteName);
+        verticalBottomRightSprite = verticalBottomRightSprite != null
+            ? verticalBottomRightSprite
+            : GetSpriteByName(sprites, VerticalBottomRightSpriteName);
+        verticalMetalMaskSprite = verticalMetalMaskSprite != null
+            ? verticalMetalMaskSprite
+            : AssetDatabase.LoadAssetAtPath<Sprite>(VerticalMetalMaskPath);
+        verticalMetalMaterial = verticalMetalMaterial != null
+            ? verticalMetalMaterial
+            : AssetDatabase.LoadAssetAtPath<Material>(VerticalMetalMaterialPath);
 #endif
     }
 
