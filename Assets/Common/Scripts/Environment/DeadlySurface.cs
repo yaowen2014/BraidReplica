@@ -27,7 +27,7 @@ public sealed class DeadlySurface : MonoBehaviour
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        if (other == null)
+        if (other == null || other.isTrigger)
         {
             return;
         }

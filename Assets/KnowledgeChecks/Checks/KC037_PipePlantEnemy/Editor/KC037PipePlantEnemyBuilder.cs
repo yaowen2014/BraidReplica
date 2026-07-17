@@ -90,6 +90,7 @@ public static class KC037PipePlantEnemyBuilder
         plantAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
         var frontPipe = CreateChildSprite(rootTransform, "FrontPipe", LoadSprite("DeviceSprite_46"), new Vector3(0f, 0.02f, 0f), 3);
+        ConfigureFrontPipeObstacle(frontPipe);
 
         var killZoneObject = new GameObject("KillZone");
         killZoneObject.transform.SetParent(plantRoot, false);
@@ -177,6 +178,7 @@ public static class KC037PipePlantEnemyBuilder
         if (frontRenderer != null)
         {
             frontRenderer.sprite = LoadSprite(frontSpriteName);
+            SyncFrontPipeCollider(frontRenderer);
         }
 
         return pipePlant;
@@ -364,6 +366,32 @@ public static class KC037PipePlantEnemyBuilder
         renderer.sprite = sprite;
         renderer.sortingOrder = sortingOrder;
         return renderer;
+    }
+
+    private static void ConfigureFrontPipeObstacle(SpriteRenderer frontPipe)
+    {
+        frontPipe.gameObject.AddComponent<SolidObstacleMarker>();
+        var frontPipeCollider = frontPipe.gameObject.AddComponent<BoxCollider2D>();
+        frontPipeCollider.isTrigger = false;
+        SyncFrontPipeCollider(frontPipe);
+    }
+
+    private static void SyncFrontPipeCollider(SpriteRenderer frontPipe)
+    {
+        if (frontPipe == null || frontPipe.sprite == null)
+        {
+            return;
+        }
+
+        var frontPipeCollider = frontPipe.GetComponent<BoxCollider2D>();
+        if (frontPipeCollider == null)
+        {
+            return;
+        }
+
+        var spriteBounds = frontPipe.sprite.bounds;
+        frontPipeCollider.offset = spriteBounds.center;
+        frontPipeCollider.size = spriteBounds.size;
     }
 
     private static GameObject LoadPrefab(string path)
