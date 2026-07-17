@@ -80,6 +80,7 @@ public static class KC018SolidMovingPlatformLeverBuilder
             SolidMovingPlatform.HorizontalDirection.Right,
             SolidMovingPlatform.VerticalDirection.Up,
             2.75f);
+        EnsureIgnoreTimeRewind(horizontalPlatform);
 
         var horizontalLever = (GameObject)PrefabUtility.InstantiatePrefab(leverPrefab);
         horizontalLever.name = "Lever_Horizontal";
@@ -102,6 +103,7 @@ public static class KC018SolidMovingPlatformLeverBuilder
             2.4f);
         ConfigureVerticalVisual(verticalPlatform.GetComponent<SolidMovingPlatform>(),
             SolidMovingPlatform.VerticalHeightPreset.Normal, 0.9f, 101);
+        EnsureIgnoreTimeRewind(verticalPlatform);
 
         var verticalLever = (GameObject)PrefabUtility.InstantiatePrefab(leverPrefab);
         verticalLever.name = "Lever_Vertical";
@@ -119,6 +121,7 @@ public static class KC018SolidMovingPlatformLeverBuilder
             2.1f);
         ConfigureVerticalVisual(shortVerticalPlatform.GetComponent<SolidMovingPlatform>(),
             SolidMovingPlatform.VerticalHeightPreset.Short, 0.58f, 202);
+        EnsureIgnoreTimeRewind(shortVerticalPlatform);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -266,6 +269,14 @@ public static class KC018SolidMovingPlatformLeverBuilder
         serializedObject.FindProperty("defaultDirection").enumValueIndex = 0;
         serializedObject.FindProperty("boundPlatform").objectReferenceValue = platform;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    private static void EnsureIgnoreTimeRewind(GameObject target)
+    {
+        if (target != null && target.GetComponent<IgnoreTimeRewind>() == null)
+        {
+            target.AddComponent<IgnoreTimeRewind>();
+        }
     }
 
     private static void ConfigureEnemy(EnemyPatrol enemy)

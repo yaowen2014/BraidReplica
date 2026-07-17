@@ -34,6 +34,7 @@ public sealed class IgnoreTimeRewindVisual : MonoBehaviour
     [SerializeField] [Min(0.01f)] private float glowMaskPower = 1f;
 
     private readonly List<RendererState> rendererStates = new();
+    private readonly HashSet<SpriteRenderer> currentRenderers = new();
     private MaterialPropertyBlock propertyBlock;
     private bool visualStateRestored = true;
     private bool missingShaderLogged;
@@ -59,7 +60,7 @@ public sealed class IgnoreTimeRewindVisual : MonoBehaviour
             return;
         }
 
-        if (rendererStates.Count == 0)
+        if (HasRendererSetChanged())
         {
             CacheRenderers();
         }
@@ -124,6 +125,36 @@ public sealed class IgnoreTimeRewindVisual : MonoBehaviour
         }
 
         visualStateRestored = true;
+    }
+
+    private bool HasRendererSetChanged()
+    {
+        currentRenderers.Clear();
+        var spriteRenderers = GetComponentsInChildren<SpriteRenderer>(true);
+        for (var i = 0; i < spriteRenderers.Length; i++)
+        {
+            var spriteRenderer = spriteRenderers[i];
+            if (spriteRenderer != null)
+            {
+                currentRenderers.Add(spriteRenderer);
+            }
+        }
+
+        if (currentRenderers.Count != rendererStates.Count)
+        {
+            return true;
+        }
+
+        for (var i = 0; i < rendererStates.Count; i++)
+        {
+            var renderer = rendererStates[i].Renderer;
+            if (renderer == null || !currentRenderers.Contains(renderer))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void ApplyPulse(float time)
