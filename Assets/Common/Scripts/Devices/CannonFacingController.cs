@@ -14,40 +14,41 @@ public sealed class CannonFacingController : MonoBehaviour
     private const string BarrelPath = "Barrel";
 
     [SerializeField] private FacingDirection facingDirection = FacingDirection.Right;
+    [SerializeField, HideInInspector] private FacingDirection lastAppliedFacingDirection = FacingDirection.Right;
+    [SerializeField, HideInInspector] private bool hasAppliedFacingDirection;
 
     public FacingDirection Facing => facingDirection;
 
     private void Awake()
     {
-        ApplyFacing();
+        ApplyFacing(false);
     }
 
     private void OnEnable()
     {
-        ApplyFacing();
+        ApplyFacing(false);
     }
 
     private void OnValidate()
     {
-        ApplyFacing();
+        var shouldApplyDefaultBarrelRotation =
+            hasAppliedFacingDirection && facingDirection != lastAppliedFacingDirection;
+        ApplyFacing(shouldApplyDefaultBarrelRotation);
     }
 
     public void SetFacingDirection(FacingDirection direction)
     {
-        if (facingDirection == direction)
-        {
-            ApplyFacing();
-            return;
-        }
-
+        var shouldApplyDefaultBarrelRotation = facingDirection != direction;
         facingDirection = direction;
-        ApplyFacing();
+        ApplyFacing(shouldApplyDefaultBarrelRotation);
     }
 
-    private void ApplyFacing()
+    private void ApplyFacing(bool shouldApplyDefaultBarrelRotation)
     {
         ApplyLocalMirror(transform.Find(BasePath));
-        ApplyBarrelFacing(transform.Find(BarrelPath));
+        ApplyBarrelFacing(transform.Find(BarrelPath), shouldApplyDefaultBarrelRotation);
+        lastAppliedFacingDirection = facingDirection;
+        hasAppliedFacingDirection = true;
     }
 
     private void ApplyLocalMirror(Transform target)
@@ -63,7 +64,7 @@ public sealed class CannonFacingController : MonoBehaviour
         target.localScale = localScale;
     }
 
-    private void ApplyBarrelFacing(Transform barrel)
+    private void ApplyBarrelFacing(Transform barrel, bool shouldApplyDefaultBarrelRotation)
     {
         if (barrel == null)
         {
@@ -74,9 +75,12 @@ public sealed class CannonFacingController : MonoBehaviour
         barrelScale.x = Mathf.Abs(barrelScale.x);
         barrel.localScale = barrelScale;
 
-        barrel.localRotation = facingDirection == FacingDirection.Left
-            ? Quaternion.Euler(0f, 0f, 180f)
-            : Quaternion.identity;
+        if (shouldApplyDefaultBarrelRotation)
+        {
+            barrel.localRotation = facingDirection == FacingDirection.Left
+                ? Quaternion.Euler(0f, 0f, 180f)
+                : Quaternion.identity;
+        }
 
         var spriteRenderer = barrel.GetComponent<SpriteRenderer>();
         if (spriteRenderer != null)
