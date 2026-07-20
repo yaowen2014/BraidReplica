@@ -142,7 +142,7 @@ Shader "Custom/2D/IgnoreTimeRewindGlowSpriteLit"
 #endif
 
                 half4 litColor = CombinedShapeLightShared(surfaceData, inputData);
-                litColor.rgb += GetGlowEmission(glowMask);
+                // litColor.rgb += GetGlowEmission(glowMask);
                 litColor.a = main.a;
                 return litColor;
             }
