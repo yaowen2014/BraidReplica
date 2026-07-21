@@ -12,6 +12,7 @@ public sealed class FuseBurnEffect : MonoBehaviour
     private const string SparkName = "Spark";
     private static readonly int BaseColorProperty = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorProperty = Shader.PropertyToID("_Color");
+    private static readonly int CullProperty = Shader.PropertyToID("_Cull");
 
     private static Material cachedLineMaterial;
     private static Material cachedParticleMaterial;
@@ -704,6 +705,7 @@ public sealed class FuseBurnEffect : MonoBehaviour
                 "Sprites/Default");
         }
 
+        ConfigureDoubleSided(cachedLineMaterial);
         return cachedLineMaterial;
     }
 
@@ -718,6 +720,7 @@ public sealed class FuseBurnEffect : MonoBehaviour
                 "Sprites/Default");
         }
 
+        ConfigureDoubleSided(cachedParticleMaterial);
         return cachedParticleMaterial;
     }
 
@@ -758,6 +761,14 @@ public sealed class FuseBurnEffect : MonoBehaviour
         if (material.HasProperty(ColorProperty))
         {
             material.SetColor(ColorProperty, color);
+        }
+    }
+
+    private static void ConfigureDoubleSided(Material material)
+    {
+        if (material != null && material.HasProperty(CullProperty))
+        {
+            material.SetFloat(CullProperty, (float)UnityEngine.Rendering.CullMode.Off);
         }
     }
 

@@ -7,7 +7,8 @@ using UnityEditor;
 [DisallowMultipleComponent]
 public sealed class CannonFuseController : MonoBehaviour
 {
-    private const string DefaultFuseAnchorPath = "Barrel/FuseAnchor";
+    private const string DefaultFuseAnchorPath = "FacingRoot/Barrel/FuseAnchor";
+    private const string LegacyFuseAnchorPath = "Barrel/FuseAnchor";
     private const string PreviewObjectName = "__EditorFusePreview";
     private const float PreviewProgress = 0f;
 
@@ -182,38 +183,13 @@ public sealed class CannonFuseController : MonoBehaviour
 
         effectTransform.localPosition = Vector3.zero;
         effectTransform.localRotation = Quaternion.identity;
-        effectTransform.localScale = GetScaleCompensation(fuseAnchor);
-    }
-
-    private static Vector3 GetScaleCompensation(Transform parentTransform)
-    {
-        if (parentTransform == null)
-        {
-            return Vector3.one;
-        }
-
-        var parentLossyScale = parentTransform.lossyScale;
-        return new Vector3(
-            GetAxisScaleCompensation(parentLossyScale.x),
-            GetAxisScaleCompensation(parentLossyScale.y),
-            GetAxisScaleCompensation(parentLossyScale.z));
-    }
-
-    private static float GetAxisScaleCompensation(float axisScale)
-    {
-        if (Mathf.Abs(axisScale) <= Mathf.Epsilon)
-        {
-            return 1f;
-        }
-
-        return axisScale < 0f ? -1f : 1f;
     }
 
     private void TryAutoAssignReferences()
     {
         if (fuseAnchor == null)
         {
-            var foundAnchor = transform.Find(DefaultFuseAnchorPath);
+            var foundAnchor = transform.Find(DefaultFuseAnchorPath) ?? transform.Find(LegacyFuseAnchorPath);
             if (foundAnchor != null)
             {
                 fuseAnchor = foundAnchor;
