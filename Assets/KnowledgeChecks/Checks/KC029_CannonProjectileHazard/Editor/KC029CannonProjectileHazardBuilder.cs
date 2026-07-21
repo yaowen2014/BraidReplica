@@ -92,7 +92,7 @@ public static class KC029CannonProjectileHazardBuilder
         serializedObject.FindProperty("projectileSpeed").floatValue = 8f;
         serializedObject.FindProperty("initialDelay").floatValue = 0.4f;
         serializedObject.FindProperty("loopFire").boolValue = true;
-        serializedObject.FindProperty("muzzleTransform").objectReferenceValue = root.transform.Find("Barrel/Muzzle");
+        serializedObject.FindProperty("muzzleTransform").objectReferenceValue = CannonFacingUtility.FindMuzzleTransform(root.transform);
         serializedObject.FindProperty("fuseController").objectReferenceValue = root.GetComponent<CannonFuseController>();
         ProjectileCannonSmokeAssetUtility.ConfigureProjectileCannonSpawner(serializedObject, smokeEffectPrefab);
         serializedObject.ApplyModifiedPropertiesWithoutUndo();

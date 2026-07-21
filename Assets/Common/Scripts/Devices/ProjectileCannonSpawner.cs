@@ -382,13 +382,13 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
 
     private void ResolveReferences()
     {
-        muzzleTransform = muzzleTransform != null ? muzzleTransform : transform.Find("Barrel/Muzzle");
+        muzzleTransform = muzzleTransform != null ? muzzleTransform : CannonFacingUtility.FindMuzzleTransform(transform);
         fuseController = fuseController != null ? fuseController : GetComponent<CannonFuseController>();
     }
 
     private Vector2 GetLaunchDirection()
     {
-        return muzzleTransform != null ? (Vector2)muzzleTransform.right : Vector2.right;
+        return CannonFacingUtility.GetWorldRight(muzzleTransform);
     }
 
     private void TryInitializeRewind()

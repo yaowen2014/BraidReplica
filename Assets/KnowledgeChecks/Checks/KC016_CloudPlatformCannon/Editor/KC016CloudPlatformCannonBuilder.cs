@@ -91,7 +91,7 @@ public static class KC016CloudPlatformCannonBuilder
         var serializedObject = new SerializedObject(cloudSpawner);
         serializedObject.FindProperty("cloudPlatformPrefab").objectReferenceValue = cloudPlatformPrefab.GetComponent<CloudPlatform>();
         serializedObject.FindProperty("spawnInterval").floatValue = 2f;
-        serializedObject.FindProperty("muzzleTransform").objectReferenceValue = root.transform.Find("Barrel/Muzzle");
+        serializedObject.FindProperty("muzzleTransform").objectReferenceValue = CannonFacingUtility.FindMuzzleTransform(root.transform);
         serializedObject.FindProperty("defaultMoveDirection").vector2Value = Vector2.right;
         serializedObject.FindProperty("defaultMoveSpeed").floatValue = 3f;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();

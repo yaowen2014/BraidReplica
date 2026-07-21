@@ -152,11 +152,12 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePr
 
         CleanupSpawnedEnemies();
         DiscardHiddenFutureEnemies();
+        var launchDirection = CannonFacingUtility.GetWorldRight(muzzleTransform);
         var instance = Instantiate(enemyPrefab, muzzleTransform.position, Quaternion.identity);
         instance.name = enemyPrefab.name;
         IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
-        instance.SetFacingDirection(muzzleTransform.right);
-        instance.Launch(muzzleTransform.right, initialSpeed);
+        instance.SetFacingDirection(launchDirection);
+        instance.Launch(launchDirection, initialSpeed);
         spawnedEnemies.Add(instance);
         spawnedEnemyTotalCount++;
     }
@@ -247,7 +248,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePr
 
     private void ResolveReferences()
     {
-        muzzleTransform = muzzleTransform != null ? muzzleTransform : transform.Find("Barrel/Muzzle");
+        muzzleTransform = muzzleTransform != null ? muzzleTransform : CannonFacingUtility.FindMuzzleTransform(transform);
         fuseController = fuseController != null ? fuseController : GetComponent<CannonFuseController>();
     }
 

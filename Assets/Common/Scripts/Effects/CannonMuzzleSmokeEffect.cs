@@ -89,7 +89,7 @@ public sealed class CannonMuzzleSmokeEffect : MonoBehaviour
         transform.localScale = Vector3.one;
 
         EnsurePieceObjects();
-        GeneratePieceLayout((Vector2)muzzleTransform.right);
+        GeneratePieceLayout(CannonFacingUtility.GetWorldRight(muzzleTransform));
 
         elapsedTime = 0f;
         isPlaying = true;

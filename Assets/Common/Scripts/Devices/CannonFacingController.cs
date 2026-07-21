@@ -10,45 +10,36 @@ public sealed class CannonFacingController : MonoBehaviour
         Left = 1
     }
 
-    private const string BasePath = "Base";
-    private const string BarrelPath = "Barrel";
+    private const string FacingRootPath = "FacingRoot";
 
     [SerializeField] private FacingDirection facingDirection = FacingDirection.Right;
-    [SerializeField, HideInInspector] private FacingDirection lastAppliedFacingDirection = FacingDirection.Right;
-    [SerializeField, HideInInspector] private bool hasAppliedFacingDirection;
 
     public FacingDirection Facing => facingDirection;
 
     private void Awake()
     {
-        ApplyFacing(false);
+        ApplyFacing();
     }
 
     private void OnEnable()
     {
-        ApplyFacing(false);
+        ApplyFacing();
     }
 
     private void OnValidate()
     {
-        var shouldApplyDefaultBarrelRotation =
-            hasAppliedFacingDirection && facingDirection != lastAppliedFacingDirection;
-        ApplyFacing(shouldApplyDefaultBarrelRotation);
+        ApplyFacing();
     }
 
     public void SetFacingDirection(FacingDirection direction)
     {
-        var shouldApplyDefaultBarrelRotation = facingDirection != direction;
         facingDirection = direction;
-        ApplyFacing(shouldApplyDefaultBarrelRotation);
+        ApplyFacing();
     }
 
-    private void ApplyFacing(bool shouldApplyDefaultBarrelRotation)
+    private void ApplyFacing()
     {
-        ApplyLocalMirror(transform.Find(BasePath));
-        ApplyBarrelFacing(transform.Find(BarrelPath), shouldApplyDefaultBarrelRotation);
-        lastAppliedFacingDirection = facingDirection;
-        hasAppliedFacingDirection = true;
+        ApplyLocalMirror(transform.Find(FacingRootPath));
     }
 
     private void ApplyLocalMirror(Transform target)
@@ -64,28 +55,4 @@ public sealed class CannonFacingController : MonoBehaviour
         target.localScale = localScale;
     }
 
-    private void ApplyBarrelFacing(Transform barrel, bool shouldApplyDefaultBarrelRotation)
-    {
-        if (barrel == null)
-        {
-            return;
-        }
-
-        var barrelScale = barrel.localScale;
-        barrelScale.x = Mathf.Abs(barrelScale.x);
-        barrel.localScale = barrelScale;
-
-        if (shouldApplyDefaultBarrelRotation)
-        {
-            barrel.localRotation = facingDirection == FacingDirection.Left
-                ? Quaternion.Euler(0f, 0f, 180f)
-                : Quaternion.identity;
-        }
-
-        var spriteRenderer = barrel.GetComponent<SpriteRenderer>();
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.flipY = facingDirection == FacingDirection.Left;
-        }
-    }
 }

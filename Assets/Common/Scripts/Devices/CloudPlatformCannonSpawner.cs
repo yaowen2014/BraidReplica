@@ -153,7 +153,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
             return defaultMoveDirection.x < 0f ? Vector2.left : Vector2.right;
         }
 
-        return muzzleTransform != null && muzzleTransform.right.x < 0f ? Vector2.left : Vector2.right;
+        return CannonFacingUtility.GetWorldRight(muzzleTransform).x < 0f ? Vector2.left : Vector2.right;
     }
 
     private void SyncSpawnedPlatformPresence(int targetCount)
@@ -259,7 +259,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
 
     private void ResolveReferences()
     {
-        muzzleTransform = muzzleTransform != null ? muzzleTransform : transform.Find("Barrel/Muzzle");
+        muzzleTransform = muzzleTransform != null ? muzzleTransform : CannonFacingUtility.FindMuzzleTransform(transform);
         fuseController = fuseController != null ? fuseController : GetComponent<CannonFuseController>();
     }
 
