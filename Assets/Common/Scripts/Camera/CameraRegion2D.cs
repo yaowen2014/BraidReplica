@@ -14,10 +14,10 @@ public sealed class CameraRegion2D : MonoBehaviour
     [SerializeField] private CameraRegionTransitionRule enterFromRightRule;
     [SerializeField] private CameraRegionTransitionRule exitToLeftRule;
     [SerializeField] private CameraRegionTransitionRule exitToRightRule;
+    [SerializeField, Min(0f)] private float enterFromLeftActivationOffset;
     [SerializeField, Min(0f)] private float enterFromLeftPlayerOffset;
     [SerializeField, Min(0.01f)] private float transitionDuration = 0.75f;
     [SerializeField] private CameraRegionEaseType transitionEaseType = CameraRegionEaseType.EaseInOut;
-    [SerializeField] private CameraRegionLockMode lockModeAfterTransition = CameraRegionLockMode.None;
     [SerializeField] private Color gizmoColor = new Color(0.35f, 0.8f, 1f, 0.18f);
 
     public string RegionId => regionId;
@@ -31,10 +31,10 @@ public sealed class CameraRegion2D : MonoBehaviour
     public CameraRegionTransitionRule EnterFromRightRule => enterFromRightRule;
     public CameraRegionTransitionRule ExitToLeftRule => exitToLeftRule;
     public CameraRegionTransitionRule ExitToRightRule => exitToRightRule;
+    public float EnterFromLeftActivationOffset => enterFromLeftActivationOffset;
     public float EnterFromLeftPlayerOffset => enterFromLeftPlayerOffset;
     public float TransitionDuration => transitionDuration;
     public CameraRegionEaseType TransitionEaseType => transitionEaseType;
-    public CameraRegionLockMode LockModeAfterTransition => lockModeAfterTransition;
 
     public bool Contains(Vector3 worldPosition)
     {
@@ -77,6 +77,11 @@ public sealed class CameraRegion2D : MonoBehaviour
         {
             enterFromLeftPlayerOffset = 0f;
         }
+
+        enterFromLeftActivationOffset = Mathf.Clamp(
+            enterFromLeftActivationOffset,
+            0f,
+            rightBound - leftBound);
     }
 
     private void OnDrawGizmos()

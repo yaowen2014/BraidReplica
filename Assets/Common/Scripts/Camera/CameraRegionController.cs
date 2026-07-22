@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Camera))]
@@ -16,7 +17,8 @@ public sealed class CameraRegionController : MonoBehaviour
     [SerializeField] private bool autoResolveTarget = true;
     [SerializeField] private bool autoFindRegions = true;
     [SerializeField] private List<CameraRegion2D> regions = new();
-    [SerializeField] private float lockReleasePadding = 0.1f;
+    [FormerlySerializedAs("panToRegionLeftSpeed")]
+    [SerializeField, Min(0.01f)] private float panTransitionSpeed = 10f;
     [SerializeField] private float recenterCompleteThreshold = 0.05f;
 
     private Camera cachedCamera;
@@ -28,16 +30,16 @@ public sealed class CameraRegionController : MonoBehaviour
     private CameraRegion2D currentRegion;
     private CameraRegion2D previousRegion;
     private CameraRegionControllerState currentState;
-    private float transitionStartX;
     private float transitionTargetX;
-    private float transitionElapsed;
     private float transitionClampMinX;
     private float transitionClampMaxX;
     private float smoothDampVelocity;
     private HorizontalTransitionDirection transitionDirection;
+    private bool smoothFollowAfterTransition;
 
     public CameraRegionControllerState CurrentState => currentState;
     public CameraRegion2D CurrentRegion => currentRegion;
+    public float CurrentTransitionTargetX => transitionTargetX;
 
     private void Awake()
     {
@@ -66,7 +68,7 @@ public sealed class CameraRegionController : MonoBehaviour
 
         var targetPosition = target.position;
         var playerDeltaX = hasPreviousTargetPosition ? targetPosition.x - previousTargetPosition.x : 0f;
-        var resolvedRegion = ResolveCurrentRegion(targetPosition);
+        var resolvedRegion = ResolveCurrentRegion(targetPosition, playerDeltaX);
 
         if (resolvedRegion != currentRegion)
         {
@@ -79,7 +81,7 @@ public sealed class CameraRegionController : MonoBehaviour
             return;
         }
 
-        var nextX = ComputeNextCameraX(targetPosition.x);
+        var nextX = ComputeNextCameraX(targetPosition.x, playerDeltaX);
         transform.position = new Vector3(nextX, fixedY, fixedZ);
 
         previousTargetPosition = targetPosition;
@@ -127,7 +129,7 @@ public sealed class CameraRegionController : MonoBehaviour
         return true;
     }
 
-    private CameraRegion2D ResolveCurrentRegion(Vector3 targetPosition)
+    private CameraRegion2D ResolveCurrentRegion(Vector3 targetPosition, float playerDeltaX)
     {
         CameraRegion2D best = null;
 
@@ -140,6 +142,11 @@ public sealed class CameraRegionController : MonoBehaviour
             }
 
             if (!region.Contains(targetPosition))
+            {
+                continue;
+            }
+
+            if (IsWaitingForLeftEntryActivation(region, targetPosition.x, playerDeltaX))
             {
                 continue;
             }
@@ -161,6 +168,15 @@ public sealed class CameraRegionController : MonoBehaviour
         }
 
         return ResolveNearestRegion(targetPosition.x);
+    }
+
+    private bool IsWaitingForLeftEntryActivation(CameraRegion2D region, float playerX, float playerDeltaX)
+    {
+        const float movementEpsilon = 0.001f;
+        return region != currentRegion
+               && playerDeltaX > movementEpsilon
+               && region.EnterFromLeftActivationOffset > 0f
+               && playerX < region.LeftBound + region.EnterFromLeftActivationOffset;
     }
 
     private static bool IsBetterContainedRegion(CameraRegion2D candidate, CameraRegion2D currentBest)
@@ -234,6 +250,7 @@ public sealed class CameraRegionController : MonoBehaviour
         previousRegion = currentRegion;
         currentRegion = nextRegion;
         smoothDampVelocity = 0f;
+        smoothFollowAfterTransition = false;
 
         if (currentRegion == null)
         {
@@ -292,7 +309,7 @@ public sealed class CameraRegionController : MonoBehaviour
             case HorizontalTransitionDirection.Right:
                 if (currentRegion.EnterFromLeftRule == CameraRegionTransitionRule.AlignRegionLeft)
                 {
-                    BeginPanToRegionLeft(currentRegion, target.position.x);
+                    BeginPanToRegion();
                     return true;
                 }
 
@@ -301,13 +318,13 @@ public sealed class CameraRegionController : MonoBehaviour
             case HorizontalTransitionDirection.Left:
                 if (previousRegion != null && previousRegion.ExitToLeftRule == CameraRegionTransitionRule.RecenterPlayer)
                 {
-                    BeginRecenterToPlayer();
+                    BeginPanToRegion();
                     return true;
                 }
 
                 if (currentRegion.EnterFromRightRule == CameraRegionTransitionRule.RecenterPlayer)
                 {
-                    BeginRecenterToPlayer();
+                    BeginPanToRegion();
                     return true;
                 }
 
@@ -318,26 +335,15 @@ public sealed class CameraRegionController : MonoBehaviour
         }
     }
 
-    private void BeginPanToRegionLeft(CameraRegion2D region, float playerEnterX)
+    private void BeginPanToRegion()
     {
-        currentState = CameraRegionControllerState.PanToRegionLeft;
-        transitionStartX = transform.position.x;
-        ComputePanTransitionClampRange(region);
-        transitionTargetX = ClampCameraToTransitionRange(ComputeRegionEntryCameraX(region, playerEnterX));
-        transitionElapsed = 0f;
-        smoothDampVelocity = 0f;
-    }
-
-    private void BeginRecenterToPlayer()
-    {
-        currentState = CameraRegionControllerState.RecenterToPlayer;
-        transitionStartX = transform.position.x;
+        currentState = CameraRegionControllerState.PanToRegion;
+        ComputePanTransitionClampRange(currentRegion);
         transitionTargetX = ComputeClampedFollowX(currentRegion, target.position.x);
-        transitionElapsed = 0f;
         smoothDampVelocity = 0f;
     }
 
-    private float ComputeNextCameraX(float playerX)
+    private float ComputeNextCameraX(float playerX, float playerDeltaX)
     {
         if (currentRegion == null)
         {
@@ -346,125 +352,63 @@ public sealed class CameraRegionController : MonoBehaviour
 
         switch (currentState)
         {
-            case CameraRegionControllerState.PanToRegionLeft:
-                return UpdatePanToRegionLeft();
-
-            case CameraRegionControllerState.LeftEdgeLocked:
-                return UpdateLeftEdgeLocked(playerX);
-
-            case CameraRegionControllerState.RecenterToPlayer:
-                return UpdateRecenterToPlayer(playerX);
+            case CameraRegionControllerState.PanToRegion:
+                return UpdatePanToRegion(playerX, playerDeltaX);
 
             default:
                 return UpdateBoundedFollow(playerX);
         }
     }
 
-    private float UpdatePanToRegionLeft()
+    private float UpdatePanToRegion(float playerX, float playerDeltaX)
     {
-        transitionElapsed += Time.deltaTime;
-        var duration = Mathf.Max(0.01f, currentRegion.TransitionDuration);
+        transitionTargetX = ComputeClampedFollowX(currentRegion, playerX);
+        var nextX = Mathf.MoveTowards(
+            transform.position.x,
+            transitionTargetX,
+            panTransitionSpeed * Time.deltaTime);
+        nextX = ClampCameraToTransitionRange(nextX);
 
-        if (currentRegion.TransitionEaseType == CameraRegionEaseType.SmoothDamp)
+        if (Mathf.Abs(playerDeltaX) <= 0.001f && Mathf.Abs(nextX - transitionTargetX) <= recenterCompleteThreshold)
         {
-            var nextX = Mathf.SmoothDamp(
-                transform.position.x,
-                transitionTargetX,
-                ref smoothDampVelocity,
-                duration,
-                Mathf.Infinity,
-                Time.deltaTime);
-
-            if (Mathf.Abs(nextX - transitionTargetX) <= recenterCompleteThreshold)
-            {
-                return CompletePanToRegionLeft();
-            }
-
-            return ClampCameraToTransitionRange(nextX);
-        }
-
-        var t = Mathf.Clamp01(transitionElapsed / duration);
-        var eased = ApplyEase(t, currentRegion.TransitionEaseType);
-        var next = Mathf.Lerp(transitionStartX, transitionTargetX, eased);
-        if (t >= 1f)
-        {
-            return CompletePanToRegionLeft();
-        }
-
-        return ClampCameraToTransitionRange(next);
-    }
-
-    private float CompletePanToRegionLeft()
-    {
-        transitionElapsed = 0f;
-        transitionStartX = transitionTargetX;
-        smoothDampVelocity = 0f;
-
-        if (currentRegion.LockModeAfterTransition == CameraRegionLockMode.LeftEdgeLocked)
-        {
-            currentState = CameraRegionControllerState.LeftEdgeLocked;
-            return ClampCameraToTransitionRange(transitionTargetX);
-        }
-
-        currentState = DeriveFollowState(ComputeClampedFollowX(currentRegion, target.position.x), currentRegion);
-        return ClampCameraToRegion(transitionTargetX, currentRegion);
-    }
-
-    private float UpdateLeftEdgeLocked(float playerX)
-    {
-        var lockedX = ClampCameraToTransitionRange(transitionTargetX);
-        var unclampedFollowX = ComputeClampedFollowX(currentRegion, playerX);
-        if (unclampedFollowX > GetMinCenterX(currentRegion) + lockReleasePadding)
-        {
-            currentState = DeriveFollowState(unclampedFollowX, currentRegion);
-            return unclampedFollowX;
-        }
-
-        return lockedX;
-    }
-
-    private float UpdateRecenterToPlayer(float playerX)
-    {
-        transitionElapsed += Time.deltaTime;
-        var desiredX = ComputeClampedFollowX(currentRegion, playerX);
-        transitionTargetX = desiredX;
-        var duration = Mathf.Max(0.01f, currentRegion.TransitionDuration);
-        float nextX;
-
-        if (currentRegion.TransitionEaseType == CameraRegionEaseType.SmoothDamp)
-        {
-            nextX = Mathf.SmoothDamp(
-                transform.position.x,
-                desiredX,
-                ref smoothDampVelocity,
-                duration,
-                Mathf.Infinity,
-                Time.deltaTime);
-        }
-        else
-        {
-            var distanceFromStart = Mathf.Abs(desiredX - transitionStartX);
-            var speed = distanceFromStart <= 0.001f ? 1000f : distanceFromStart / duration;
-            nextX = Mathf.MoveTowards(transform.position.x, desiredX, speed * Time.deltaTime);
-        }
-
-        nextX = ClampCameraToRegion(nextX, currentRegion);
-        if (Mathf.Abs(nextX - desiredX) <= recenterCompleteThreshold)
-        {
-            currentState = DeriveFollowState(desiredX, currentRegion);
-            transitionElapsed = 0f;
-            transitionStartX = nextX;
-            smoothDampVelocity = 0f;
-            return desiredX;
+            return CompletePanToRegion(nextX);
         }
 
         return nextX;
+    }
+
+    private float CompletePanToRegion(float currentX)
+    {
+        smoothDampVelocity = 0f;
+        smoothFollowAfterTransition = true;
+        currentState = DeriveFollowState(ComputeClampedFollowX(currentRegion, target.position.x), currentRegion);
+        return ClampCameraToRegion(currentX, currentRegion);
     }
 
     private float UpdateBoundedFollow(float playerX)
     {
         var followX = ComputeClampedFollowX(currentRegion, playerX);
         currentState = DeriveFollowState(followX, currentRegion);
+
+        if (smoothFollowAfterTransition)
+        {
+            var nextX = Mathf.SmoothDamp(
+                transform.position.x,
+                followX,
+                ref smoothDampVelocity,
+                Mathf.Max(0.01f, currentRegion.TransitionDuration),
+                Mathf.Infinity,
+                Time.deltaTime);
+            nextX = ClampCameraToRegion(nextX, currentRegion);
+            if (Mathf.Abs(nextX - followX) <= recenterCompleteThreshold)
+            {
+                smoothFollowAfterTransition = false;
+                smoothDampVelocity = 0f;
+            }
+
+            return nextX;
+        }
+
         return followX;
     }
 
@@ -490,12 +434,6 @@ public sealed class CameraRegionController : MonoBehaviour
         }
 
         return Mathf.Clamp(playerX, minCenterX, maxCenterX);
-    }
-
-    private float ComputeRegionEntryCameraX(CameraRegion2D region, float playerEnterX)
-    {
-        var desiredLeftEdgeX = playerEnterX - region.EnterFromLeftPlayerOffset;
-        return desiredLeftEdgeX + GetHalfViewWidth();
     }
 
     private void ComputePanTransitionClampRange(CameraRegion2D region)
@@ -558,30 +496,11 @@ public sealed class CameraRegionController : MonoBehaviour
         return cachedCamera.orthographicSize * cachedCamera.aspect;
     }
 
-    private static float ApplyEase(float t, CameraRegionEaseType easeType)
-    {
-        switch (easeType)
-        {
-            case CameraRegionEaseType.EaseOut:
-                return 1f - Mathf.Pow(1f - t, 3f);
-
-            case CameraRegionEaseType.EaseInOut:
-                return t < 0.5f
-                    ? 4f * t * t * t
-                    : 1f - Mathf.Pow(-2f * t + 2f, 3f) * 0.5f;
-
-            case CameraRegionEaseType.Linear:
-            case CameraRegionEaseType.SmoothDamp:
-            default:
-                return t;
-        }
-    }
-
     private void OnValidate()
     {
-        if (lockReleasePadding < 0f)
+        if (panTransitionSpeed < 0.01f)
         {
-            lockReleasePadding = 0f;
+            panTransitionSpeed = 0.01f;
         }
 
         if (recenterCompleteThreshold < 0.001f)
