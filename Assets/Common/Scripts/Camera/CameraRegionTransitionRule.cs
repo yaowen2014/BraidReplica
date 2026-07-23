@@ -6,5 +6,7 @@ public enum CameraRegionTransitionRule
     AlignRegionRight = 3,
     RecenterPlayer = 4,
     CustomAnchor = 5,
-    KeepCurrentCamera = 6
+    KeepCurrentCamera = 6,
+    AlignRegionBottom = 7,
+    AlignRegionTop = 8
 }

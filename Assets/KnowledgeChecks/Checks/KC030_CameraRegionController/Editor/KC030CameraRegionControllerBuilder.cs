@@ -45,9 +45,9 @@ public static class KC030CameraRegionControllerBuilder
         ConfigureCameraTarget(player);
         CreateCameraStateDebugUi();
 
-        CreateGround("Ground_Main", new Vector3(31f, -3f, 0f), new Vector3(124f, 1f, 1f));
+        CreateGround("Ground_Main", new Vector3(51.5f, -3f, 0f), new Vector3(165f, 1f, 1f));
         CreateGround("Left_Boundary", new Vector3(-31f, -0.25f, 0f), new Vector3(1f, 8f, 1f));
-        CreateGround("Right_Boundary", new Vector3(93f, -0.25f, 0f), new Vector3(1f, 8f, 1f));
+        CreateGround("Right_Boundary", new Vector3(134f, -0.25f, 0f), new Vector3(1f, 8f, 1f));
 
         CreateGround("Start_Ledge", new Vector3(-22f, -0.2f, 0f), new Vector3(6f, 0.75f, 1f));
         CreateGround("Region_B_Arch_Left", new Vector3(-8.97f, 1.51f, 0f), new Vector3(1f, 5.4f, 1f));
@@ -57,6 +57,9 @@ public static class KC030CameraRegionControllerBuilder
         CreateGround("Narrow_Chamber_Left", new Vector3(34f, -0.2f, 0f), new Vector3(1f, 6f, 1f));
         CreateGround("Narrow_Chamber_Right", new Vector3(42f, -0.2f, 0f), new Vector3(1f, 6f, 1f));
         CreateGround("Narrow_Chamber_Roof", new Vector3(38f, 2.3f, 0f), new Vector3(10f, 1f, 1f));
+        CreateOneWayPlatform("Vertical_Test_LowerPlatform", new Vector3(114f, 3.5f, 0f), new Vector3(8f, 0.45f, 1f));
+        CreateOneWayPlatform("Vertical_Test_UpperPlatform", new Vector3(114f, 9.5f, 0f), new Vector3(8f, 0.45f, 1f));
+        CreateOneWayPlatform("Vertical_Test_TopPlatform", new Vector3(114f, 15.5f, 0f), new Vector3(8f, 0.45f, 1f));
 
         CreateColorBand("Band_Start", new Vector3(-9f, -1.35f, 0f), new Vector2(40f, 0.55f), new Color(0.25f, 0.55f, 0.82f, 0.5f), -2);
         CreateColorBand("Band_EntryRoom", new Vector3(23f, -1.35f, 0f), new Vector2(20f, 0.55f), new Color(0.9f, 0.62f, 0.2f, 0.5f), -2);
@@ -64,6 +67,8 @@ public static class KC030CameraRegionControllerBuilder
         CreateColorBand("Band_OverlapBase", new Vector3(54f, -1.35f, 0f), new Vector2(22f, 0.55f), new Color(0.32f, 0.75f, 0.46f, 0.45f), -2);
         CreateColorBand("Band_OverlapPriority", new Vector3(53f, -0.5f, 0f), new Vector2(10f, 0.45f), new Color(1f, 0.2f, 0.55f, 0.55f), -1);
         CreateColorBand("Band_FastChain", new Vector3(79f, -1.35f, 0f), new Vector2(24f, 0.55f), new Color(0.76f, 0.38f, 0.95f, 0.45f), -2);
+        CreateColorBand("Band_VerticalLower", new Vector3(114f, -1.35f, 0f), new Vector2(28f, 0.55f), new Color(0.2f, 0.78f, 0.88f, 0.5f), -2);
+        CreateColorBand("Band_VerticalOverlap", new Vector3(130f, -1.35f, 0f), new Vector2(8f, 0.45f), new Color(1f, 0.62f, 0.2f, 0.62f), -1);
 
         CreateRegion(
             "Region_A_Start",
@@ -178,6 +183,94 @@ public static class KC030CameraRegionControllerBuilder
             transitionDuration: 0.5f,
             easeType: CameraRegionEaseType.Linear);
 
+        CreateRegion(
+            "Region_I_VerticalLower",
+            leftBound: 100f,
+            rightBound: 128f,
+            priority: 0,
+            enterFromLeftRule: CameraRegionTransitionRule.AlignRegionLeft,
+            enterFromRightRule: CameraRegionTransitionRule.None,
+            exitToLeftRule: CameraRegionTransitionRule.None,
+            exitToRightRule: CameraRegionTransitionRule.None,
+            enterFromLeftActivationOffset: 0f,
+            enterFromLeftPlayerOffset: 0f,
+            transitionDuration: 0.75f,
+            easeType: CameraRegionEaseType.Linear,
+            useVerticalBounds: true,
+            topBound: 7f,
+            bottomBound: -3f,
+            enterFromTopRule: CameraRegionTransitionRule.AlignRegionTop,
+            exitToTopRule: CameraRegionTransitionRule.RecenterPlayer);
+
+        CreateRegion(
+            "Region_J_VerticalUpper",
+            leftBound: 100f,
+            rightBound: 128f,
+            priority: 0,
+            enterFromLeftRule: CameraRegionTransitionRule.None,
+            enterFromRightRule: CameraRegionTransitionRule.None,
+            exitToLeftRule: CameraRegionTransitionRule.None,
+            exitToRightRule: CameraRegionTransitionRule.None,
+            enterFromLeftActivationOffset: 0f,
+            enterFromLeftPlayerOffset: 0f,
+            transitionDuration: 0.75f,
+            easeType: CameraRegionEaseType.Linear,
+            useVerticalBounds: true,
+            topBound: 20f,
+            bottomBound: 7f,
+            enterFromBottomRule: CameraRegionTransitionRule.AlignRegionBottom,
+            exitToBottomRule: CameraRegionTransitionRule.RecenterPlayer,
+            enterFromBottomActivationOffset: 1f,
+            enterFromTopActivationOffset: 1f);
+
+        CreateRegion(
+            "Region_K_VerticalOverlapLower",
+            leftBound: 128f,
+            rightBound: 146f,
+            priority: 0,
+            enterFromLeftRule: CameraRegionTransitionRule.None,
+            enterFromRightRule: CameraRegionTransitionRule.None,
+            exitToLeftRule: CameraRegionTransitionRule.None,
+            exitToRightRule: CameraRegionTransitionRule.None,
+            enterFromLeftActivationOffset: 0f,
+            enterFromLeftPlayerOffset: 0f,
+            transitionDuration: 0.75f,
+            easeType: CameraRegionEaseType.Linear,
+            useVerticalBounds: true,
+            topBound: 9f,
+            bottomBound: -3f);
+
+        CreateRegion(
+            "Region_L_VerticalOverlapUpper",
+            leftBound: 128f,
+            rightBound: 146f,
+            priority: 100,
+            enterFromLeftRule: CameraRegionTransitionRule.None,
+            enterFromRightRule: CameraRegionTransitionRule.None,
+            exitToLeftRule: CameraRegionTransitionRule.None,
+            exitToRightRule: CameraRegionTransitionRule.None,
+            enterFromLeftActivationOffset: 0f,
+            enterFromLeftPlayerOffset: 0f,
+            transitionDuration: 0.75f,
+            easeType: CameraRegionEaseType.Linear,
+            useVerticalBounds: true,
+            topBound: 17f,
+            bottomBound: 5f);
+
+        CreateRegion(
+            "Region_M_ReturnFixedY",
+            leftBound: 146f,
+            rightBound: 165f,
+            priority: 0,
+            enterFromLeftRule: CameraRegionTransitionRule.AlignRegionLeft,
+            enterFromRightRule: CameraRegionTransitionRule.None,
+            exitToLeftRule: CameraRegionTransitionRule.None,
+            exitToRightRule: CameraRegionTransitionRule.None,
+            enterFromLeftActivationOffset: 0f,
+            enterFromLeftPlayerOffset: 0f,
+            transitionDuration: 0.75f,
+            easeType: CameraRegionEaseType.Linear);
+
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
 
@@ -248,7 +341,7 @@ public static class KC030CameraRegionControllerBuilder
         panelRect.anchorMax = new Vector2(0f, 1f);
         panelRect.pivot = new Vector2(0f, 1f);
         panelRect.anchoredPosition = new Vector2(16f, -16f);
-        panelRect.sizeDelta = new Vector2(360f, 52f);
+        panelRect.sizeDelta = new Vector2(460f, 52f);
         var panelImage = panelObject.GetComponent<Image>();
         panelImage.color = new Color(0.08f, 0.1f, 0.13f, 0.88f);
         panelImage.raycastTarget = false;
@@ -294,12 +387,37 @@ public static class KC030CameraRegionControllerBuilder
         markerLabel.verticalOverflow = VerticalWrapMode.Truncate;
         markerLabel.raycastTarget = false;
 
+        var horizontalMarkerObject = new GameObject("TransitionTargetHorizontalMarker", typeof(RectTransform), typeof(Image));
+        horizontalMarkerObject.transform.SetParent(canvasObject.transform, false);
+        var horizontalMarkerRect = horizontalMarkerObject.GetComponent<RectTransform>();
+        horizontalMarkerRect.anchorMin = new Vector2(0f, 0.5f);
+        horizontalMarkerRect.anchorMax = new Vector2(1f, 0.5f);
+        horizontalMarkerRect.pivot = new Vector2(0.5f, 0.5f);
+        horizontalMarkerRect.sizeDelta = new Vector2(0f, 4f);
+        var horizontalMarkerImage = horizontalMarkerObject.GetComponent<Image>();
+        horizontalMarkerImage.color = new Color(1f, 0.7f, 0.2f, 0.9f);
+        horizontalMarkerImage.raycastTarget = false;
+
+        var horizontalLabelObject = new GameObject("TargetYLabel", typeof(RectTransform), typeof(Text));
+        horizontalLabelObject.transform.SetParent(horizontalMarkerObject.transform, false);
+        var horizontalLabel = horizontalLabelObject.GetComponent<Text>();
+        horizontalLabel.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        horizontalLabel.fontSize = 16;
+        horizontalLabel.fontStyle = FontStyle.Bold;
+        horizontalLabel.alignment = TextAnchor.MiddleRight;
+        horizontalLabel.color = new Color(1f, 0.7f, 0.2f, 1f);
+        horizontalLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+        horizontalLabel.verticalOverflow = VerticalWrapMode.Truncate;
+        horizontalLabel.raycastTarget = false;
+
         canvasObject.AddComponent<CameraRegionControllerDebugUI>().Configure(
             controller,
             stateText,
             canvasObject.GetComponent<RectTransform>(),
             markerRect,
-            markerLabel);
+            horizontalMarkerRect,
+            markerLabel,
+            horizontalLabel);
     }
 
     private static void CreateRegion(
@@ -315,7 +433,16 @@ public static class KC030CameraRegionControllerBuilder
         float enterFromLeftPlayerOffset,
         float transitionDuration,
         CameraRegionEaseType easeType,
-        Vector3? regionObjectPosition = null)
+        Vector3? regionObjectPosition = null,
+        bool useVerticalBounds = false,
+        float topBound = 8f,
+        float bottomBound = -8f,
+        CameraRegionTransitionRule enterFromBottomRule = CameraRegionTransitionRule.None,
+        CameraRegionTransitionRule enterFromTopRule = CameraRegionTransitionRule.None,
+        CameraRegionTransitionRule exitToBottomRule = CameraRegionTransitionRule.None,
+        CameraRegionTransitionRule exitToTopRule = CameraRegionTransitionRule.None,
+        float enterFromBottomActivationOffset = 0f,
+        float enterFromTopActivationOffset = 0f)
     {
         var regionObject = new GameObject(name);
         regionObject.transform.position = regionObjectPosition
@@ -326,16 +453,22 @@ public static class KC030CameraRegionControllerBuilder
         serializedRegion.FindProperty("regionId").stringValue = name;
         serializedRegion.FindProperty("leftBound").floatValue = leftBound;
         serializedRegion.FindProperty("rightBound").floatValue = rightBound;
-        serializedRegion.FindProperty("useVerticalBounds").boolValue = false;
-        serializedRegion.FindProperty("topBound").floatValue = 8f;
-        serializedRegion.FindProperty("bottomBound").floatValue = -8f;
+        serializedRegion.FindProperty("useVerticalBounds").boolValue = useVerticalBounds;
+        serializedRegion.FindProperty("topBound").floatValue = topBound;
+        serializedRegion.FindProperty("bottomBound").floatValue = bottomBound;
         serializedRegion.FindProperty("priority").intValue = priority;
         serializedRegion.FindProperty("enterFromLeftRule").enumValueIndex = (int)enterFromLeftRule;
         serializedRegion.FindProperty("enterFromRightRule").enumValueIndex = (int)enterFromRightRule;
         serializedRegion.FindProperty("exitToLeftRule").enumValueIndex = (int)exitToLeftRule;
         serializedRegion.FindProperty("exitToRightRule").enumValueIndex = (int)exitToRightRule;
+        serializedRegion.FindProperty("enterFromBottomRule").enumValueIndex = (int)enterFromBottomRule;
+        serializedRegion.FindProperty("enterFromTopRule").enumValueIndex = (int)enterFromTopRule;
+        serializedRegion.FindProperty("exitToBottomRule").enumValueIndex = (int)exitToBottomRule;
+        serializedRegion.FindProperty("exitToTopRule").enumValueIndex = (int)exitToTopRule;
         serializedRegion.FindProperty("enterFromLeftActivationOffset").floatValue = enterFromLeftActivationOffset;
         serializedRegion.FindProperty("enterFromLeftPlayerOffset").floatValue = enterFromLeftPlayerOffset;
+        serializedRegion.FindProperty("enterFromBottomActivationOffset").floatValue = enterFromBottomActivationOffset;
+        serializedRegion.FindProperty("enterFromTopActivationOffset").floatValue = enterFromTopActivationOffset;
         serializedRegion.FindProperty("transitionDuration").floatValue = transitionDuration;
         serializedRegion.FindProperty("transitionEaseType").enumValueIndex = (int)easeType;
         serializedRegion.ApplyModifiedPropertiesWithoutUndo();
