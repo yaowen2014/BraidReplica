@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1880" height="1270" viewBox="0 0 1880 1270" role="img" aria-labelledby="title desc">
+  <title id="title">UV Displacement 图例：Color = (ΔU / 2 + 0.5, ΔV / 2 + 0.5, 0)</title>
+  <desc id="desc">以 0.5 为步长列出 UV 位移向量的 25 种组合，以及对应的 RGB 编码色值。</desc>
+  <rect width="1880" height="1270" fill="#0d1320"/>
+  <style>
+    .title { font: 700 42px Arial, 'Microsoft YaHei', sans-serif; fill: #f8fafc; }
+    .sub { font: 24px Arial, 'Microsoft YaHei', sans-serif; fill: #b9c7dc; }
+    .axis { font: 700 26px Arial, 'Microsoft YaHei', sans-serif; fill: #dbeafe; }
+    .cellA { font: 700 25px Arial, 'Microsoft YaHei', sans-serif; fill: #fff; stroke: #101827; stroke-width: 4px; paint-order: stroke; }
+    .cellB { font: 21px Arial, 'Microsoft YaHei', sans-serif; fill: #fff; stroke: #101827; stroke-width: 4px; paint-order: stroke; }
+    .note { font: 22px Arial, 'Microsoft YaHei', sans-serif; fill: #dbeafe; }
+    .small { font: 19px Arial, 'Microsoft YaHei', sans-serif; fill: #9fb0ca; }
+  </style>
+  <text x="70" y="75" class="title">D 面板图例：UV Displacement = (ΔU / 2 + 0.5, ΔV / 2 + 0.5, 0)</text>
+  <text x="70" y="116" class="sub">其中 ΔUV = f(UV) - UV。D 面板不显示最终采样位置，而是显示“当前位置被推向哪个方向、推了多少”。</text>
+  <text x="70" y="155" class="sub">数值换算：R = round(255 × (ΔU / 2 + 0.5))，G = round(255 × (ΔV / 2 + 0.5))，B = 0。</text>
+
+  <text x="1000" y="218" class="axis">ΔU（水平位移）→</text>
+  <text x="280" y="246" class="axis">-1.0</text><text x="585" y="246" class="axis">-0.5</text><text x="885" y="246" class="axis">0.0</text><text x="1180" y="246" class="axis">+0.5</text><text x="1480" y="246" class="axis">+1.0</text>
+  <text x="42" y="590" class="axis" transform="rotate(-90 42 590)">ΔV（垂直位移）→</text>
+  <text x="205" y="363" class="axis">+1.0</text><text x="205" y="533" class="axis">+0.5</text><text x="215" y="703" class="axis">0.0</text><text x="205" y="873" class="axis">-0.5</text><text x="205" y="1043" class="axis">-1.0</text>
+
+  <!-- Delta V = +1.0 -->
+  <g transform="translate(260 270)"><rect width="300" height="170" fill="#00ff00" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (-1.0, +1.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(0, 255, 0)</text></g>
+  <g transform="translate(560 270)"><rect width="300" height="170" fill="#40ff00" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (-0.5, +1.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(64, 255, 0)</text></g>
+  <g transform="translate(860 270)"><rect width="300" height="170" fill="#80ff00" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (0.0, +1.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(128, 255, 0)</text></g>
+  <g transform="translate(1160 270)"><rect width="300" height="170" fill="#bfff00" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (+0.5, +1.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(191, 255, 0)</text></g>
+  <g transform="translate(1460 270)"><rect width="300" height="170" fill="#ffff00" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (+1.0, +1.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(255, 255, 0)</text></g>
+  <!-- Delta V = +0.5 -->
+  <g transform="translate(260 440)"><rect width="300" height="170" fill="#00bf00" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (-1.0, +0.5)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(0, 191, 0)</text></g>
+  <g transform="translate(560 440)"><rect width="300" height="170" fill="#40bf00" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (-0.5, +0.5)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(64, 191, 0)</text></g>
+  <g transform="translate(860 440)"><rect width="300" height="170" fill="#80bf00" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (0.0, +0.5)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(128, 191, 0)</text></g>
+  <g transform="translate(1160 440)"><rect width="300" height="170" fill="#bfbf00" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (+0.5, +0.5)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(191, 191, 0)</text></g>
+  <g transform="translate(1460 440)"><rect width="300" height="170" fill="#ffbf00" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (+1.0, +0.5)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(255, 191, 0)</text></g>
+  <!-- Delta V = 0.0 -->
+  <g transform="translate(260 610)"><rect width="300" height="170" fill="#008000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (-1.0, 0.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(0, 128, 0)</text></g>
+  <g transform="translate(560 610)"><rect width="300" height="170" fill="#408000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (-0.5, 0.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(64, 128, 0)</text></g>
+  <g transform="translate(860 610)"><rect width="300" height="170" fill="#808000" stroke="#f8fafc" stroke-width="4"/><text x="150" y="66" text-anchor="middle" class="cellA">ΔUV = (0.0, 0.0)</text><text x="150" y="106" text-anchor="middle" class="cellB">RGB(128, 128, 0)</text><text x="150" y="142" text-anchor="middle" class="cellB">无位移 / 中性点</text></g>
+  <g transform="translate(1160 610)"><rect width="300" height="170" fill="#bf8000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (+0.5, 0.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(191, 128, 0)</text></g>
+  <g transform="translate(1460 610)"><rect width="300" height="170" fill="#ff8000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (+1.0, 0.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(255, 128, 0)</text></g>
+  <!-- Delta V = -0.5 -->
+  <g transform="translate(260 780)"><rect width="300" height="170" fill="#004000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (-1.0, -0.5)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(0, 64, 0)</text></g>
+  <g transform="translate(560 780)"><rect width="300" height="170" fill="#404000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (-0.5, -0.5)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(64, 64, 0)</text></g>
+  <g transform="translate(860 780)"><rect width="300" height="170" fill="#804000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (0.0, -0.5)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(128, 64, 0)</text></g>
+  <g transform="translate(1160 780)"><rect width="300" height="170" fill="#bf4000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (+0.5, -0.5)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(191, 64, 0)</text></g>
+  <g transform="translate(1460 780)"><rect width="300" height="170" fill="#ff4000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (+1.0, -0.5)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(255, 64, 0)</text></g>
+  <!-- Delta V = -1.0 -->
+  <g transform="translate(260 950)"><rect width="300" height="170" fill="#000000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (-1.0, -1.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(0, 0, 0)</text></g>
+  <g transform="translate(560 950)"><rect width="300" height="170" fill="#400000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (-0.5, -1.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(64, 0, 0)</text></g>
+  <g transform="translate(860 950)"><rect width="300" height="170" fill="#800000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (0.0, -1.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(128, 0, 0)</text></g>
+  <g transform="translate(1160 950)"><rect width="300" height="170" fill="#bf0000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (+0.5, -1.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(191, 0, 0)</text></g>
+  <g transform="translate(1460 950)"><rect width="300" height="170" fill="#ff0000" stroke="#f8fafc" stroke-width="3"/><text x="150" y="73" text-anchor="middle" class="cellA">ΔUV = (+1.0, -1.0)</text><text x="150" y="113" text-anchor="middle" class="cellB">RGB(255, 0, 0)</text></g>
+
+  <rect x="70" y="1160" width="1740" height="70" rx="12" fill="#172237" stroke="#334766"/>
+  <text x="100" y="1204" class="note">读图：ΔU = 0 对应 R = 128，右移越多越红、左移越多红色越暗；ΔV = 0 对应 G = 128，上移越多越绿、下移越多绿色越暗。</text>
+  <text x="100" y="1258" class="small">注意：Shader 使用 saturate；当 |ΔU| 或 |ΔV| 超过 1 时，红/绿通道会被钳制到 0 或 255，无法继续区分更大的位移。</text>
+</svg>
