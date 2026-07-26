@@ -17,6 +17,9 @@ public sealed class TimeRewindManager : MonoBehaviour
     [SerializeField] private Key alternateRewindKey = Key.RightShift;
     [SerializeField, Min(0.01f)] private float overlayFadeInDuration = 0.2f;
     [SerializeField, Min(0.01f)] private float overlayFadeOutDuration = 0.2f;
+    [SerializeField, Min(0.01f)] private float rewindVisualFadeInDuration = 0.16f;
+    [SerializeField, Min(0.01f)] private float rewindVisualFadeOutDuration = 0.24f;
+    [SerializeField, Min(0f)] private float playerRewindMovementEpsilon = 0.0001f;
 
     private readonly List<IRewindable> rewindables = new();
     private readonly List<long> timelineFrameIds = new();
@@ -26,9 +29,12 @@ public sealed class TimeRewindManager : MonoBehaviour
     private Text overlayText;
     private bool isRewinding;
     private bool isDeathFreezeActive;
+    private bool isPlayerStationaryDuringRewind;
     private int currentTimeSpeed;
+    private float rewindVisualIntensity;
     private int currentTimelineFrameIndex = -1;
     private long nextTimelineFrameId;
+    private PlayerController player;
 
     public static TimeRewindManager Instance { get; private set; }
 
@@ -38,6 +44,8 @@ public sealed class TimeRewindManager : MonoBehaviour
     public bool IsNormalTimeFlowActive => !IsWorldSimulationPaused;
     public bool IsTimeControlActive => IsWorldSimulationPaused;
     public int CurrentTimeSpeed => currentTimeSpeed;
+    public float RewindVisualIntensity => rewindVisualIntensity;
+    public bool IsPlayerStationaryDuringRewind => isRewinding && isPlayerStationaryDuringRewind;
     public int BufferCapacity => Mathf.Max(1, Mathf.CeilToInt(rewindDurationSeconds / Time.fixedDeltaTime));
     public bool IsRewindingFor(Component component) => isRewinding && !ShouldIgnore(component);
     public bool ShouldAdvanceWorldSimulation(Component component)
@@ -61,6 +69,7 @@ public sealed class TimeRewindManager : MonoBehaviour
         Instance = this;
         EnsureDeathFreezeController();
         EnsureOverlayUI();
+        UpdateRewindVisualState(immediate: true);
         UpdateOverlayVisuals();
     }
 
@@ -69,6 +78,7 @@ public sealed class TimeRewindManager : MonoBehaviour
         if (Instance == this)
         {
             Instance = null;
+            RewindFullscreenVisualState.Reset();
         }
     }
 
@@ -101,6 +111,7 @@ public sealed class TimeRewindManager : MonoBehaviour
             HandleTimeSpeedInput(keyboard);
         }
 
+        UpdateRewindVisualState();
         UpdateOverlayVisuals();
     }
 
@@ -113,6 +124,9 @@ public sealed class TimeRewindManager : MonoBehaviour
 
         isRewinding = shouldRewind;
         currentTimeSpeed = isRewinding ? DefaultTimeSpeed : 0;
+        // Wait for the first rewind simulation step to confirm that the player did not move.
+        // This prevents a one-frame distortion flash when rewind begins by restoring a new position.
+        isPlayerStationaryDuringRewind = false;
 
         for (var i = 0; i < rewindables.Count; i++)
         {
@@ -194,8 +208,12 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     private void ApplyTimeControlStep()
     {
+        var playerMovedDuringStep = false;
+        var checkedPlayerPosition = TryGetPlayerPosition(out _);
+
         if (currentTimeSpeed == 0)
         {
+            UpdatePlayerRewindMotionState(checkedPlayerPosition, playerMovedDuringStep);
             return;
         }
 
@@ -212,7 +230,11 @@ public sealed class TimeRewindManager : MonoBehaviour
                 }
 
                 currentTimelineFrameIndex--;
-                RestoreTimelineFrame(timelineFrameIds[currentTimelineFrameIndex], stepBackward: true);
+                RestoreTimelineFrameAndCheckPlayerMovement(
+                    timelineFrameIds[currentTimelineFrameIndex],
+                    stepBackward: true,
+                    ref checkedPlayerPosition,
+                    ref playerMovedDuringStep);
                 continue;
             }
 
@@ -223,8 +245,56 @@ public sealed class TimeRewindManager : MonoBehaviour
             }
 
             currentTimelineFrameIndex++;
-            RestoreTimelineFrame(timelineFrameIds[currentTimelineFrameIndex], stepBackward: false);
+            RestoreTimelineFrameAndCheckPlayerMovement(
+                timelineFrameIds[currentTimelineFrameIndex],
+                stepBackward: false,
+                ref checkedPlayerPosition,
+                ref playerMovedDuringStep);
         }
+
+        UpdatePlayerRewindMotionState(checkedPlayerPosition, playerMovedDuringStep);
+    }
+
+    private void RestoreTimelineFrameAndCheckPlayerMovement(
+        long frameId,
+        bool stepBackward,
+        ref bool checkedPlayerPosition,
+        ref bool playerMovedDuringStep)
+    {
+        var hasPlayerPositionBeforeRestore = TryGetPlayerPosition(out var playerPositionBeforeRestore);
+        RestoreTimelineFrame(frameId, stepBackward);
+        var hasPlayerPositionAfterRestore = TryGetPlayerPosition(out var playerPositionAfterRestore);
+
+        checkedPlayerPosition |= hasPlayerPositionBeforeRestore && hasPlayerPositionAfterRestore;
+        if (hasPlayerPositionBeforeRestore && hasPlayerPositionAfterRestore)
+        {
+            var movementThresholdSquared = playerRewindMovementEpsilon * playerRewindMovementEpsilon;
+            playerMovedDuringStep |= (playerPositionAfterRestore - playerPositionBeforeRestore).sqrMagnitude > movementThresholdSquared;
+        }
+    }
+
+    private void UpdatePlayerRewindMotionState(bool checkedPlayerPosition, bool playerMovedDuringStep)
+    {
+        // No player position is available until a scene has spawned its player. In that case,
+        // do not enable the visual effect because the stationary condition cannot be verified.
+        isPlayerStationaryDuringRewind = checkedPlayerPosition && !playerMovedDuringStep;
+    }
+
+    private bool TryGetPlayerPosition(out Vector3 position)
+    {
+        if (player == null)
+        {
+            player = FindFirstObjectByType<PlayerController>();
+        }
+
+        if (player == null || !player.gameObject.activeInHierarchy)
+        {
+            position = default;
+            return false;
+        }
+
+        position = player.transform.position;
+        return true;
     }
 
     private void HandleTimeSpeedInput(Keyboard keyboard)
@@ -337,7 +407,7 @@ public sealed class TimeRewindManager : MonoBehaviour
             overlayImage = overlayTransform.gameObject.AddComponent<Image>();
         }
 
-        overlayImage.color = new Color(0.35f, 0.35f, 0.35f, 0.6f);
+        overlayImage.color = new Color(0.35f, 0.35f, 0.35f, 0.06f);
         overlayImage.raycastTarget = false;
 
         var labelTransform = overlayTransform.Find("SpeedLabel");
@@ -380,6 +450,22 @@ public sealed class TimeRewindManager : MonoBehaviour
         var fadeStep = fadeDuration > 0.0001f ? Time.unscaledDeltaTime / fadeDuration : 1f;
         overlayCanvasGroup.alpha = Mathf.MoveTowards(overlayCanvasGroup.alpha, targetAlpha, fadeStep);
         overlayText.text = $"x {currentTimeSpeed}";
+    }
+
+    private void UpdateRewindVisualState(bool immediate = false)
+    {
+        var shouldShowDistortion = isRewinding && isPlayerStationaryDuringRewind;
+        var targetIntensity = shouldShowDistortion ? 1f : 0f;
+        var fadeDuration = shouldShowDistortion ? rewindVisualFadeInDuration : rewindVisualFadeOutDuration;
+        var fadeStep = immediate || fadeDuration <= 0.0001f
+            ? 1f
+            : Time.unscaledDeltaTime / fadeDuration;
+
+        rewindVisualIntensity = Mathf.MoveTowards(rewindVisualIntensity, targetIntensity, fadeStep);
+        RewindFullscreenVisualState.Set(
+            rewindVisualIntensity,
+            Mathf.Abs(currentTimeSpeed),
+            Time.unscaledTime);
     }
 
     private static Font LoadBuiltinFont()

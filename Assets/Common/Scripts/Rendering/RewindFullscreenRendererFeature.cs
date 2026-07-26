@@ -1,0 +1,258 @@
+using System;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.RenderGraphModule.Util;
+using UnityEngine.Rendering.Universal;
+
+/// <summary>
+/// Shared runtime state written by <see cref="TimeRewindManager"/> and consumed by the rewind post-process.
+/// </summary>
+public static class RewindFullscreenVisualState
+{
+    public static float Intensity { get; private set; }
+    public static float SpeedMagnitude { get; private set; }
+    public static float UnscaledTime { get; private set; }
+    public static bool IsVisible => Intensity > 0.0001f;
+
+    public static void Set(float intensity, float speedMagnitude, float unscaledTime)
+    {
+        Intensity = Mathf.Clamp01(intensity);
+        SpeedMagnitude = Mathf.Max(0f, speedMagnitude);
+        UnscaledTime = unscaledTime;
+    }
+
+    public static void Reset()
+    {
+        Intensity = 0f;
+        SpeedMagnitude = 0f;
+        UnscaledTime = 0f;
+    }
+}
+
+/// <summary>
+/// Applies the time-rewind distortion to the final world camera color target.
+/// Screen Space Overlay UI is rendered later by Unity and remains unaffected.
+/// </summary>
+public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
+{
+    [Serializable]
+    public sealed class SpeedProfile
+    {
+        [Min(0f)] public float horizontalAmplitude = 0.009f;
+        [Min(0f)] public float verticalAmplitude = 0.0015f;
+        [Min(0f)] public float waveSpeed = 1.1f;
+        [Range(0f, 1f)] public float desaturation = 0.62f;
+        [Range(0f, 1f)] public float coldTintStrength = 0.26f;
+    }
+
+    private static readonly int EffectIntensityId = Shader.PropertyToID("_EffectIntensity");
+    private static readonly int RewindTimeId = Shader.PropertyToID("_RewindTime");
+    private static readonly int HorizontalAmplitudeId = Shader.PropertyToID("_HorizontalAmplitude");
+    private static readonly int VerticalAmplitudeId = Shader.PropertyToID("_VerticalAmplitude");
+    private static readonly int WaveFrequencyId = Shader.PropertyToID("_WaveFrequency");
+    private static readonly int NoiseFrequencyId = Shader.PropertyToID("_NoiseFrequency");
+    private static readonly int WaveSpeedId = Shader.PropertyToID("_WaveSpeed");
+    private static readonly int DesaturationId = Shader.PropertyToID("_Desaturation");
+    private static readonly int ColdTintId = Shader.PropertyToID("_ColdTint");
+    private static readonly int ColdTintStrengthId = Shader.PropertyToID("_ColdTintStrength");
+    private static readonly int VignetteStrengthId = Shader.PropertyToID("_VignetteStrength");
+
+    [SerializeField] private Material material;
+    [SerializeField] private RenderPassEvent injectionPoint = RenderPassEvent.AfterRenderingPostProcessing;
+    [SerializeField, Min(0.1f)] private float waveFrequency = 5.5f;
+    [SerializeField, Min(0.1f)] private float noiseFrequency = 14f;
+    [SerializeField] private Color coldTint = new(0.72f, 0.82f, 0.9f, 1f);
+    [SerializeField, Range(0f, 1f)] private float vignetteStrength = 0.16f;
+    [SerializeField, Min(0.01f)] private float speedProfileTransitionDuration = 0.12f;
+    [SerializeField] private SpeedProfile speed1 = new();
+    [SerializeField] private SpeedProfile speed2 = new()
+    {
+        horizontalAmplitude = 0.021f,
+        verticalAmplitude = 0.0035f,
+        waveSpeed = 2f,
+        desaturation = 0.8f,
+        coldTintStrength = 0.42f
+    };
+
+    private RewindFullscreenPass pass;
+    private float smoothedSpeedBlend;
+    private float lastVisualStateTime = -1f;
+
+    public override void Create()
+    {
+        pass = new RewindFullscreenPass(name)
+        {
+            renderPassEvent = injectionPoint
+        };
+    }
+
+    public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
+    {
+        if (material == null || renderingData.cameraData.cameraType != CameraType.Game)
+        {
+            return;
+        }
+
+        if (!RewindFullscreenVisualState.IsVisible)
+        {
+            lastVisualStateTime = -1f;
+            return;
+        }
+
+        UpdateSpeedProfileBlend();
+        ApplyVisualStateToMaterial(smoothedSpeedBlend);
+        pass.renderPassEvent = injectionPoint;
+        pass.Setup(material);
+        renderer.EnqueuePass(pass);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        pass?.Dispose();
+        pass = null;
+    }
+
+    private void UpdateSpeedProfileBlend()
+    {
+        var targetBlend = Mathf.InverseLerp(1f, 2f, Mathf.Clamp(RewindFullscreenVisualState.SpeedMagnitude, 1f, 2f));
+        if (lastVisualStateTime < 0f)
+        {
+            smoothedSpeedBlend = targetBlend;
+        }
+        else
+        {
+            var deltaTime = Mathf.Max(0f, RewindFullscreenVisualState.UnscaledTime - lastVisualStateTime);
+            var step = speedProfileTransitionDuration <= 0.0001f ? 1f : deltaTime / speedProfileTransitionDuration;
+            smoothedSpeedBlend = Mathf.MoveTowards(smoothedSpeedBlend, targetBlend, step);
+        }
+
+        lastVisualStateTime = RewindFullscreenVisualState.UnscaledTime;
+    }
+
+    private void ApplyVisualStateToMaterial(float speedBlend)
+    {
+        var profile = InterpolateProfile(speed1, speed2, speedBlend);
+
+        material.SetFloat(EffectIntensityId, RewindFullscreenVisualState.Intensity);
+        material.SetFloat(RewindTimeId, RewindFullscreenVisualState.UnscaledTime);
+        material.SetFloat(HorizontalAmplitudeId, profile.horizontalAmplitude);
+        material.SetFloat(VerticalAmplitudeId, profile.verticalAmplitude);
+        material.SetFloat(WaveFrequencyId, waveFrequency);
+        material.SetFloat(NoiseFrequencyId, noiseFrequency);
+        material.SetFloat(WaveSpeedId, profile.waveSpeed);
+        material.SetFloat(DesaturationId, profile.desaturation);
+        material.SetColor(ColdTintId, coldTint);
+        material.SetFloat(ColdTintStrengthId, profile.coldTintStrength);
+        material.SetFloat(VignetteStrengthId, vignetteStrength);
+    }
+
+    private static SpeedProfile InterpolateProfile(SpeedProfile first, SpeedProfile second, float blend)
+    {
+        return new SpeedProfile
+        {
+            horizontalAmplitude = Mathf.Lerp(first.horizontalAmplitude, second.horizontalAmplitude, blend),
+            verticalAmplitude = Mathf.Lerp(first.verticalAmplitude, second.verticalAmplitude, blend),
+            waveSpeed = Mathf.Lerp(first.waveSpeed, second.waveSpeed, blend),
+            desaturation = Mathf.Lerp(first.desaturation, second.desaturation, blend),
+            coldTintStrength = Mathf.Lerp(first.coldTintStrength, second.coldTintStrength, blend)
+        };
+    }
+
+    private sealed class RewindFullscreenPass : ScriptableRenderPass
+    {
+        private Material material;
+
+#if URP_COMPATIBILITY_MODE
+        private RTHandle copiedColor;
+#endif
+
+        public RewindFullscreenPass(string featureName)
+        {
+            profilingSampler = new ProfilingSampler($"{featureName} Rewind Fullscreen Pass");
+        }
+
+        public void Setup(Material passMaterial)
+        {
+            material = passMaterial;
+        }
+
+#if URP_COMPATIBILITY_MODE
+#pragma warning disable CS0618
+        public override void OnCameraSetup(CommandBuffer cmd, ref RenderingData renderingData)
+        {
+            var descriptor = renderingData.cameraData.cameraTargetDescriptor;
+            descriptor.msaaSamples = 1;
+            descriptor.depthStencilFormat = GraphicsFormat.None;
+            RenderingUtils.ReAllocateHandleIfNeeded(
+                ref copiedColor,
+                descriptor,
+                FilterMode.Bilinear,
+                TextureWrapMode.Clamp,
+                name: "_RewindFullscreenColorCopy");
+        }
+
+        public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
+        {
+            if (material == null || copiedColor == null)
+            {
+                return;
+            }
+
+            var commandBuffer = CommandBufferPool.Get("Rewind Fullscreen Distortion");
+            using (new ProfilingScope(commandBuffer, profilingSampler))
+            {
+                var cameraColor = renderingData.cameraData.renderer.cameraColorTargetHandle;
+                Blitter.BlitCameraTexture(commandBuffer, cameraColor, copiedColor);
+                Blitter.BlitCameraTexture(commandBuffer, copiedColor, cameraColor, material, 0);
+            }
+
+            context.ExecuteCommandBuffer(commandBuffer);
+            CommandBufferPool.Release(commandBuffer);
+        }
+#pragma warning restore CS0618
+#endif
+
+        public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
+        {
+            if (material == null)
+            {
+                return;
+            }
+
+            var resources = frameData.Get<UniversalResourceData>();
+            var cameraData = frameData.Get<UniversalCameraData>();
+            if (cameraData.camera.cameraType != CameraType.Game || !resources.activeColorTexture.IsValid())
+            {
+                return;
+            }
+
+            var temporaryDescriptor = renderGraph.GetTextureDesc(resources.activeColorTexture);
+            temporaryDescriptor.name = "_RewindFullscreenColorCopy";
+            temporaryDescriptor.clearBuffer = false;
+
+            var colorCopy = renderGraph.CreateTexture(temporaryDescriptor);
+            renderGraph.AddBlitPass(
+                resources.activeColorTexture,
+                colorCopy,
+                Vector2.one,
+                Vector2.zero,
+                passName: "Copy Color For Rewind Distortion");
+
+            var parameters = new RenderGraphUtils.BlitMaterialParameters(
+                colorCopy,
+                resources.activeColorTexture,
+                material,
+                0);
+            renderGraph.AddBlitPass(parameters, "Rewind Fullscreen Distortion");
+        }
+
+        public void Dispose()
+        {
+#if URP_COMPATIBILITY_MODE
+            copiedColor?.Release();
+#endif
+        }
+    }
+}
