@@ -5,41 +5,17 @@ using UnityEngine;
 [RequireComponent(typeof(Collider2D))]
 public sealed class Collectible : MonoBehaviour
 {
-    // Retained only for compatibility with existing scenes and one-time legacy-save migration.
-    [SerializeField] private string collectibleId;
-    [SerializeField] private string levelId;
     [SerializeField] private string fragmentId;
     [SerializeField] private Collider2D triggerCollider;
     [SerializeField] private Rigidbody2D body;
     [SerializeField] private GameObject uncollectedVisualRoot;
     [SerializeField] private GameObject collectedVisualRoot;
     [SerializeField] private SpriteRenderer fragmentSpriteRenderer;
-    [SerializeField, HideInInspector] private string editorObjectKey;
 
     private bool isCollected;
 
     public string FragmentId => fragmentId?.Trim() ?? string.Empty;
-    public string CollectibleId => collectibleId?.Trim() ?? string.Empty;
-    public string LevelId => ResolveLevelId();
     public bool IsCollected => isCollected;
-
-    internal string EditorCollectibleId
-    {
-        get => collectibleId;
-        set => collectibleId = value?.Trim() ?? string.Empty;
-    }
-
-    internal string EditorLevelId
-    {
-        get => levelId;
-        set => levelId = value?.Trim() ?? string.Empty;
-    }
-
-    internal string EditorObjectKey
-    {
-        get => editorObjectKey;
-        set => editorObjectKey = value?.Trim() ?? string.Empty;
-    }
 
     private void Reset()
     {
@@ -58,11 +34,6 @@ public sealed class Collectible : MonoBehaviour
     {
         CollectibleSaveSlotContext.SlotChanged += HandleSlotChanged;
         FragmentStateRepository.FragmentStateChanged += HandleFragmentStateChanged;
-        if (!UsesFragmentSystem)
-        {
-            CollectibleRegistry.Register(this);
-        }
-
         RefreshFromRepository();
     }
 
@@ -70,15 +41,11 @@ public sealed class Collectible : MonoBehaviour
     {
         CollectibleSaveSlotContext.SlotChanged -= HandleSlotChanged;
         FragmentStateRepository.FragmentStateChanged -= HandleFragmentStateChanged;
-        CollectibleRegistry.Unregister(this);
     }
 
     private void OnValidate()
     {
-        collectibleId = collectibleId?.Trim() ?? string.Empty;
-        levelId = levelId?.Trim() ?? string.Empty;
         fragmentId = fragmentId?.Trim() ?? string.Empty;
-        editorObjectKey = editorObjectKey?.Trim() ?? string.Empty;
 
         AssignReferences();
         EnsureBodyReference();
@@ -87,7 +54,7 @@ public sealed class Collectible : MonoBehaviour
 #if UNITY_EDITOR
         if (!Application.isPlaying)
         {
-            CollectibleEditorUtility.SynchronizeEditorState(this);
+            ApplyEditorPreview();
         }
 #endif
     }
@@ -110,48 +77,27 @@ public sealed class Collectible : MonoBehaviour
             return;
         }
 
-        if (UsesFragmentSystem)
+        if (FragmentStateRepository.TryMarkCollected(FragmentId))
         {
-            if (FragmentStateRepository.TryMarkCollected(FragmentId))
-            {
-                RefreshFromRepository();
-            }
-
-            return;
+            RefreshFromRepository();
         }
-
-        if (!HasValidLegacyRuntimeConfiguration(true) || !CollectibleStateRepository.TryMarkCollected(LevelId, CollectibleId))
-        {
-            return;
-        }
-
-        isCollected = true;
-        ApplyLegacyVisualState();
     }
 
     public void RefreshFromRepository()
     {
-        if (UsesFragmentSystem)
-        {
-            RefreshFromFragmentRepository();
-            return;
-        }
-
-        if (!HasValidLegacyRuntimeConfiguration(true))
-        {
-            isCollected = false;
-            ApplyLegacyVisualState();
-            return;
-        }
-
-        isCollected = CollectibleStateRepository.IsCollected(LevelId, CollectibleId);
-        ApplyLegacyVisualState();
+        RefreshFromFragmentRepository();
     }
-
-    private bool UsesFragmentSystem => !string.IsNullOrWhiteSpace(FragmentId);
 
     private void RefreshFromFragmentRepository()
     {
+        if (string.IsNullOrWhiteSpace(FragmentId))
+        {
+            isCollected = false;
+            Debug.LogError($"[Collectible] Fragment collectible '{name}' is missing FragmentId.", this);
+            ApplyFragmentSafePlaceholder();
+            return;
+        }
+
         if (!FragmentStateRepository.TryGetDefinition(FragmentId, out var definition))
         {
             isCollected = false;
@@ -170,7 +116,7 @@ public sealed class Collectible : MonoBehaviour
 
     private void HandleFragmentStateChanged(FragmentStateChange change)
     {
-        if (UsesFragmentSystem && string.Equals(change.FragmentId, FragmentId, StringComparison.Ordinal))
+        if (string.Equals(change.FragmentId, FragmentId, StringComparison.Ordinal))
         {
             RefreshFromRepository();
         }
@@ -304,53 +250,26 @@ public sealed class Collectible : MonoBehaviour
         }
     }
 
-    private void ApplyLegacyVisualState()
+#if UNITY_EDITOR
+    private void ApplyEditorPreview()
     {
-        if (uncollectedVisualRoot != null)
+        if (string.IsNullOrWhiteSpace(FragmentId))
         {
-            uncollectedVisualRoot.SetActive(!isCollected);
+            ApplyFragmentSafePlaceholder();
+            return;
         }
 
-        if (collectedVisualRoot != null)
+        var collection = FragmentCollection.LoadDefault();
+        if (collection == null || !collection.TryGet(FragmentId, out var definition))
         {
-            collectedVisualRoot.SetActive(isCollected);
+            ApplyFragmentSafePlaceholder();
+            return;
         }
+
+        isCollected = false;
+        ApplyFragmentVisualState(definition);
     }
-
-    private bool HasValidLegacyRuntimeConfiguration(bool logErrors)
-    {
-        if (!string.IsNullOrWhiteSpace(CollectibleId) && !string.IsNullOrWhiteSpace(LevelId))
-        {
-            return true;
-        }
-
-        if (!logErrors)
-        {
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(CollectibleId))
-        {
-            Debug.LogError($"[Collectible] Legacy collectible '{name}' is missing CollectibleId and FragmentId.");
-        }
-
-        if (string.IsNullOrWhiteSpace(LevelId))
-        {
-            Debug.LogError($"[Collectible] Legacy collectible '{name}' is missing LevelId.");
-        }
-
-        return false;
-    }
-
-    private string ResolveLevelId()
-    {
-        if (!string.IsNullOrWhiteSpace(levelId))
-        {
-            return levelId.Trim();
-        }
-
-        return gameObject.scene.path?.Trim() ?? string.Empty;
-    }
+#endif
 
     private static PlayerController FindPlayer(Collider2D other)
     {

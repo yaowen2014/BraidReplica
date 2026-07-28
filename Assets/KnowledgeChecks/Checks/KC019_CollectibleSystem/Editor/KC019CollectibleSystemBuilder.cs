@@ -49,7 +49,7 @@ public static class KC019CollectibleSystemBuilder
         rigidbody.gravityScale = 0f;
         rigidbody.constraints = RigidbodyConstraints2D.FreezeRotation;
 
-        var collectible = root.AddComponent<Collectible>();
+        root.AddComponent<Collectible>();
 
         var uncollectedVisual = new GameObject("Visual_Uncollected");
         uncollectedVisual.transform.SetParent(root.transform, false);
@@ -67,14 +67,14 @@ public static class KC019CollectibleSystemBuilder
         CreateFrameBar("Right", collectedFrame.transform, new Vector3(0.38f, 0f, 0f), new Vector3(0.12f, 0.8f, 1f));
         collectedFrame.SetActive(false);
 
-        var serializedObject = new SerializedObject(collectible);
+        var serializedObject = new SerializedObject(root.GetComponent<Collectible>());
         serializedObject.FindProperty("triggerCollider").objectReferenceValue = collider;
         serializedObject.FindProperty("body").objectReferenceValue = rigidbody;
         serializedObject.FindProperty("uncollectedVisualRoot").objectReferenceValue = uncollectedVisual;
         serializedObject.FindProperty("collectedVisualRoot").objectReferenceValue = collectedFrame;
+        serializedObject.FindProperty("fragmentSpriteRenderer").objectReferenceValue = uncollectedRenderer;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
 
-        CollectibleEditorUtility.SynchronizeEditorState(collectible);
         var prefab = PrefabUtility.SaveAsPrefabAsset(root, CollectiblePrefabPath);
         Object.DestroyImmediate(root);
         return prefab;
@@ -97,9 +97,9 @@ public static class KC019CollectibleSystemBuilder
             true,
             new Color(0.2f, 0.67f, 1f, 1f));
 
-        CreateCollectible(collectiblePrefab, "Collectible_A_01", new Vector3(-4.5f, -1.6f, 0f));
-        CreateCollectible(collectiblePrefab, "Collectible_A_02", new Vector3(-1.25f, -1.6f, 0f));
-        CreateCollectible(collectiblePrefab, "Collectible_A_03", new Vector3(3.5f, -1.6f, 0f));
+        CreateCollectible(collectiblePrefab, "Collectible_A_01", new Vector3(-4.5f, -1.6f, 0f), "fragment_001");
+        CreateCollectible(collectiblePrefab, "Collectible_A_02", new Vector3(-1.25f, -1.6f, 0f), "fragment_002");
+        CreateCollectible(collectiblePrefab, "Collectible_A_03", new Vector3(3.5f, -1.6f, 0f), "fragment_003");
 
         ConfigureCameraTarget(player);
         EditorSceneManager.SaveScene(scene, SceneAPath);
@@ -122,8 +122,8 @@ public static class KC019CollectibleSystemBuilder
             true,
             new Color(0.96f, 0.76f, 0.22f, 1f));
 
-        CreateCollectible(collectiblePrefab, "Collectible_B_01", new Vector3(-2.75f, -1.6f, 0f));
-        CreateCollectible(collectiblePrefab, "Collectible_B_02", new Vector3(2.25f, -1.6f, 0f));
+        CreateCollectible(collectiblePrefab, "Collectible_B_01", new Vector3(-2.75f, -1.6f, 0f), "fragment_004");
+        CreateCollectible(collectiblePrefab, "Collectible_B_02", new Vector3(2.25f, -1.6f, 0f), "fragment_005");
 
         ConfigureCameraTarget(player);
         EditorSceneManager.SaveScene(scene, SceneBPath);
@@ -147,14 +147,16 @@ public static class KC019CollectibleSystemBuilder
         return player;
     }
 
-    private static void CreateCollectible(GameObject collectiblePrefab, string name, Vector3 position)
+    private static void CreateCollectible(GameObject collectiblePrefab, string name, Vector3 position, string fragmentId)
     {
         var collectibleObject = (GameObject)PrefabUtility.InstantiatePrefab(collectiblePrefab);
         collectibleObject.name = name;
         collectibleObject.transform.position = position;
 
-        var collectible = collectibleObject.GetComponent<Collectible>();
-        CollectibleEditorUtility.SynchronizeEditorState(collectible);
+        var serializedObject = new SerializedObject(collectibleObject.GetComponent<Collectible>());
+        serializedObject.FindProperty("fragmentId").stringValue = fragmentId;
+        serializedObject.ApplyModifiedPropertiesWithoutUndo();
+
     }
 
     private static void CreateFrameBar(string name, Transform parent, Vector3 localPosition, Vector3 localScale)

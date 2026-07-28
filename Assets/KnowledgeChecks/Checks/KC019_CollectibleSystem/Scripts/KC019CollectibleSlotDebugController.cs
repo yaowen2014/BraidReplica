@@ -48,12 +48,10 @@ public sealed class KC019CollectibleSlotDebugController : MonoBehaviour
 
     private void OnGUI()
     {
-        var scenePath = SceneManager.GetActiveScene().path;
-        var totalCount = CollectibleRegistry.GetTotalCount(scenePath);
-        var collectedCount = CollectibleStateRepository.GetCollectedCount(scenePath);
+        var progress = FragmentStateRepository.GetProgress();
 
         GUI.Label(new Rect(12f, 12f, 560f, 22f), $"KC019 Slot: {CollectibleSaveSlotContext.CurrentSlotName}");
-        GUI.Label(new Rect(12f, 34f, 560f, 22f), $"KC019 Progress: {collectedCount} / {totalCount}");
+        GUI.Label(new Rect(12f, 34f, 560f, 22f), $"KC019 Progress: {progress.CollectedCount} / {progress.TotalCount}");
         GUI.Label(new Rect(12f, 56f, 900f, 22f), "Controls: [1] slot_01  [2] slot_02  [R] reload scene  [Backspace] clear current slot");
     }
 
@@ -71,7 +69,7 @@ public sealed class KC019CollectibleSlotDebugController : MonoBehaviour
     private void ClearCurrentSlot()
     {
         var currentSlotName = CollectibleSaveSlotContext.CurrentSlotName;
-        if (!CollectibleStateRepository.DeleteSlotData(currentSlotName))
+        if (!FragmentStateRepository.DeleteSlotData(currentSlotName))
         {
             return;
         }
@@ -84,6 +82,6 @@ public sealed class KC019CollectibleSlotDebugController : MonoBehaviour
     {
         Debug.Log(
             $"[KC019CollectibleSlotDebugController] {message}. " +
-            $"Current slot='{CollectibleSaveSlotContext.CurrentSlotName}', file='{CollectibleStateRepository.GetCurrentSlotFilePath()}'.");
+            $"Current slot='{CollectibleSaveSlotContext.CurrentSlotName}', file='{FragmentStateRepository.GetCurrentSlotFilePath()}'.");
     }
 }

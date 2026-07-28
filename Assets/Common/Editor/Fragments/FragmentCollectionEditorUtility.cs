@@ -206,7 +206,7 @@ public static class FragmentCollectionEditorUtility
                     if (string.IsNullOrWhiteSpace(collectible.FragmentId))
                     {
                         Debug.LogWarning(
-                            $"[Fragments] Scene collectible '{collectible.name}' in '{scene.path}' remains in legacy mode and has no FragmentId.",
+                            $"[Fragments] Scene collectible '{collectible.name}' in '{scene.path}' is missing FragmentId and will be disabled at runtime until configured.",
                             collectible);
                         continue;
                     }
