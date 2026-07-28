@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
@@ -91,6 +92,37 @@ public static class CollectibleStateRepository
 
         var levelData = FindLevelData(data, normalizedLevelId);
         return levelData?.collectedIds.Count ?? 0;
+    }
+
+    public static List<LegacyCollectibleKey> GetAllCollectedKeys()
+    {
+        var keys = new List<LegacyCollectibleKey>();
+        if (!TryEnsureLoaded(out var data) || data?.levels == null)
+        {
+            return keys;
+        }
+
+        for (var levelIndex = 0; levelIndex < data.levels.Count; levelIndex++)
+        {
+            var levelData = data.levels[levelIndex];
+            if (levelData == null || string.IsNullOrWhiteSpace(levelData.levelId) || levelData.collectedIds == null)
+            {
+                continue;
+            }
+
+            for (var idIndex = 0; idIndex < levelData.collectedIds.Count; idIndex++)
+            {
+                var collectibleId = levelData.collectedIds[idIndex];
+                if (string.IsNullOrWhiteSpace(collectibleId))
+                {
+                    continue;
+                }
+
+                keys.Add(new LegacyCollectibleKey(levelData.levelId, collectibleId));
+            }
+        }
+
+        return keys;
     }
 
     public static void ResetCache()
