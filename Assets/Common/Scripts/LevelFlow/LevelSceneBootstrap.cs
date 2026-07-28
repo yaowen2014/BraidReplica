@@ -9,6 +9,7 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
     private void Start()
     {
         PositionPlayerAtResolvedDoor();
+        LevelTransitionManager.NotifySceneBootstrapComplete(SceneManager.GetActiveScene());
     }
 
     private void PositionPlayerAtResolvedDoor()

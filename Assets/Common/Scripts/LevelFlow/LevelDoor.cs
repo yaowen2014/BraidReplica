@@ -34,7 +34,7 @@ public sealed class LevelDoor : MonoBehaviour
 
     private void Update()
     {
-        if (isLoadingScene || overlappingPlayer == null)
+        if (isLoadingScene || LevelTransitionManager.IsTransitioning || overlappingPlayer == null)
         {
             return;
         }
@@ -116,21 +116,11 @@ public sealed class LevelDoor : MonoBehaviour
             return;
         }
 
-        var buildIndex = SceneUtility.GetBuildIndexByScenePath(targetLevel);
-        if (buildIndex < 0)
-        {
-            Debug.LogError(
-                $"[LevelDoor] Door '{name}' targets scene '{targetLevel}', but it is not present in Build Settings.");
-            return;
-        }
-
-        isLoadingScene = true;
-        LevelTransitionContext.SetDoorEntry(
+        isLoadingScene = LevelTransitionManager.TryBeginDoorTransition(
             SceneManager.GetActiveScene().path,
             doorId,
             name,
             targetLevel,
             targetDoorId);
-        SceneManager.LoadScene(targetLevel, LoadSceneMode.Single);
     }
 }
