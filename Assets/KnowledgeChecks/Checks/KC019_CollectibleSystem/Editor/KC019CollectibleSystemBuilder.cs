@@ -17,6 +17,7 @@ public static class KC019CollectibleSystemBuilder
     private const string OneWayPlatformPrefabPath = "Assets/Common/Prefabs/Environment/OneWayPlatform.prefab";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
     private const string TimeRewindManagerPrefabPath = "Assets/Common/Prefabs/Systems/TimeRewindManager.prefab";
+    private const string LevelDoorPrefabPath = "Assets/Common/Prefabs/LevelFlow/LevelDoor.prefab";
 
     [MenuItem("Tools/KC019/Build Or Rebuild Collectible System Assets")]
     public static void BuildOrRebuild()
@@ -227,19 +228,23 @@ public static class KC019CollectibleSystemBuilder
         bool isDefaultEntry,
         Color color)
     {
-        var doorObject = new GameObject(name);
+        var doorObject = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(LevelDoorPrefabPath));
+        doorObject.name = name;
         doorObject.transform.position = position;
         doorObject.transform.localScale = new Vector3(1.25f, 2.2f, 1f);
 
-        var spriteRenderer = doorObject.AddComponent<SpriteRenderer>();
-        spriteRenderer.sprite = LoadReferenceSprite();
-        spriteRenderer.color = color;
+        var spriteRenderer = doorObject.GetComponent<SpriteRenderer>();
+        var collider = doorObject.GetComponent<BoxCollider2D>();
+        var door = doorObject.GetComponent<LevelDoor>();
+        if (spriteRenderer == null || collider == null || door == null)
+        {
+            throw new System.InvalidOperationException($"LevelDoor prefab at '{LevelDoorPrefabPath}' is missing a required component.");
+        }
 
-        var collider = doorObject.AddComponent<BoxCollider2D>();
+        spriteRenderer.color = color;
         collider.isTrigger = true;
         collider.size = new Vector2(1f, 1f);
 
-        var door = doorObject.AddComponent<LevelDoor>();
         var serializedObject = new SerializedObject(door);
         serializedObject.FindProperty("doorId").stringValue = doorId;
         serializedObject.FindProperty("targetLevel").stringValue = targetLevel;

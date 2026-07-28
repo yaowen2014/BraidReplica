@@ -12,7 +12,7 @@ public static class KC017LevelDoorSpawnPointsBuilder
     private const string SceneAPath = SceneDirectory + "/KC017_LevelDoorSpawnPoints_A.unity";
     private const string SceneBPath = SceneDirectory + "/KC017_LevelDoorSpawnPoints_B.unity";
     private const string SolidObstaclePrefabPath = "Assets/Common/Prefabs/Environment/SolidObstacle.prefab";
-    private const string OneWayPlatformPrefabPath = "Assets/Common/Prefabs/Environment/OneWayPlatform.prefab";
+    private const string LevelDoorPrefabPath = "Assets/Common/Prefabs/LevelFlow/LevelDoor.prefab";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
     private const string TimeRewindManagerPrefabPath = "Assets/Common/Prefabs/Systems/TimeRewindManager.prefab";
 
@@ -168,20 +168,24 @@ public static class KC017LevelDoorSpawnPointsBuilder
         bool isDefaultEntry,
         Color color)
     {
-        var doorObject = new GameObject(name);
+        var doorObject = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(LevelDoorPrefabPath));
+        doorObject.name = name;
         doorObject.transform.position = position;
-
-        var spriteRenderer = doorObject.AddComponent<SpriteRenderer>();
-        spriteRenderer.sprite = LoadReferenceSprite();
-        spriteRenderer.color = color;
         doorObject.transform.localScale = new Vector3(1.25f, 2.2f, 1f);
 
-        var collider = doorObject.AddComponent<BoxCollider2D>();
+        var spriteRenderer = doorObject.GetComponent<SpriteRenderer>();
+        var collider = doorObject.GetComponent<BoxCollider2D>();
+        var door = doorObject.GetComponent<LevelDoor>();
+        if (spriteRenderer == null || collider == null || door == null)
+        {
+            throw new System.InvalidOperationException($"LevelDoor prefab at '{LevelDoorPrefabPath}' is missing a required component.");
+        }
+
+        spriteRenderer.color = color;
         collider.isTrigger = true;
         collider.size = new Vector2(1f, 1f);
         collider.offset = new Vector2(0f, 0.05f);
 
-        var door = doorObject.AddComponent<LevelDoor>();
         var serializedObject = new SerializedObject(door);
         serializedObject.FindProperty("doorId").stringValue = doorId;
         serializedObject.FindProperty("targetLevel").stringValue = targetLevel;
@@ -212,20 +216,6 @@ public static class KC017LevelDoorSpawnPointsBuilder
         }
 
         scenes.Add(new EditorBuildSettingsScene(scenePath, true));
-    }
-
-    private static Sprite LoadReferenceSprite()
-    {
-        var prefab = LoadPrefab(OneWayPlatformPrefabPath);
-        var spriteRenderer = prefab.GetComponent<SpriteRenderer>();
-        if (spriteRenderer != null && spriteRenderer.sprite != null)
-        {
-            return spriteRenderer.sprite;
-        }
-
-        prefab = LoadPrefab(SolidObstaclePrefabPath);
-        spriteRenderer = prefab.GetComponent<SpriteRenderer>();
-        return spriteRenderer != null ? spriteRenderer.sprite : null;
     }
 
     private static GameObject LoadPrefab(string path)
