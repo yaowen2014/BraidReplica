@@ -51,13 +51,102 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
 
         ValidateMutualReturn(activeScene, resolvedDoor, hasTransitionContext, transitionData);
 
-        player.transform.position = resolvedDoor.EntryPosition;
+        player.transform.position = ResolvePlayerEntryPosition(activeScene, player, resolvedDoor);
+        Physics2D.SyncTransforms();
+
         var body = player.GetComponent<Rigidbody2D>();
         if (body != null)
         {
             body.linearVelocity = Vector2.zero;
             body.angularVelocity = 0f;
         }
+    }
+
+    private static Vector3 ResolvePlayerEntryPosition(Scene activeScene, PlayerController player, LevelDoor resolvedDoor)
+    {
+        var fallbackPosition = resolvedDoor.EntryPosition;
+        if (!resolvedDoor.TryGetEntryBottomY(out var doorBottomY))
+        {
+            Debug.LogWarning(
+                $"[LevelSceneBootstrap] Door '{resolvedDoor.name}' in scene '{activeScene.path}' has no active trigger collider. " +
+                "Using the door transform center as the player entry position.");
+            return fallbackPosition;
+        }
+
+        var playerCollider = FindPrimaryPlayerCollider(player);
+        if (playerCollider == null)
+        {
+            Debug.LogWarning(
+                $"[LevelSceneBootstrap] Player '{player.name}' has no active non-trigger Collider2D. " +
+                "Using the door transform center as the player entry position.");
+            return fallbackPosition;
+        }
+
+        var playerBottomOffset = player.transform.position.y - playerCollider.bounds.min.y;
+        return new Vector3(fallbackPosition.x, doorBottomY + playerBottomOffset, fallbackPosition.z);
+    }
+
+    private static Collider2D FindPrimaryPlayerCollider(PlayerController player)
+    {
+        var rootCollider = player.GetComponent<Collider2D>();
+        if (IsActiveSolidCollider(rootCollider))
+        {
+            return rootCollider;
+        }
+
+        var colliders = player.GetComponentsInChildren<Collider2D>(true);
+        Collider2D selectedCollider = null;
+        var selectedDistance = float.PositiveInfinity;
+        var selectedSortKey = string.Empty;
+        var validColliderCount = 0;
+        for (var i = 0; i < colliders.Length; i++)
+        {
+            var candidate = colliders[i];
+            if (!IsActiveSolidCollider(candidate))
+            {
+                continue;
+            }
+
+            validColliderCount++;
+            var distance = (candidate.transform.position - player.transform.position).sqrMagnitude;
+            var sortKey = GetColliderSortKey(candidate);
+            if (selectedCollider == null || distance < selectedDistance ||
+                (Mathf.Approximately(distance, selectedDistance) && string.CompareOrdinal(sortKey, selectedSortKey) < 0))
+            {
+                selectedCollider = candidate;
+                selectedDistance = distance;
+                selectedSortKey = sortKey;
+            }
+        }
+
+        if (validColliderCount > 1)
+        {
+            Debug.LogWarning(
+                $"[LevelSceneBootstrap] Player '{player.name}' has {validColliderCount} active non-trigger Collider2D components " +
+                $"outside its root. Using '{selectedSortKey}' as the closest deterministic entry collider.");
+        }
+
+        return selectedCollider;
+    }
+
+    private static bool IsActiveSolidCollider(Collider2D collider2D)
+    {
+        return collider2D != null && collider2D.enabled && collider2D.gameObject.activeInHierarchy && !collider2D.isTrigger;
+    }
+
+    private static string GetColliderSortKey(Collider2D collider2D)
+    {
+        var transform = collider2D.transform;
+        var path = transform.name;
+        while (transform.parent != null)
+        {
+            transform = transform.parent;
+            path = transform.name + "/" + path;
+        }
+
+        var colliders = collider2D.GetComponents<Collider2D>();
+        var componentIndex = Array.IndexOf(colliders, collider2D);
+        return $"{path}:{collider2D.GetType().FullName}:{componentIndex}";
     }
 
     private static LevelDoor ResolveDoor(

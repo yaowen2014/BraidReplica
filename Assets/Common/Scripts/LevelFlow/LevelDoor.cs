@@ -23,6 +23,19 @@ public sealed class LevelDoor : MonoBehaviour
     public bool IsDefaultEntry => isDefaultEntry;
     public Vector3 EntryPosition => transform.position;
 
+    public bool TryGetEntryBottomY(out float bottomY)
+    {
+        var collider2D = triggerCollider != null ? triggerCollider : GetComponent<Collider2D>();
+        if (collider2D == null || !collider2D.enabled || !collider2D.gameObject.activeInHierarchy)
+        {
+            bottomY = transform.position.y;
+            return false;
+        }
+
+        bottomY = collider2D.bounds.min.y;
+        return true;
+    }
+
     private void Awake()
     {
         triggerCollider = GetComponent<Collider2D>();
