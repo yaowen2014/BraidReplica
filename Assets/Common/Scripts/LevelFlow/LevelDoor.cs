@@ -133,7 +133,8 @@ public sealed class LevelDoor : MonoBehaviour
                 SceneFlowEntryReason.Door,
                 targetDoorId,
                 sourceDoorId: doorId,
-                sourceDoorName: name));
+                sourceDoorName: name),
+                overlappingPlayer);
             return;
         }
 
@@ -148,6 +149,7 @@ public sealed class LevelDoor : MonoBehaviour
             doorId,
             name,
             targetLevel,
-            targetDoorId);
+            targetDoorId,
+            overlappingPlayer);
     }
 }

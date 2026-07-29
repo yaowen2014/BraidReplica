@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Serialization;
 using System.Collections.Generic;
+using System.Collections;
 
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D), typeof(RewindableRigidbody2D))]
 public sealed class PlayerController : MonoBehaviour, IRewindable
@@ -89,6 +90,10 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private float maxFallSpeedSinceUngrounded;
     private float lastClimbBoundsCenterX;
     private bool hasLastClimbBoundsCenterX;
+    private bool isEnterDoorLocked;
+    private Animator animator;
+
+    private static readonly int EnterDoorTrigger = Animator.StringToHash("EnterDoor");
 
     public bool IsDead => isDead;
 
@@ -99,6 +104,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         climbBoundsCollider = ResolveClimbBoundsCollider();
         ValidateClimbBoundsCollider();
         spriteRenderer = GetComponent<SpriteRenderer>();
+        animator = GetComponent<Animator>();
         EnsureAudioSource();
         platformRider = GetComponent<PlatformRider2D>();
         if (platformRider == null && Application.isPlaying)
@@ -136,6 +142,14 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private void Update()
     {
+        if (isEnterDoorLocked)
+        {
+            horizontalInput = 0f;
+            verticalInput = 0f;
+            jumpQueued = false;
+            return;
+        }
+
         var manager = TimeRewindManager.Instance;
         if ((manager != null && manager.IsRewindingFor(this)) || isDead)
         {
@@ -185,6 +199,19 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private void FixedUpdate()
     {
+        if (isEnterDoorLocked)
+        {
+            horizontalInput = 0f;
+            verticalInput = 0f;
+            jumpQueued = false;
+            playerDrivenHorizontalVelocity = 0f;
+            if (body != null)
+            {
+                body.linearVelocity = Vector2.zero;
+            }
+            return;
+        }
+
         var manager = TimeRewindManager.Instance;
         if ((manager != null && manager.IsRewindingFor(this)) || isDead)
         {
@@ -303,6 +330,46 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     public float PlatformCompensationSpeed => GetPlatformCompensationVelocityX();
     public bool HasGroundMovementSupport => hasGroundMovementSupport;
     public float MaxFallSpeedSinceUngrounded => maxFallSpeedSinceUngrounded;
+
+    public IEnumerator PlayEnterDoorAnimation()
+    {
+        if (isEnterDoorLocked)
+        {
+            yield break;
+        }
+
+        isEnterDoorLocked = true;
+        horizontalInput = 0f;
+        verticalInput = 0f;
+        jumpQueued = false;
+        playerDrivenHorizontalVelocity = 0f;
+        if (body != null)
+        {
+            body.linearVelocity = Vector2.zero;
+            body.angularVelocity = 0f;
+        }
+
+        var duration = 0.5f;
+        if (animator != null)
+        {
+            animator.ResetTrigger(EnterDoorTrigger);
+            animator.SetTrigger(EnterDoorTrigger);
+            var clip = animator.runtimeAnimatorController != null
+                ? System.Array.Find(animator.runtimeAnimatorController.animationClips, candidate => candidate != null && candidate.name == "EnterDoor")
+                : null;
+            if (clip != null)
+            {
+                duration = Mathf.Max(0.01f, clip.length);
+            }
+        }
+
+        yield return new WaitForSecondsRealtime(duration);
+    }
+
+    public void ReleaseEnterDoorAnimation()
+    {
+        isEnterDoorLocked = false;
+    }
 
     private void UpdateClimbState()
     {

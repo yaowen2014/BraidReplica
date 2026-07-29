@@ -18,6 +18,7 @@ public sealed class LevelTransitionManager : MonoBehaviour
     private bool isTransitioning;
     private bool targetBootstrapReady;
     private string expectedTargetScenePath = string.Empty;
+    private PlayerController transitionPlayer;
 
     public static bool IsTransitioning => instance != null && instance.isTransitioning;
 
@@ -26,7 +27,8 @@ public sealed class LevelTransitionManager : MonoBehaviour
         string sourceDoorId,
         string sourceDoorName,
         string targetLevel,
-        string targetDoorId)
+        string targetDoorId,
+        PlayerController transitionPlayer = null)
     {
         var manager = GetOrCreate();
         return manager.TryBeginDoorTransitionInternal(
@@ -34,10 +36,11 @@ public sealed class LevelTransitionManager : MonoBehaviour
             sourceDoorId,
             sourceDoorName,
             targetLevel,
-            targetDoorId);
+            targetDoorId,
+            transitionPlayer);
     }
 
-    public static bool TryBeginMapTransition(SceneFlowTransitionRequest request)
+    public static bool TryBeginMapTransition(SceneFlowTransitionRequest request, PlayerController transitionPlayer = null)
     {
         var catalog = SceneFlowCatalog.LoadDefault();
         if (catalog == null)
@@ -67,7 +70,7 @@ public sealed class LevelTransitionManager : MonoBehaviour
         }
 
         var manager = GetOrCreate();
-        return manager.TryBeginMapTransitionInternal(sourceScene, sourceMap, targetMap, request);
+        return manager.TryBeginMapTransitionInternal(sourceScene, sourceMap, targetMap, request, transitionPlayer);
     }
 
     public static bool TryReturnToCurrentWorld()
@@ -162,7 +165,8 @@ public sealed class LevelTransitionManager : MonoBehaviour
         string sourceDoorId,
         string sourceDoorName,
         string targetLevel,
-        string targetDoorId)
+        string targetDoorId,
+        PlayerController transitionPlayer)
     {
         if (isTransitioning)
         {
@@ -182,14 +186,15 @@ public sealed class LevelTransitionManager : MonoBehaviour
         }
 
         return TryBeginTransitionInternal(targetLevel, () =>
-            LevelTransitionContext.SetDoorEntry(sourceLevel, sourceDoorId, sourceDoorName, targetLevel, targetDoorId));
+            LevelTransitionContext.SetDoorEntry(sourceLevel, sourceDoorId, sourceDoorName, targetLevel, targetDoorId), transitionPlayer);
     }
 
     private bool TryBeginMapTransitionInternal(
         Scene sourceScene,
         MapDefinition sourceMap,
         MapDefinition targetMap,
-        SceneFlowTransitionRequest request)
+        SceneFlowTransitionRequest request,
+        PlayerController transitionPlayer)
     {
         if (string.IsNullOrWhiteSpace(targetMap.ScenePath))
         {
@@ -214,10 +219,13 @@ public sealed class LevelTransitionManager : MonoBehaviour
                 targetMap.ScenePath,
                 targetMap.MapId,
                 request.TargetDoorId,
-                request.TargetSpawnPointId));
+                request.TargetSpawnPointId), transitionPlayer);
     }
 
-    private bool TryBeginTransitionInternal(string targetScenePath, System.Action setTransitionContext)
+    private bool TryBeginTransitionInternal(
+        string targetScenePath,
+        System.Action setTransitionContext,
+        PlayerController transitionPlayer = null)
     {
         if (isTransitioning)
         {
@@ -228,8 +236,9 @@ public sealed class LevelTransitionManager : MonoBehaviour
         isTransitioning = true;
         targetBootstrapReady = false;
         expectedTargetScenePath = targetScenePath;
+        this.transitionPlayer = transitionPlayer;
         setTransitionContext();
-        StartCoroutine(TransitionRoutine(targetScenePath));
+        StartCoroutine(TransitionRoutine(targetScenePath, transitionPlayer));
         return true;
     }
 
@@ -244,11 +253,16 @@ public sealed class LevelTransitionManager : MonoBehaviour
         };
     }
 
-    private IEnumerator TransitionRoutine(string targetLevel)
+    private IEnumerator TransitionRoutine(string targetLevel, PlayerController transitionPlayer)
     {
         var settings = GetSettings();
         ApplySettings(settings);
         SetInputBlocker(true);
+
+        if (transitionPlayer != null)
+        {
+            yield return transitionPlayer.PlayEnterDoorAnimation();
+        }
 
         var loadOperation = SceneManager.LoadSceneAsync(targetLevel, LoadSceneMode.Single);
         if (loadOperation == null)
@@ -319,9 +333,15 @@ public sealed class LevelTransitionManager : MonoBehaviour
 
     private void CompleteTransition()
     {
+        if (transitionPlayer != null)
+        {
+            transitionPlayer.ReleaseEnterDoorAnimation();
+        }
+
         isTransitioning = false;
         targetBootstrapReady = false;
         expectedTargetScenePath = string.Empty;
+        transitionPlayer = null;
         SetInputBlocker(false);
     }
 
