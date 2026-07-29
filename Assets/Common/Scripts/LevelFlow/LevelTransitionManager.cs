@@ -37,6 +37,75 @@ public sealed class LevelTransitionManager : MonoBehaviour
             targetDoorId);
     }
 
+    public static bool TryBeginMapTransition(SceneFlowTransitionRequest request)
+    {
+        var catalog = SceneFlowCatalog.LoadDefault();
+        if (catalog == null)
+        {
+            Debug.LogError("[SceneFlow] Missing default SceneFlowCatalog resource. Cannot start a map transition.");
+            return false;
+        }
+
+        if (!catalog.TryGetMap(request.TargetMapId, out var targetMap))
+        {
+            Debug.LogError($"[SceneFlow] Unknown targetMapId '{request.TargetMapId}'.");
+            return false;
+        }
+
+        var sourceScene = SceneManager.GetActiveScene();
+        MapDefinition sourceMap = null;
+        if (request.EntryReason != SceneFlowEntryReason.NewGame && !catalog.TryGetMapForScene(sourceScene, out sourceMap))
+        {
+            Debug.LogError($"[SceneFlow] Active scene '{sourceScene.path}' is not registered in SceneFlowCatalog.");
+            return false;
+        }
+
+        if (!SceneFlowNavigation.TryValidateTransition(sourceMap, targetMap, request.EntryReason, out var validationError))
+        {
+            Debug.LogError($"[SceneFlow] {validationError}");
+            return false;
+        }
+
+        var manager = GetOrCreate();
+        return manager.TryBeginMapTransitionInternal(sourceScene, sourceMap, targetMap, request);
+    }
+
+    public static bool TryReturnToCurrentWorld()
+    {
+        var catalog = SceneFlowCatalog.LoadDefault();
+        if (catalog == null || !catalog.TryGetMapForScene(SceneManager.GetActiveScene(), out var currentMap))
+        {
+            Debug.LogError("[SceneFlow] Cannot return to a world because the active scene is not registered in SceneFlowCatalog.");
+            return false;
+        }
+
+        if (currentMap.MapType != MapType.Level || currentMap.WorldId <= 0)
+        {
+            Debug.LogError($"[SceneFlow] Level map '{currentMap.MapId}' has no valid worldId.");
+            return false;
+        }
+
+        if (!catalog.TryGetWorld(currentMap.WorldId, out var worldMap))
+        {
+            Debug.LogError($"[SceneFlow] Level map '{currentMap.MapId}' references unknown worldId '{currentMap.WorldId}'.");
+            return false;
+        }
+
+        return TryBeginMapTransition(new SceneFlowTransitionRequest(worldMap.MapId, SceneFlowEntryReason.SystemMenu));
+    }
+
+    public static bool TryBeginNewGameTransition()
+    {
+        var catalog = SceneFlowCatalog.LoadDefault();
+        if (catalog == null || !catalog.TryGetMainEntry(out var startMap))
+        {
+            Debug.LogError("[SceneFlow] Cannot start a new game because SceneFlowCatalog has no configured new-game start map.");
+            return false;
+        }
+
+        return TryBeginMapTransition(new SceneFlowTransitionRequest(startMap.MapId, SceneFlowEntryReason.NewGame));
+    }
+
     public static void NotifySceneBootstrapComplete(Scene scene)
     {
         if (instance == null || !instance.isTransitioning ||
@@ -112,13 +181,67 @@ public sealed class LevelTransitionManager : MonoBehaviour
             return false;
         }
 
+        return TryBeginTransitionInternal(targetLevel, () =>
+            LevelTransitionContext.SetDoorEntry(sourceLevel, sourceDoorId, sourceDoorName, targetLevel, targetDoorId));
+    }
+
+    private bool TryBeginMapTransitionInternal(
+        Scene sourceScene,
+        MapDefinition sourceMap,
+        MapDefinition targetMap,
+        SceneFlowTransitionRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(targetMap.ScenePath))
+        {
+            Debug.LogError($"[SceneFlow] Target map '{targetMap.MapId}' has an empty scene path.");
+            return false;
+        }
+
+        if (SceneUtility.GetBuildIndexByScenePath(targetMap.ScenePath) < 0)
+        {
+            Debug.LogError($"[SceneFlow] Target scene '{targetMap.ScenePath}' for map '{targetMap.MapId}' is not present in Build Settings.");
+            return false;
+        }
+
+        var contextReason = ToLegacyEntryReason(request.EntryReason);
+        return TryBeginTransitionInternal(targetMap.ScenePath, () =>
+            LevelTransitionContext.SetMapEntry(
+                contextReason,
+                sourceScene.path,
+                sourceMap != null ? sourceMap.MapId : string.Empty,
+                request.SourceDoorId,
+                request.SourceDoorName,
+                targetMap.ScenePath,
+                targetMap.MapId,
+                request.TargetDoorId,
+                request.TargetSpawnPointId));
+    }
+
+    private bool TryBeginTransitionInternal(string targetScenePath, System.Action setTransitionContext)
+    {
+        if (isTransitioning)
+        {
+            return false;
+        }
+
         EnsureFadeOverlay();
         isTransitioning = true;
         targetBootstrapReady = false;
-        expectedTargetScenePath = targetLevel;
-        LevelTransitionContext.SetDoorEntry(sourceLevel, sourceDoorId, sourceDoorName, targetLevel, targetDoorId);
-        StartCoroutine(TransitionRoutine(targetLevel));
+        expectedTargetScenePath = targetScenePath;
+        setTransitionContext();
+        StartCoroutine(TransitionRoutine(targetScenePath));
         return true;
+    }
+
+    private static LevelTransitionContext.EntryReason ToLegacyEntryReason(SceneFlowEntryReason entryReason)
+    {
+        return entryReason switch
+        {
+            SceneFlowEntryReason.Door => LevelTransitionContext.EntryReason.Door,
+            SceneFlowEntryReason.SystemMenu => LevelTransitionContext.EntryReason.SystemMenu,
+            SceneFlowEntryReason.NewGame => LevelTransitionContext.EntryReason.NewGame,
+            _ => LevelTransitionContext.EntryReason.Portal
+        };
     }
 
     private IEnumerator TransitionRoutine(string targetLevel)

@@ -31,6 +31,12 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
         }
 
         var player = players[0];
+        var hasTransitionContext = LevelTransitionContext.TryConsume(out var transitionData);
+        if (TryPositionPlayerAtRequestedSpawnPoint(activeScene, player, hasTransitionContext, transitionData))
+        {
+            return;
+        }
+
         var doors = FindObjectsByType<LevelDoor>(FindObjectsSortMode.None);
         if (doors.Length == 0)
         {
@@ -41,7 +47,6 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
         Array.Sort(doors, CompareByNameThenPosition);
         ValidateDoorConfiguration(activeScene, doors);
 
-        var hasTransitionContext = LevelTransitionContext.TryConsume(out var transitionData);
         var resolvedDoor = ResolveDoor(activeScene, doors, hasTransitionContext, transitionData);
         if (resolvedDoor == null)
         {
@@ -51,7 +56,49 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
 
         ValidateMutualReturn(activeScene, resolvedDoor, hasTransitionContext, transitionData);
 
-        player.transform.position = ResolvePlayerEntryPosition(activeScene, player, resolvedDoor);
+        SetPlayerEntryPosition(player, ResolvePlayerEntryPosition(activeScene, player, resolvedDoor));
+    }
+
+    private static bool TryPositionPlayerAtRequestedSpawnPoint(
+        Scene activeScene,
+        PlayerController player,
+        bool hasTransitionContext,
+        LevelTransitionContext.TransitionData transitionData)
+    {
+        if (!hasTransitionContext || !transitionData.HasTargetSpawnPointId)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(transitionData.TargetLevel) &&
+            !string.Equals(transitionData.TargetLevel, activeScene.path, StringComparison.Ordinal))
+        {
+            Debug.LogWarning(
+                $"[LevelSceneBootstrap] Requested spawn point '{transitionData.TargetSpawnPointId}' targets " +
+                $"'{transitionData.TargetLevel}', not active scene '{activeScene.path}'. Falling back to the default entry.");
+            return false;
+        }
+
+        var spawnPoints = FindObjectsByType<LevelSpawnPoint>(FindObjectsSortMode.None);
+        Array.Sort(spawnPoints, CompareByNameThenPosition);
+        for (var i = 0; i < spawnPoints.Length; i++)
+        {
+            if (string.Equals(spawnPoints[i].SpawnPointId, transitionData.TargetSpawnPointId, StringComparison.Ordinal))
+            {
+                SetPlayerEntryPosition(player, spawnPoints[i].SpawnPosition);
+                return true;
+            }
+        }
+
+        Debug.LogWarning(
+            $"[LevelSceneBootstrap] Requested spawn point '{transitionData.TargetSpawnPointId}' was not found in " +
+            $"scene '{activeScene.path}'. Falling back to the default entry.");
+        return false;
+    }
+
+    private static void SetPlayerEntryPosition(PlayerController player, Vector3 position)
+    {
+        player.transform.position = position;
         Physics2D.SyncTransforms();
 
         var body = player.GetComponent<Rigidbody2D>();
@@ -256,6 +303,22 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
 
         if (string.IsNullOrWhiteSpace(transitionData.SourceLevel) || string.IsNullOrWhiteSpace(transitionData.SourceDoorId))
         {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(transitionData.SourceMapId))
+        {
+            var returnsToSourceMap = string.Equals(resolvedDoor.TargetMapId, transitionData.SourceMapId, StringComparison.Ordinal);
+            var returnsToSourceDoorByMap = string.Equals(resolvedDoor.TargetDoorId, transitionData.SourceDoorId, StringComparison.Ordinal);
+            if (returnsToSourceMap && returnsToSourceDoorByMap)
+            {
+                return;
+            }
+
+            Debug.LogWarning(
+                $"[LevelSceneBootstrap] Door '{resolvedDoor.name}' in scene '{activeScene.path}' does not form a mutual return path. " +
+                $"Expected targetMapId='{transitionData.SourceMapId}' and targetDoorId='{transitionData.SourceDoorId}', " +
+                $"but got targetMapId='{resolvedDoor.TargetMapId}' and targetDoorId='{resolvedDoor.TargetDoorId}'.");
             return;
         }
 

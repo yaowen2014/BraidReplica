@@ -9,6 +9,7 @@ public sealed class LevelDoor : MonoBehaviour
     private const Key EnterDoorKey = Key.W;
 
     [SerializeField] private string doorId;
+    [SerializeField] private string targetMapId;
     [SerializeField] private string targetLevel;
     [SerializeField] private string targetDoorId;
     [SerializeField] private bool isDefaultEntry;
@@ -18,6 +19,7 @@ public sealed class LevelDoor : MonoBehaviour
     private bool isLoadingScene;
 
     public string DoorId => doorId;
+    public string TargetMapId => targetMapId;
     public string TargetLevel => targetLevel;
     public string TargetDoorId => targetDoorId;
     public bool IsDefaultEntry => isDefaultEntry;
@@ -106,6 +108,7 @@ public sealed class LevelDoor : MonoBehaviour
     private void OnValidate()
     {
         doorId = doorId?.Trim();
+        targetMapId = targetMapId?.Trim();
         targetLevel = targetLevel?.Trim();
         targetDoorId = targetDoorId?.Trim();
     }
@@ -117,15 +120,26 @@ public sealed class LevelDoor : MonoBehaviour
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(targetLevel))
-        {
-            Debug.LogError($"[LevelDoor] Door '{name}' is missing targetLevel and cannot trigger a scene transition.");
-            return;
-        }
-
         if (string.IsNullOrWhiteSpace(doorId))
         {
             Debug.LogError($"[LevelDoor] Door '{name}' is missing doorId and cannot trigger a scene transition.");
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetMapId))
+        {
+            isLoadingScene = LevelTransitionManager.TryBeginMapTransition(new SceneFlowTransitionRequest(
+                targetMapId,
+                SceneFlowEntryReason.Door,
+                targetDoorId,
+                sourceDoorId: doorId,
+                sourceDoorName: name));
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(targetLevel))
+        {
+            Debug.LogError($"[LevelDoor] Door '{name}' is missing targetMapId (or legacy targetLevel) and cannot trigger a scene transition.");
             return;
         }
 
