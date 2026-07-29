@@ -262,7 +262,7 @@ public static class SceneFlowCatalogValidator
                     var doors = roots[rootIndex].GetComponentsInChildren<LevelDoor>(true);
                     for (var doorIndex = 0; doorIndex < doors.Length; doorIndex++)
                     {
-                        ValidateDoor(catalog, sourceMap, doors[doorIndex], messages);
+                        ValidateDoor(catalog, sourceMap, doors[doorIndex], scenesByMapId, messages);
                     }
                 }
             }
@@ -354,6 +354,7 @@ public static class SceneFlowCatalogValidator
         SceneFlowCatalog catalog,
         MapDefinition sourceMap,
         LevelDoor door,
+        IReadOnlyDictionary<string, Scene> scenesByMapId,
         List<SceneFlowValidationMessage> messages)
     {
         if (string.IsNullOrWhiteSpace(door.TargetMapId))
@@ -371,6 +372,21 @@ public static class SceneFlowCatalogValidator
         if (!SceneFlowNavigation.TryValidateTransition(sourceMap, targetMap, SceneFlowEntryReason.Door, out var error))
         {
             AddError(messages, $"LevelDoor '{door.name}' in map '{sourceMap.MapId}' is invalid: {error}");
+        }
+
+        if (string.IsNullOrWhiteSpace(door.TargetDoorId) || !scenesByMapId.TryGetValue(targetMap.MapId, out var targetScene))
+        {
+            return;
+        }
+
+        var targetDoorExists = targetScene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<LevelDoor>(true))
+            .Any(candidate => string.Equals(candidate.DoorId, door.TargetDoorId, StringComparison.Ordinal));
+        if (!targetDoorExists)
+        {
+            AddError(messages,
+                $"LevelDoor '{door.name}' in map '{sourceMap.MapId}' targets doorId '{door.TargetDoorId}', " +
+                $"but that door does not exist in target map '{targetMap.MapId}'.");
         }
     }
 

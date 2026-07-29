@@ -36,6 +36,13 @@ public static class SceneFlowNavigation
             return true;
         }
 
+        if (source.MapType == MapType.World && target.MapType == MapType.MainEntry &&
+            entryReason == SceneFlowEntryReason.Door)
+        {
+            error = string.Empty;
+            return true;
+        }
+
         if (source.MapType == MapType.World && target.MapType == MapType.Level && target.WorldId == source.WorldId)
         {
             error = string.Empty;
