@@ -1,0 +1,224 @@
+.system-menu-root {
+    flex-grow: 1;
+    align-items: center;
+    justify-content: center;
+    color: rgb(244, 247, 252);
+    -unity-font-style: normal;
+}
+
+.dimmer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgba(5, 8, 14, 0.72);
+}
+
+.pause-panel {
+    width: 90%;
+    max-width: 960px;
+    max-height: 88%;
+    min-height: 480px;
+    padding: 28px;
+    background-color: rgb(10, 14, 25);
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+    border-bottom-left-radius: 10px;
+    border-bottom-right-radius: 10px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-color: rgb(84, 109, 147);
+    border-right-color: rgb(84, 109, 147);
+    border-top-color: rgb(84, 109, 147);
+    border-bottom-color: rgb(84, 109, 147);
+}
+
+.menu-title {
+    margin-bottom: 20px;
+    font-size: 32px;
+    -unity-text-align: middle-center;
+    -unity-font-style: bold;
+}
+
+.menu-page {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.main-page {
+    align-items: center;
+    justify-content: center;
+}
+
+.main-actions {
+    width: 360px;
+    max-width: 100%;
+}
+
+.fragment-page {
+    display: none;
+}
+
+.fragment-page-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+}
+
+.page-title {
+    font-size: 24px;
+    -unity-font-style: bold;
+}
+
+.back-button {
+    min-height: 38px;
+    padding-left: 14px;
+    padding-right: 14px;
+    background-color: rgb(65, 73, 88);
+    color: rgb(250, 252, 255);
+}
+
+.fragments-section {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.fragment-progress {
+    margin-bottom: 12px;
+    font-size: 18px;
+}
+
+.fragment-scroll-view {
+    flex-grow: 1;
+    min-height: 340px;
+}
+
+.fragment-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+}
+
+.fragment-cell {
+    width: 72px;
+    height: 72px;
+    margin-right: 10px;
+    margin-bottom: 10px;
+}
+
+.fragment-empty-state {
+    display: none;
+    margin-top: 18px;
+    color: rgb(170, 181, 199);
+    -unity-text-align: middle-center;
+}
+
+.action-button, .modal-button {
+    min-height: 50px;
+    margin-bottom: 12px;
+    background-color: rgb(42, 68, 107);
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    border-bottom-left-radius: 6px;
+    border-bottom-right-radius: 6px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-color: rgb(111, 151, 207);
+    border-right-color: rgb(111, 151, 207);
+    border-top-color: rgb(111, 151, 207);
+    border-bottom-color: rgb(111, 151, 207);
+    color: rgb(250, 252, 255);
+    font-size: 18px;
+}
+
+.action-button:hover, .modal-button:hover, .action-button:focus, .modal-button:focus {
+    background-color: rgb(63, 101, 157);
+    border-left-color: rgb(212, 230, 255);
+    border-right-color: rgb(212, 230, 255);
+    border-top-color: rgb(212, 230, 255);
+    border-bottom-color: rgb(212, 230, 255);
+}
+
+.action-button:active, .modal-button:active {
+    background-color: rgb(30, 50, 80);
+}
+
+.action-button:disabled {
+    background-color: rgb(47, 51, 60);
+    border-left-color: rgb(75, 79, 88);
+    border-right-color: rgb(75, 79, 88);
+    border-top-color: rgb(75, 79, 88);
+    border-bottom-color: rgb(75, 79, 88);
+    color: rgb(152, 157, 167);
+}
+
+.danger-button {
+    background-color: rgb(108, 51, 57);
+}
+
+.danger-button:hover, .danger-button:focus {
+    background-color: rgb(145, 65, 73);
+}
+
+.modal-layer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.48);
+}
+
+.modal-panel {
+    width: 520px;
+    max-width: 86%;
+    padding: 28px;
+    background-color: rgb(20, 27, 43);
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    border-bottom-left-radius: 8px;
+    border-bottom-right-radius: 8px;
+}
+
+.modal-message {
+    min-height: 90px;
+    font-size: 19px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+.modal-actions {
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-top: 18px;
+}
+
+.modal-button {
+    min-width: 120px;
+    margin-left: 12px;
+    margin-bottom: 0;
+}
+
+.secondary-button {
+    background-color: rgb(65, 73, 88);
+}
+
+.confirm-button {
+    background-color: rgb(52, 113, 83);
+}
+
+.pause-panel.compact {
+    min-height: 0;
+}
+
+.pause-panel.compact .fragments-section {
+    min-height: 220px;
+}

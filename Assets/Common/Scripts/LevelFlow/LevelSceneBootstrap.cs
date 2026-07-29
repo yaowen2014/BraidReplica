@@ -8,6 +8,7 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
 {
     private void Start()
     {
+        SystemMenuController.EnsureExists();
         PositionPlayerAtResolvedDoor();
         LevelTransitionManager.NotifySceneBootstrapComplete(SceneManager.GetActiveScene());
     }
@@ -202,10 +203,9 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
         bool hasTransitionContext,
         LevelTransitionContext.TransitionData transitionData)
     {
-        var defaultDoor = FindDefaultDoor(activeScene, doors);
         if (!hasTransitionContext || !transitionData.HasDoorEntry)
         {
-            return defaultDoor;
+            return FindDefaultDoor(activeScene, doors);
         }
 
         if (!string.IsNullOrWhiteSpace(transitionData.TargetLevel) &&
@@ -215,7 +215,7 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
                 $"[LevelSceneBootstrap] Consumed door transition from '{transitionData.SourceDoorName}', " +
                 $"but target level '{transitionData.TargetLevel}' does not match active scene '{activeScene.path}'. " +
                 "Falling back to the default door.");
-            return defaultDoor;
+            return FindDefaultDoor(activeScene, doors);
         }
 
         if (!transitionData.HasTargetDoorId)
@@ -223,7 +223,7 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
             Debug.LogWarning(
                 $"[LevelSceneBootstrap] Door '{transitionData.SourceDoorName}' did not specify a target door. " +
                 "Falling back to the default door.");
-            return defaultDoor;
+            return FindDefaultDoor(activeScene, doors);
         }
 
         for (var i = 0; i < doors.Length; i++)
@@ -237,7 +237,7 @@ public sealed class LevelSceneBootstrap : MonoBehaviour
         Debug.LogWarning(
             $"[LevelSceneBootstrap] Door '{transitionData.SourceDoorName}' requested target door '{transitionData.TargetDoorId}' " +
             $"in scene '{activeScene.path}', but it was not found. Falling back to the default door.");
-        return defaultDoor;
+        return FindDefaultDoor(activeScene, doors);
     }
 
     private static LevelDoor FindDefaultDoor(Scene activeScene, LevelDoor[] doors)

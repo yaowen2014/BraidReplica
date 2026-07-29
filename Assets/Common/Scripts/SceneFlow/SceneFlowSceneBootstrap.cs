@@ -10,6 +10,7 @@ public sealed class SceneFlowSceneBootstrap : MonoBehaviour
     // Resolves door-based entries for MainEntry and World scenes before signaling readiness.
     private void Start()
     {
+        SystemMenuController.EnsureExists();
         var activeScene = SceneManager.GetActiveScene();
         if (LevelTransitionContext.TryConsume(out var transitionData))
         {

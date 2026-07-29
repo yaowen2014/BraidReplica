@@ -1,0 +1,40 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
+    <Style src="SystemMenu.uss" />
+    <ui:VisualElement name="SystemMenuRoot" class="system-menu-root">
+        <ui:VisualElement name="Dimmer" class="dimmer" picking-mode="Position" />
+        <ui:VisualElement name="PausePanel" class="pause-panel">
+            <ui:Label text="系统菜单" class="menu-title" />
+            <ui:VisualElement name="MainPage" class="menu-page main-page">
+                <ui:VisualElement class="main-actions">
+                    <ui:Button name="ContinueButton" text="继续游戏" class="action-button" />
+                    <ui:Button name="ViewFragmentsButton" text="查看收集碎片" class="action-button" />
+                    <ui:Button name="ReturnWorldButton" text="退出到当前世界" class="action-button" />
+                    <ui:Button name="NewGameButton" text="开始新游戏" class="action-button danger-button" />
+                    <ui:Button name="QuitButton" text="退出游戏" class="action-button danger-button" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="FragmentsPage" class="menu-page fragment-page">
+                <ui:VisualElement class="fragment-page-header">
+                    <ui:Label text="收集碎片" class="page-title" />
+                    <ui:Button name="BackToMenuButton" text="返回系统菜单" class="back-button" />
+                </ui:VisualElement>
+                <ui:VisualElement class="fragments-section">
+                    <ui:Label name="FragmentProgress" text="拼图：0/0" class="fragment-progress" />
+                    <ui:ScrollView name="FragmentScrollView" class="fragment-scroll-view" mode="Vertical">
+                        <ui:VisualElement name="FragmentGrid" class="fragment-grid" />
+                    </ui:ScrollView>
+                    <ui:Label name="FragmentEmptyState" text="暂无拼图配置" class="fragment-empty-state" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="ModalLayer" class="modal-layer" picking-mode="Position">
+            <ui:VisualElement name="ModalPanel" class="modal-panel">
+                <ui:Label name="ModalMessage" class="modal-message" />
+                <ui:VisualElement class="modal-actions">
+                    <ui:Button name="ModalCancelButton" text="取消" class="modal-button secondary-button" />
+                    <ui:Button name="ModalConfirmButton" text="确认" class="modal-button confirm-button" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
