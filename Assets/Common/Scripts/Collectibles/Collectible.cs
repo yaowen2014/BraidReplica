@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Collider2D))]
@@ -10,7 +11,9 @@ public sealed class Collectible : MonoBehaviour
     [SerializeField] private Rigidbody2D body;
     [SerializeField] private GameObject uncollectedVisualRoot;
     [SerializeField] private GameObject collectedVisualRoot;
-    [SerializeField] private SpriteRenderer fragmentSpriteRenderer;
+    [FormerlySerializedAs("fragmentSpriteRenderer")]
+    [SerializeField] private SpriteRenderer uncollectedSpriteRenderer;
+    [SerializeField] private SpriteRenderer collectedSpriteRenderer;
 
     private bool isCollected;
 
@@ -145,16 +148,21 @@ public sealed class Collectible : MonoBehaviour
 
         if (collectedVisualRoot == null)
         {
-            var visualTransform = transform.Find("Visual_CollectedFrame");
+            var visualTransform = transform.Find("Visual_Collected") ?? transform.Find("Visual_CollectedFrame");
             if (visualTransform != null)
             {
                 collectedVisualRoot = visualTransform.gameObject;
             }
         }
 
-        if (fragmentSpriteRenderer == null && uncollectedVisualRoot != null)
+        if (uncollectedSpriteRenderer == null && uncollectedVisualRoot != null)
         {
-            fragmentSpriteRenderer = uncollectedVisualRoot.GetComponentInChildren<SpriteRenderer>(true);
+            uncollectedSpriteRenderer = uncollectedVisualRoot.GetComponentInChildren<SpriteRenderer>(true);
+        }
+
+        if (collectedSpriteRenderer == null && collectedVisualRoot != null)
+        {
+            collectedSpriteRenderer = collectedVisualRoot.GetComponentInChildren<SpriteRenderer>(true);
         }
     }
 
@@ -202,25 +210,37 @@ public sealed class Collectible : MonoBehaviour
             return;
         }
 
-        if (uncollectedVisualRoot != null)
+        var activeVisualRoot = isCollected ? collectedVisualRoot : uncollectedVisualRoot;
+        var activeSpriteRenderer = isCollected ? collectedSpriteRenderer : uncollectedSpriteRenderer;
+        if (activeVisualRoot == null || activeSpriteRenderer == null)
         {
-            uncollectedVisualRoot.SetActive(true);
-        }
-
-        if (collectedVisualRoot != null)
-        {
-            collectedVisualRoot.SetActive(false);
-        }
-
-        if (fragmentSpriteRenderer == null)
-        {
-            Debug.LogError($"[Collectible] Fragment collectible '{name}' is missing its SpriteRenderer.");
+            Debug.LogError($"[Collectible] Fragment collectible '{name}' is missing its {(isCollected ? "collected" : "uncollected")} visual root or SpriteRenderer.", this);
             ApplyFragmentSafePlaceholder();
             return;
         }
 
-        fragmentSpriteRenderer.sprite = sprite;
-        fragmentSpriteRenderer.enabled = true;
+        if (uncollectedVisualRoot != null)
+        {
+            uncollectedVisualRoot.SetActive(!isCollected);
+        }
+
+        if (collectedVisualRoot != null)
+        {
+            collectedVisualRoot.SetActive(isCollected);
+        }
+
+        if (uncollectedSpriteRenderer != null)
+        {
+            uncollectedSpriteRenderer.enabled = !isCollected;
+        }
+
+        if (collectedSpriteRenderer != null)
+        {
+            collectedSpriteRenderer.enabled = isCollected;
+        }
+
+        activeSpriteRenderer.sprite = sprite;
+        activeSpriteRenderer.enabled = true;
         if (triggerCollider != null)
         {
             triggerCollider.enabled = !isCollected;
@@ -229,9 +249,14 @@ public sealed class Collectible : MonoBehaviour
 
     private void ApplyFragmentSafePlaceholder()
     {
-        if (fragmentSpriteRenderer != null)
+        if (uncollectedSpriteRenderer != null)
         {
-            fragmentSpriteRenderer.enabled = false;
+            uncollectedSpriteRenderer.enabled = false;
+        }
+
+        if (collectedSpriteRenderer != null)
+        {
+            collectedSpriteRenderer.enabled = false;
         }
 
         if (uncollectedVisualRoot != null)

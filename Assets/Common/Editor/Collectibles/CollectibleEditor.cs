@@ -18,7 +18,8 @@ public sealed class CollectibleEditor : Editor
         var bodyProperty = serializedObject.FindProperty("body");
         var uncollectedVisualRootProperty = serializedObject.FindProperty("uncollectedVisualRoot");
         var collectedVisualRootProperty = serializedObject.FindProperty("collectedVisualRoot");
-        var fragmentSpriteRendererProperty = serializedObject.FindProperty("fragmentSpriteRenderer");
+        var uncollectedSpriteRendererProperty = serializedObject.FindProperty("uncollectedSpriteRenderer");
+        var collectedSpriteRendererProperty = serializedObject.FindProperty("collectedSpriteRenderer");
 
         DrawScriptField();
         DrawFragmentIdPopup(fragmentIdProperty);
@@ -29,7 +30,8 @@ public sealed class CollectibleEditor : Editor
         EditorGUILayout.PropertyField(bodyProperty);
         EditorGUILayout.PropertyField(uncollectedVisualRootProperty);
         EditorGUILayout.PropertyField(collectedVisualRootProperty);
-        EditorGUILayout.PropertyField(fragmentSpriteRendererProperty);
+        EditorGUILayout.PropertyField(uncollectedSpriteRendererProperty);
+        EditorGUILayout.PropertyField(collectedSpriteRendererProperty);
 
         serializedObject.ApplyModifiedProperties();
     }

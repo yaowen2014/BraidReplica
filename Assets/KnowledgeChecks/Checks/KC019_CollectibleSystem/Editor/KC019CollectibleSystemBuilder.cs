@@ -60,20 +60,21 @@ public static class KC019CollectibleSystemBuilder
         uncollectedRenderer.sortingOrder = 4;
         uncollectedVisual.transform.localScale = new Vector3(0.65f, 0.65f, 1f);
 
-        var collectedFrame = new GameObject("Visual_CollectedFrame");
-        collectedFrame.transform.SetParent(root.transform, false);
-        CreateFrameBar("Top", collectedFrame.transform, new Vector3(0f, 0.38f, 0f), new Vector3(0.8f, 0.12f, 1f));
-        CreateFrameBar("Bottom", collectedFrame.transform, new Vector3(0f, -0.38f, 0f), new Vector3(0.8f, 0.12f, 1f));
-        CreateFrameBar("Left", collectedFrame.transform, new Vector3(-0.38f, 0f, 0f), new Vector3(0.12f, 0.8f, 1f));
-        CreateFrameBar("Right", collectedFrame.transform, new Vector3(0.38f, 0f, 0f), new Vector3(0.12f, 0.8f, 1f));
-        collectedFrame.SetActive(false);
+        var collectedVisual = new GameObject("Visual_Collected");
+        collectedVisual.transform.SetParent(root.transform, false);
+        var collectedRenderer = collectedVisual.AddComponent<SpriteRenderer>();
+        collectedRenderer.sprite = LoadReferenceSprite();
+        collectedRenderer.sortingOrder = 4;
+        collectedVisual.transform.localScale = new Vector3(0.65f, 0.65f, 1f);
+        collectedVisual.SetActive(false);
 
         var serializedObject = new SerializedObject(root.GetComponent<Collectible>());
         serializedObject.FindProperty("triggerCollider").objectReferenceValue = collider;
         serializedObject.FindProperty("body").objectReferenceValue = rigidbody;
         serializedObject.FindProperty("uncollectedVisualRoot").objectReferenceValue = uncollectedVisual;
-        serializedObject.FindProperty("collectedVisualRoot").objectReferenceValue = collectedFrame;
-        serializedObject.FindProperty("fragmentSpriteRenderer").objectReferenceValue = uncollectedRenderer;
+        serializedObject.FindProperty("collectedVisualRoot").objectReferenceValue = collectedVisual;
+        serializedObject.FindProperty("uncollectedSpriteRenderer").objectReferenceValue = uncollectedRenderer;
+        serializedObject.FindProperty("collectedSpriteRenderer").objectReferenceValue = collectedRenderer;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
 
         var prefab = PrefabUtility.SaveAsPrefabAsset(root, CollectiblePrefabPath);
@@ -158,19 +159,6 @@ public static class KC019CollectibleSystemBuilder
         serializedObject.FindProperty("fragmentId").stringValue = fragmentId;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
 
-    }
-
-    private static void CreateFrameBar(string name, Transform parent, Vector3 localPosition, Vector3 localScale)
-    {
-        var bar = new GameObject(name);
-        bar.transform.SetParent(parent, false);
-        bar.transform.localPosition = localPosition;
-        bar.transform.localScale = localScale;
-
-        var renderer = bar.AddComponent<SpriteRenderer>();
-        renderer.sprite = LoadReferenceSprite();
-        renderer.color = new Color(0.56f, 0.58f, 0.64f, 1f);
-        renderer.sortingOrder = 4;
     }
 
     private static void ConfigureCameraTarget(GameObject player)
