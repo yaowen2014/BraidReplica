@@ -84,7 +84,8 @@ public sealed class CollectibleEditor : Editor
         for (var index = 0; index < definitions.Count; index++)
         {
             var definition = definitions[index];
-            options.Add($"{definition.FragmentId}  (World {definition.WorldId} / Level {definition.LevelId} / #{definition.OrderInLevel})");
+            // Unity treats '/' in popup labels as a submenu separator, so the selector must stay ID-only.
+            options.Add(definition.FragmentId);
             values.Add(definition.FragmentId);
         }
 

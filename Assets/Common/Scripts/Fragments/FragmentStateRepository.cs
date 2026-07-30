@@ -97,13 +97,13 @@ public static class FragmentStateRepository
                 CollectibleSaveSlotContext.CurrentSlotName,
                 GetProgress(),
                 GetProgress(definition.WorldId),
-                GetProgress(definition.WorldId, definition.LevelId)));
+                GetProgress(definition.WorldId, definition.MapId)));
         }
 
         return true;
     }
 
-    public static FragmentProgress GetProgress(int? worldId = null, int? levelId = null)
+    public static FragmentProgress GetProgress(int? worldId = null, string mapId = null)
     {
         var collection = FragmentCollection.LoadDefault();
         if (collection == null || !TryEnsureLoaded(out var data))
@@ -111,7 +111,7 @@ public static class FragmentStateRepository
             return new FragmentProgress(0, 0);
         }
 
-        var definitions = collection.GetOrdered(worldId, levelId);
+        var definitions = collection.GetOrdered(worldId, mapId);
         var collectedCount = 0;
         for (var i = 0; i < definitions.Count; i++)
         {
@@ -124,10 +124,10 @@ public static class FragmentStateRepository
         return new FragmentProgress(definitions.Count, collectedCount);
     }
 
-    public static List<FragmentDefinition> GetDefinitions(int? worldId = null, int? levelId = null)
+    public static List<FragmentDefinition> GetDefinitions(int? worldId = null, string mapId = null)
     {
         var collection = FragmentCollection.LoadDefault();
-        return collection != null ? collection.GetOrdered(worldId, levelId) : new List<FragmentDefinition>();
+        return collection != null ? collection.GetOrdered(worldId, mapId) : new List<FragmentDefinition>();
     }
 
     public static void ResetCache()

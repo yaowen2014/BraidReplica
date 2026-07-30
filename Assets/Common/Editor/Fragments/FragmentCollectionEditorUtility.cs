@@ -14,7 +14,7 @@ public static class FragmentCollectionEditorUtility
     private const string MigrationMapAssetPath = ResourcesDirectory + "/FragmentMigrationMap.asset";
     private const string World2PuzzlesAssetPath = "Assets/Images/Environment/Collectibles/World2-Puzzles.png";
 
-    [MenuItem("Tools/Fragments/Create Or Update First Batch (World 1 / Level 1)")]
+    [MenuItem("Tools/Fragments/Create Or Update First Batch (World 2 / Leap Of Faith)")]
     public static void CreateOrUpdateFirstBatch()
     {
         Directory.CreateDirectory(ResourcesDirectory);
@@ -38,8 +38,8 @@ public static class FragmentCollectionEditorUtility
 
             definitions.Add(new FragmentDefinition(
                 $"fragment_{index:D3}",
-                1,
-                1,
+                2,
+                "world2_leap_of_faith",
                 index,
                 uncollectedSprite,
                 collectedSprite));
@@ -53,7 +53,7 @@ public static class FragmentCollectionEditorUtility
 
         ValidateFragmentConfiguration();
         Selection.activeObject = collection;
-        Debug.Log("[Fragments] Created or updated 12 first-batch fragment definitions for World 1 / Level 1.");
+        Debug.Log("[Fragments] Created or updated 12 first-batch fragment definitions for World 2 / Map world2_leap_of_faith.");
     }
 
     [MenuItem("Tools/Fragments/Validate Fragment Configuration")]
@@ -134,7 +134,7 @@ public static class FragmentCollectionEditorUtility
                 throw new System.InvalidOperationException("Fragment collection is not idempotent.");
             }
 
-            var progress = FragmentStateRepository.GetProgress(1, 1);
+            var progress = FragmentStateRepository.GetProgress(2, "world2_leap_of_faith");
             if (progress.TotalCount != 12 || progress.CollectedCount != 1)
             {
                 throw new System.InvalidOperationException(

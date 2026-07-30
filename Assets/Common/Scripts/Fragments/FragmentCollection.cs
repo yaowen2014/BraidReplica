@@ -25,15 +25,16 @@ public sealed class FragmentCollection : ScriptableObject
         return fragmentsById.TryGetValue(NormalizeId(fragmentId), out definition);
     }
 
-    public List<FragmentDefinition> GetOrdered(int? worldId = null, int? levelId = null)
+    public List<FragmentDefinition> GetOrdered(int? worldId = null, string mapId = null)
     {
+        var normalizedMapId = mapId?.Trim() ?? string.Empty;
         return fragments
             .Where(definition => definition != null &&
                                  (!worldId.HasValue || definition.WorldId == worldId.Value) &&
-                                 (!levelId.HasValue || definition.LevelId == levelId.Value))
+                                 (string.IsNullOrEmpty(normalizedMapId) || string.Equals(definition.MapId, normalizedMapId, StringComparison.Ordinal)))
             .OrderBy(definition => definition.WorldId)
-            .ThenBy(definition => definition.LevelId)
-            .ThenBy(definition => definition.OrderInLevel)
+            .ThenBy(definition => definition.MapId, StringComparer.Ordinal)
+            .ThenBy(definition => definition.OrderInMap)
             .ThenBy(definition => definition.FragmentId, StringComparer.Ordinal)
             .ToList();
     }
@@ -68,20 +69,20 @@ public sealed class FragmentCollection : ScriptableObject
                 errors.Add($"Fragment '{fragmentId}' has an invalid WorldId '{definition.WorldId}'.");
             }
 
-            if (definition.LevelId < 1)
+            if (string.IsNullOrWhiteSpace(definition.MapId))
             {
-                errors.Add($"Fragment '{fragmentId}' has an invalid LevelId '{definition.LevelId}'.");
+                errors.Add($"Fragment '{fragmentId}' has an empty MapId.");
             }
 
-            if (definition.OrderInLevel < 0)
+            if (definition.OrderInMap < 0)
             {
-                errors.Add($"Fragment '{fragmentId}' has a negative OrderInLevel.");
+                errors.Add($"Fragment '{fragmentId}' has a negative OrderInMap.");
             }
 
-            var orderKey = $"{definition.WorldId}:{definition.LevelId}:{definition.OrderInLevel}";
+            var orderKey = $"{definition.WorldId}:{definition.MapId}:{definition.OrderInMap}";
             if (!orderKeys.Add(orderKey))
             {
-                errors.Add($"Fragment '{fragmentId}' duplicates WorldId/LevelId/OrderInLevel '{orderKey}'.");
+                errors.Add($"Fragment '{fragmentId}' duplicates WorldId/MapId/OrderInMap '{orderKey}'.");
             }
 
             if (definition.UncollectedSprite == null)
