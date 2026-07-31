@@ -6,11 +6,15 @@ public sealed class KC046AirborneWallBounceObserver : MonoBehaviour
 {
     [SerializeField, Range(0f, 1f)] private float expectedSpeedRetention = 0.7f;
     [SerializeField, Min(0f)] private float expectedMinimumHorizontalSpeed = 1.5f;
+    [SerializeField, Range(0f, 1f)] private float expectedGroundBounceSpeedRetention = 0.5f;
+    [SerializeField, Min(0f)] private float expectedMinimumGroundBounceVerticalSpeed = 0.5f;
 
     private EnemyPatrol enemy;
     private Rigidbody2D body;
     private Vector2 velocityBeforeSimulation;
     private bool hasAirborneVelocityBeforeSimulation;
+    private float downwardVelocityBeforeGroundContact;
+    private bool hasDownwardVelocityBeforeGroundContact;
 
     public bool HasObservedAirborneWallBounce { get; private set; }
     public float ExpectedHorizontalSpeed { get; private set; }
@@ -18,6 +22,10 @@ public sealed class KC046AirborneWallBounceObserver : MonoBehaviour
     public float ExpectedVerticalSpeed { get; private set; }
     public float ObservedVerticalSpeed { get; private set; }
     public EnemyPatrol.HorizontalDirection ObservedFacingDirection { get; private set; }
+    public int ObservedGroundBounceCount { get; private set; }
+    public bool HasObservedGroundBounceStop { get; private set; }
+    public float LastExpectedGroundBounceVerticalSpeed { get; private set; }
+    public float LastObservedGroundBounceVerticalSpeed { get; private set; }
 
     private void Awake()
     {
@@ -27,27 +35,58 @@ public sealed class KC046AirborneWallBounceObserver : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (enemy == null || body == null || enemy.IsDead || enemy.IsGroundedForAnimation)
+        if (enemy == null || body == null || enemy.IsDead)
+        {
+            hasAirborneVelocityBeforeSimulation = false;
+            hasDownwardVelocityBeforeGroundContact = false;
+            return;
+        }
+
+        var velocity = body.linearVelocity;
+        if (velocity.y < -0.0001f)
+        {
+            downwardVelocityBeforeGroundContact = velocity.y;
+            hasDownwardVelocityBeforeGroundContact = true;
+        }
+        else if (!enemy.IsGroundedForAnimation)
+        {
+            hasDownwardVelocityBeforeGroundContact = false;
+        }
+
+        if (enemy.IsGroundedForAnimation)
         {
             hasAirborneVelocityBeforeSimulation = false;
             return;
         }
 
-        velocityBeforeSimulation = body.linearVelocity;
+        velocityBeforeSimulation = velocity;
         hasAirborneVelocityBeforeSimulation = velocityBeforeSimulation.sqrMagnitude > 0.0001f;
     }
 
     private void OnCollisionEnter2D(Collision2D collision)
     {
-        if (HasObservedAirborneWallBounce || !hasAirborneVelocityBeforeSimulation ||
-            collision == null || !HasSideWallContact(collision))
+        if (collision == null)
         {
             return;
         }
 
+        if (hasAirborneVelocityBeforeSimulation &&
+            !HasObservedAirborneWallBounce &&
+            HasSideWallContact(collision))
+        {
+            ObserveWallBounce(collision);
+        }
+
+        if (hasDownwardVelocityBeforeGroundContact && HasGroundContact(collision))
+        {
+            ObserveGroundBounce(collision);
+        }
+    }
+
+    private void ObserveWallBounce(Collision2D collision)
+    {
         var wallNormal = GetSideWallNormal(collision);
-        var reflectedVelocity = Vector2.Reflect(velocityBeforeSimulation, wallNormal).normalized *
-            velocityBeforeSimulation.magnitude;
+        var reflectedVelocity = Vector2.Reflect(velocityBeforeSimulation, wallNormal);
         var expectedVelocity = new Vector2(
             reflectedVelocity.x * expectedSpeedRetention,
             velocityBeforeSimulation.y);
@@ -59,6 +98,23 @@ public sealed class KC046AirborneWallBounceObserver : MonoBehaviour
         ExpectedVerticalSpeed = expectedVelocity.y;
         ObservedVerticalSpeed = body.linearVelocity.y;
         ObservedFacingDirection = enemy.FacingDirection;
+    }
+
+    private void ObserveGroundBounce(Collision2D collision)
+    {
+        var expectedBounceSpeed = -downwardVelocityBeforeGroundContact * expectedGroundBounceSpeedRetention;
+        hasDownwardVelocityBeforeGroundContact = false;
+        if (expectedBounceSpeed < expectedMinimumGroundBounceVerticalSpeed)
+        {
+            HasObservedGroundBounceStop = true;
+            LastExpectedGroundBounceVerticalSpeed = 0f;
+            LastObservedGroundBounceVerticalSpeed = body.linearVelocity.y;
+            return;
+        }
+
+        ObservedGroundBounceCount++;
+        LastExpectedGroundBounceVerticalSpeed = expectedBounceSpeed;
+        LastObservedGroundBounceVerticalSpeed = body.linearVelocity.y;
     }
 
     private Vector2 ApplyMinimumHorizontalSpeed(Vector2 velocity, Vector2 wallNormal)
@@ -101,5 +157,19 @@ public sealed class KC046AirborneWallBounceObserver : MonoBehaviour
         }
 
         return Vector2.right;
+    }
+
+    private static bool HasGroundContact(Collision2D collision)
+    {
+        for (var i = 0; i < collision.contactCount; i++)
+        {
+            var normal = collision.GetContact(i).normal;
+            if (normal.y > 0.5f && Mathf.Abs(normal.y) > Mathf.Abs(normal.x))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

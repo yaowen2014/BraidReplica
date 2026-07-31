@@ -32,6 +32,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     [SerializeField] private float obstacleCheckDistance = 0.08f;
     [SerializeField, Range(0f, 1f)] private float wallBounceSpeedRetention = 0.7f;
     [SerializeField, Min(0f)] private float minimumWallBounceHorizontalSpeed = 2.5f;
+    [SerializeField, Range(0f, 1f)] private float groundBounceSpeedRetention = 0.5f;
+    [SerializeField, Min(0f)] private float minimumGroundBounceVerticalSpeed = 0.5f;
     [SerializeField] private float verticalConnectivityTolerance = 4f;
     [SerializeField] private float verticalConnectivityProbeInset = 0.05f;
     [SerializeField, Min(0f)] private float deathLaunchHorizontalSpeed = 2f;
@@ -61,6 +63,9 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     private bool hadGroundMovementSupportLastFrame;
     private Vector2 airborneVelocityBeforeSimulation;
     private bool hasAirborneVelocityBeforeSimulation;
+    private float downwardVelocityBeforeGroundContact;
+    private bool hasDownwardVelocityBeforeGroundContact;
+    private bool groundCollisionHandledSinceLastFixedUpdate;
 
     private bool isDead;
 
@@ -104,6 +109,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     private void FixedUpdate()
     {
         EnsureReferences();
+        groundCollisionHandledSinceLastFixedUpdate = false;
         var manager = TimeRewindManager.Instance;
         if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
         {
@@ -133,6 +139,16 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         var hasGroundMovementSupport = HasGroundMovementSupport();
         isGroundedForAnimation = hasGroundMovementSupport;
         var velocity = body.linearVelocity;
+        if (velocity.y < -0.0001f)
+        {
+            downwardVelocityBeforeGroundContact = velocity.y;
+            hasDownwardVelocityBeforeGroundContact = true;
+        }
+        else if (!hasGroundMovementSupport)
+        {
+            hasDownwardVelocityBeforeGroundContact = false;
+        }
+
         hasAirborneVelocityBeforeSimulation = !hasGroundMovementSupport &&
             velocity.sqrMagnitude > 0.0001f;
         if (hasAirborneVelocityBeforeSimulation)
@@ -169,6 +185,12 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     private void OnCollisionEnter2D(Collision2D collision)
     {
         EnsureReferences();
+        TryApplyAirborneWallBounce(collision);
+        TryApplyGroundBounce(collision);
+    }
+
+    private void TryApplyAirborneWallBounce(Collision2D collision)
+    {
         if (!CanApplyAirborneWallBounce(collision))
         {
             return;
@@ -181,14 +203,39 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             return;
         }
 
-        var bouncedVelocity = reflectedVelocity.normalized *
-            airborneVelocityBeforeSimulation.magnitude;
-        bouncedVelocity.x *= wallBounceSpeedRetention;
-        bouncedVelocity.y = airborneVelocityBeforeSimulation.y;
-        bouncedVelocity = ApplyMinimumWallBounceHorizontalSpeed(bouncedVelocity, wallNormal);
-        body.linearVelocity = bouncedVelocity;
+        var velocity = body.linearVelocity;
+        velocity.x = reflectedVelocity.x * wallBounceSpeedRetention;
+        if (!groundCollisionHandledSinceLastFixedUpdate)
+        {
+            velocity.y = airborneVelocityBeforeSimulation.y;
+        }
+
+        body.linearVelocity = ApplyMinimumWallBounceHorizontalSpeed(velocity, wallNormal);
         body.WakeUp();
         SetFacingDirection(body.linearVelocity);
+    }
+
+    private void TryApplyGroundBounce(Collision2D collision)
+    {
+        if (!CanApplyGroundBounce(collision))
+        {
+            return;
+        }
+
+        groundCollisionHandledSinceLastFixedUpdate = true;
+        var bounceSpeed = -downwardVelocityBeforeGroundContact * groundBounceSpeedRetention;
+        var velocity = body.linearVelocity;
+        hasDownwardVelocityBeforeGroundContact = false;
+        if (bounceSpeed < minimumGroundBounceVerticalSpeed)
+        {
+            velocity.y = 0f;
+            body.linearVelocity = velocity;
+            return;
+        }
+
+        velocity.y = bounceSpeed;
+        body.linearVelocity = velocity;
+        body.WakeUp();
     }
 
     public void SetFacingDirection(Vector2 direction)
@@ -382,12 +429,16 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         EnsureReferences();
         hadGroundMovementSupportLastFrame = false;
         hasAirborneVelocityBeforeSimulation = false;
+        hasDownwardVelocityBeforeGroundContact = false;
+        groundCollisionHandledSinceLastFixedUpdate = false;
     }
 
     private void OnValidate()
     {
         wallBounceSpeedRetention = Mathf.Clamp01(wallBounceSpeedRetention);
         minimumWallBounceHorizontalSpeed = Mathf.Max(0f, minimumWallBounceHorizontalSpeed);
+        groundBounceSpeedRetention = Mathf.Clamp01(groundBounceSpeedRetention);
+        minimumGroundBounceVerticalSpeed = Mathf.Max(0f, minimumGroundBounceVerticalSpeed);
     }
 
     private void ApplyTimeControlPauseState()
@@ -403,6 +454,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         isGroundedForAnimation = false;
         hadGroundMovementSupportLastFrame = false;
         hasAirborneVelocityBeforeSimulation = false;
+        hasDownwardVelocityBeforeGroundContact = false;
+        groundCollisionHandledSinceLastFixedUpdate = false;
     }
 
     private void UpdateDeathFlightState()
@@ -533,6 +586,34 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         return false;
     }
 
+    private bool CanApplyGroundBounce(Collision2D collision)
+    {
+        if (collision == null ||
+            IsDead ||
+            !IsPresentInTimeline ||
+            body == null ||
+            !body.simulated ||
+            !hasDownwardVelocityBeforeGroundContact)
+        {
+            return false;
+        }
+
+        if (ShouldIgnoreGroundBounceHit(collision.collider))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < collision.contactCount; i++)
+        {
+            if (IsGroundBounceNormal(collision.GetContact(i).normal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private Vector2 GetAirborneWallNormal(Collision2D collision)
     {
         for (var i = 0; i < collision.contactCount; i++)
@@ -551,6 +632,11 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     {
         return Mathf.Abs(normal.x) > 0.5f &&
             Mathf.Abs(normal.x) > Mathf.Abs(normal.y);
+    }
+
+    private static bool IsGroundBounceNormal(Vector2 normal)
+    {
+        return normal.y > 0.5f && Mathf.Abs(normal.y) > Mathf.Abs(normal.x);
     }
 
     private Vector2 ApplyMinimumWallBounceHorizontalSpeed(Vector2 bouncedVelocity, Vector2 wallNormal)
@@ -586,6 +672,28 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         }
 
         if (MovingSupportSurface2DResolver.TryResolve(hitCollider, out _))
+        {
+            return true;
+        }
+
+        return hitCollider.GetComponent<KeyPickup>() != null ||
+            hitCollider.GetComponentInParent<KeyPickup>() != null;
+    }
+
+    private bool ShouldIgnoreGroundBounceHit(Collider2D hitCollider)
+    {
+        if (hitCollider == null || hitCollider == bodyCollider)
+        {
+            return true;
+        }
+
+        if (hitCollider.GetComponent<PlayerController>() != null ||
+            hitCollider.GetComponentInParent<PlayerController>() != null)
+        {
+            return true;
+        }
+
+        if (CommonEnemyResolver.TryResolve(hitCollider, out _))
         {
             return true;
         }

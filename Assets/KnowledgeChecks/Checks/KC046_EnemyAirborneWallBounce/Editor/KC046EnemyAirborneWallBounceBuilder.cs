@@ -23,7 +23,7 @@ public static class KC046EnemyAirborneWallBounceBuilder
         scene.name = "KC046_EnemyAirborneWallBounce";
 
         CreateMainCamera();
-        CreateStaticBlock("Ground", new Vector3(3f, -4f, 0f), new Vector3(25f, 1f, 1f));
+        CreateStaticBlock("Ground", new Vector3(5f, -4f, 0f), new Vector3(30f, 1f, 1f));
         CreateStaticBlock("CannonLane_LeftWall", new Vector3(-9f, -0.25f, 0f), new Vector3(0.5f, 7.5f, 1f));
         CreateStaticBlock("CannonLane_RightWall", new Vector3(-2f, -0.25f, 0f), new Vector3(0.5f, 7.5f, 1f));
         CreateStaticBlock("FallingLane_LeftWall", new Vector3(0f, 2f, 0f), new Vector3(0.5f, 12f, 1f));
@@ -38,7 +38,9 @@ public static class KC046EnemyAirborneWallBounceBuilder
             Vector2.right,
             7f,
             0.1f,
-            1.5f);
+            1.5f,
+            0.5f,
+            0.5f);
 
         CreateEnemy(
             "Enemy_CannonLaunch_Left",
@@ -47,7 +49,9 @@ public static class KC046EnemyAirborneWallBounceBuilder
             Vector2.left,
             7f,
             0.1f,
-            1.5f);
+            1.5f,
+            0.5f,
+            0.5f);
 
         CreateEnemy(
             "Enemy_Falling_Right",
@@ -56,7 +60,9 @@ public static class KC046EnemyAirborneWallBounceBuilder
             Vector2.right,
             6f,
             0.1f,
-            2.25f);
+            2.25f,
+            0.5f,
+            0.5f);
 
         CreateEnemy(
             "Enemy_HighSpeed_Right",
@@ -65,7 +71,20 @@ public static class KC046EnemyAirborneWallBounceBuilder
             Vector2.right,
             30f,
             0.1f,
-            1.5f);
+            1.5f,
+            0.5f,
+            0.5f);
+
+        CreateEnemy(
+            "Enemy_GroundBounce_Drop",
+            new Vector3(18f, 5.5f, 0f),
+            KC046AirborneWallBounceLauncher.InitialMotionMode.SetVelocity,
+            Vector2.down,
+            8f,
+            0.1f,
+            1.5f,
+            0.5f,
+            0.5f);
 
         CreateGroundPatrolEnemy();
 
@@ -95,7 +114,9 @@ public static class KC046EnemyAirborneWallBounceBuilder
         Vector2 direction,
         float speed,
         float speedRetention,
-        float minimumHorizontalSpeed)
+        float minimumHorizontalSpeed,
+        float groundBounceSpeedRetention,
+        float minimumGroundBounceVerticalSpeed)
     {
         var enemyObject = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(EnemyPrefabPath));
         enemyObject.name = name;
@@ -105,6 +126,8 @@ public static class KC046EnemyAirborneWallBounceBuilder
         var serializedEnemy = new SerializedObject(enemy);
         serializedEnemy.FindProperty("wallBounceSpeedRetention").floatValue = speedRetention;
         serializedEnemy.FindProperty("minimumWallBounceHorizontalSpeed").floatValue = minimumHorizontalSpeed;
+        serializedEnemy.FindProperty("groundBounceSpeedRetention").floatValue = groundBounceSpeedRetention;
+        serializedEnemy.FindProperty("minimumGroundBounceVerticalSpeed").floatValue = minimumGroundBounceVerticalSpeed;
         serializedEnemy.ApplyModifiedPropertiesWithoutUndo();
 
         var launcher = enemyObject.AddComponent<KC046AirborneWallBounceLauncher>();
@@ -118,6 +141,8 @@ public static class KC046EnemyAirborneWallBounceBuilder
         var serializedObserver = new SerializedObject(observer);
         serializedObserver.FindProperty("expectedSpeedRetention").floatValue = speedRetention;
         serializedObserver.FindProperty("expectedMinimumHorizontalSpeed").floatValue = minimumHorizontalSpeed;
+        serializedObserver.FindProperty("expectedGroundBounceSpeedRetention").floatValue = groundBounceSpeedRetention;
+        serializedObserver.FindProperty("expectedMinimumGroundBounceVerticalSpeed").floatValue = minimumGroundBounceVerticalSpeed;
         serializedObserver.ApplyModifiedPropertiesWithoutUndo();
     }
 
