@@ -6,11 +6,22 @@ using UnityEngine.UI;
 [DefaultExecutionOrder(-1000)]
 public sealed class TimeRewindManager : MonoBehaviour
 {
-    private const int MinTimeSpeed = -2;
-    private const int MaxTimeSpeed = 2;
     private const int DefaultTimeSpeed = -1;
     private const Key IncreaseTimeSpeedKey = Key.W;
     private const Key DecreaseTimeSpeedKey = Key.S;
+
+    private static readonly int[] TimeSpeedSteps =
+    {
+        -8,
+        -4,
+        -2,
+        -1,
+        0,
+        1,
+        2,
+        4,
+        8
+    };
 
     [SerializeField, Min(1f)] private float rewindDurationSeconds = 10f;
     [SerializeField] private Key rewindKey = Key.LeftShift;
@@ -301,24 +312,39 @@ public sealed class TimeRewindManager : MonoBehaviour
     {
         if (keyboard[IncreaseTimeSpeedKey]?.wasPressedThisFrame ?? false)
         {
-            SetTimeSpeed(currentTimeSpeed + 1);
+            SetTimeSpeed(GetAdjacentTimeSpeed(currentTimeSpeed, 1));
         }
 
         if (keyboard[DecreaseTimeSpeedKey]?.wasPressedThisFrame ?? false)
         {
-            SetTimeSpeed(currentTimeSpeed - 1);
+            SetTimeSpeed(GetAdjacentTimeSpeed(currentTimeSpeed, -1));
         }
     }
 
     private void SetTimeSpeed(int requestedSpeed)
     {
-        requestedSpeed = Mathf.Clamp(requestedSpeed, MinTimeSpeed, MaxTimeSpeed);
         if (requestedSpeed > 0 && !HasFutureFrames())
         {
             requestedSpeed = 0;
         }
 
         currentTimeSpeed = requestedSpeed;
+    }
+
+    private static int GetAdjacentTimeSpeed(int currentSpeed, int direction)
+    {
+        for (var i = 0; i < TimeSpeedSteps.Length; i++)
+        {
+            if (TimeSpeedSteps[i] != currentSpeed)
+            {
+                continue;
+            }
+
+            var nextIndex = Mathf.Clamp(i + Mathf.Clamp(direction, -1, 1), 0, TimeSpeedSteps.Length - 1);
+            return TimeSpeedSteps[nextIndex];
+        }
+
+        return DefaultTimeSpeed;
     }
 
     private bool HasFutureFrames()

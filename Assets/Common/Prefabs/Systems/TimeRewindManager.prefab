@@ -45,13 +45,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f9811591c03aa1242bc88eaa0f45d0d7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TimeRewindManager
-  rewindDurationSeconds: 10
+  rewindDurationSeconds: 600
   rewindKey: 51
   alternateRewindKey: 52
   overlayFadeInDuration: 0.2
   overlayFadeOutDuration: 0.2
   rewindVisualFadeInDuration: 0.16
   rewindVisualFadeOutDuration: 0.24
+  playerRewindMovementEpsilon: 0.0001
 --- !u!114 &8456943537827248746
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -75,9 +75,25 @@ public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
         desaturation = 0.8f,
         coldTintStrength = 0.42f
     };
+    [SerializeField] private SpeedProfile speed4 = new()
+    {
+        horizontalAmplitude = 0.035f,
+        verticalAmplitude = 0.006f,
+        waveSpeed = 3.25f,
+        desaturation = 0.88f,
+        coldTintStrength = 0.56f
+    };
+    [SerializeField] private SpeedProfile speed8 = new()
+    {
+        horizontalAmplitude = 0.055f,
+        verticalAmplitude = 0.009f,
+        waveSpeed = 5f,
+        desaturation = 0.95f,
+        coldTintStrength = 0.7f
+    };
 
     private RewindFullscreenPass pass;
-    private float smoothedSpeedBlend;
+    private float smoothedSpeedMagnitude = 1f;
     private float lastVisualStateTime = -1f;
 
     public override void Create()
@@ -101,8 +117,8 @@ public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
             return;
         }
 
-        UpdateSpeedProfileBlend();
-        ApplyVisualStateToMaterial(smoothedSpeedBlend);
+        UpdateSpeedProfileMagnitude();
+        ApplyVisualStateToMaterial(GetSpeedProfile(smoothedSpeedMagnitude));
         pass.renderPassEvent = injectionPoint;
         pass.Setup(material);
         renderer.EnqueuePass(pass);
@@ -114,27 +130,25 @@ public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
         pass = null;
     }
 
-    private void UpdateSpeedProfileBlend()
+    private void UpdateSpeedProfileMagnitude()
     {
-        var targetBlend = Mathf.InverseLerp(1f, 2f, Mathf.Clamp(RewindFullscreenVisualState.SpeedMagnitude, 1f, 2f));
+        var targetMagnitude = Mathf.Clamp(RewindFullscreenVisualState.SpeedMagnitude, 1f, 8f);
         if (lastVisualStateTime < 0f)
         {
-            smoothedSpeedBlend = targetBlend;
+            smoothedSpeedMagnitude = targetMagnitude;
         }
         else
         {
             var deltaTime = Mathf.Max(0f, RewindFullscreenVisualState.UnscaledTime - lastVisualStateTime);
-            var step = speedProfileTransitionDuration <= 0.0001f ? 1f : deltaTime / speedProfileTransitionDuration;
-            smoothedSpeedBlend = Mathf.MoveTowards(smoothedSpeedBlend, targetBlend, step);
+            var step = speedProfileTransitionDuration <= 0.0001f ? 7f : deltaTime * 7f / speedProfileTransitionDuration;
+            smoothedSpeedMagnitude = Mathf.MoveTowards(smoothedSpeedMagnitude, targetMagnitude, step);
         }
 
         lastVisualStateTime = RewindFullscreenVisualState.UnscaledTime;
     }
 
-    private void ApplyVisualStateToMaterial(float speedBlend)
+    private void ApplyVisualStateToMaterial(SpeedProfile profile)
     {
-        var profile = InterpolateProfile(speed1, speed2, speedBlend);
-
         material.SetFloat(EffectIntensityId, RewindFullscreenVisualState.Intensity);
         material.SetFloat(RewindTimeId, RewindFullscreenVisualState.UnscaledTime);
         material.SetFloat(HorizontalAmplitudeId, profile.horizontalAmplitude);
@@ -146,6 +160,21 @@ public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
         material.SetColor(ColdTintId, coldTint);
         material.SetFloat(ColdTintStrengthId, profile.coldTintStrength);
         material.SetFloat(VignetteStrengthId, vignetteStrength);
+    }
+
+    private SpeedProfile GetSpeedProfile(float speedMagnitude)
+    {
+        if (speedMagnitude <= 2f)
+        {
+            return InterpolateProfile(speed1, speed2, Mathf.InverseLerp(1f, 2f, speedMagnitude));
+        }
+
+        if (speedMagnitude <= 4f)
+        {
+            return InterpolateProfile(speed2, speed4, Mathf.InverseLerp(2f, 4f, speedMagnitude));
+        }
+
+        return InterpolateProfile(speed4, speed8, Mathf.InverseLerp(4f, 8f, speedMagnitude));
     }
 
     private static SpeedProfile InterpolateProfile(SpeedProfile first, SpeedProfile second, float blend)
