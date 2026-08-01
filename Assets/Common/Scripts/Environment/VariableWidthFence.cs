@@ -20,11 +20,17 @@ public sealed class VariableWidthFence : MonoBehaviour
     private const int MinWidthUnits = 6;
     private const int MaxWidthUnits = 13;
     private const int HighestRightEdgeWidthUnits = 12;
+    private const int MinHeightUnits = 15;
+    private const int MaxHeightUnits = 25;
+    private const float DefaultHeightUnitWorldSize = 0.2525f;
 
     [SerializeField, Range(MinWidthUnits, MaxWidthUnits)] private int widthUnits = MaxWidthUnits;
     [SerializeField, Min(0)] private int cropWidthPerUnitPixels = 62;
     [SerializeField, Min(0)] private int fixedCropBorderWidth;
     [SerializeField, Min(1f)] private float minBodyWidthPixels = 16f;
+    [SerializeField, Range(MinHeightUnits, MaxHeightUnits)] private int heightUnits = MaxHeightUnits;
+    [SerializeField, Min(0.001f)] private float heightUnitWorldSize = DefaultHeightUnitWorldSize;
+    [SerializeField, Min(1f)] private float minBodyHeightPixels = 16f;
     [SerializeField] private Vector3 width6RightEdgePosition;
     [SerializeField] private Vector3 width12RightEdgePosition;
     [SerializeField] private Sprite fullSprite;
@@ -39,6 +45,7 @@ public sealed class VariableWidthFence : MonoBehaviour
     [SerializeField] private bool autoUpdateColliderWidth = true;
 
     [System.NonSerialized] private Sprite generatedBodySprite;
+    [System.NonSerialized] private Sprite generatedRightEdgeSprite;
 
 #if UNITY_EDITOR
     [System.NonSerialized] private bool editorRebuildQueued;
@@ -54,6 +61,16 @@ public sealed class VariableWidthFence : MonoBehaviour
         }
     }
 
+    public int HeightUnits
+    {
+        get => heightUnits;
+        set
+        {
+            heightUnits = Mathf.Clamp(value, MinHeightUnits, MaxHeightUnits);
+            Rebuild();
+        }
+    }
+
     private void Reset()
     {
         EnsureReferences();
@@ -61,6 +78,9 @@ public sealed class VariableWidthFence : MonoBehaviour
         widthUnits = MaxWidthUnits;
         cropWidthPerUnitPixels = 25;
         fixedCropBorderWidth = 0;
+        heightUnits = MaxHeightUnits;
+        heightUnitWorldSize = DefaultHeightUnitWorldSize;
+        minBodyHeightPixels = 16f;
 
         if (rightEdgeRenderer != null)
         {
@@ -86,7 +106,7 @@ public sealed class VariableWidthFence : MonoBehaviour
 
     private void OnDisable()
     {
-        DestroyGeneratedBodySprite();
+        DestroyGeneratedSprites();
     }
 
     private void OnValidate()
@@ -95,6 +115,9 @@ public sealed class VariableWidthFence : MonoBehaviour
         cropWidthPerUnitPixels = Mathf.Max(0, cropWidthPerUnitPixels);
         fixedCropBorderWidth = Mathf.Max(0, fixedCropBorderWidth);
         minBodyWidthPixels = Mathf.Max(1f, minBodyWidthPixels);
+        heightUnits = Mathf.Clamp(heightUnits, MinHeightUnits, MaxHeightUnits);
+        heightUnitWorldSize = Mathf.Max(0.001f, heightUnitWorldSize);
+        minBodyHeightPixels = Mathf.Max(1f, minBodyHeightPixels);
 
         EnsureReferences();
         TryAssignDefaultSprites();
@@ -132,7 +155,7 @@ public sealed class VariableWidthFence : MonoBehaviour
 
         ApplySortingToVisuals();
         SyncRightEdgeAppearance();
-        DestroyGeneratedBodySprite();
+        DestroyGeneratedSprites();
 
         var pixelsPerUnit = fullSprite.pixelsPerUnit;
         if (pixelsPerUnit <= 0f)
@@ -140,19 +163,11 @@ public sealed class VariableWidthFence : MonoBehaviour
             return;
         }
 
-        var widthDelta = MaxWidthUnits - widthUnits;
-        var cropWidthPixels = widthDelta * cropWidthPerUnitPixels + fixedCropBorderWidth;
-        var maxCropWidthPixels = Mathf.Max(0, Mathf.RoundToInt(fullSprite.rect.width - minBodyWidthPixels));
-        cropWidthPixels = Mathf.Clamp(cropWidthPixels, 0, maxCropWidthPixels);
-        var requestedBodyWidthPixels = Mathf.Clamp(
-            Mathf.RoundToInt(fullSprite.rect.width) - cropWidthPixels,
-            Mathf.RoundToInt(minBodyWidthPixels),
-            Mathf.RoundToInt(fullSprite.rect.width));
-        var bodyWidthPixels = Mathf.Max(1, requestedBodyWidthPixels);
+        var bodyWidthPixels = GetBodyWidthPixels();
+        var bodyHeightPixels = GetCroppedHeightPixels(fullSprite);
 
-        generatedBodySprite = CreateBodySprite(bodyWidthPixels);
+        generatedBodySprite = CreateBodySprite(bodyWidthPixels, bodyHeightPixels);
         bodyRenderer.sprite = generatedBodySprite;
-        rightEdgeRenderer.sprite = rightEdgeSprite;
 
         var shouldShowRightEdge = widthUnits <= HighestRightEdgeWidthUnits;
         rightEdgeTransform.localRotation = bodyTransform.localRotation;
@@ -162,6 +177,9 @@ public sealed class VariableWidthFence : MonoBehaviour
             var interpolation = Mathf.InverseLerp(MinWidthUnits, HighestRightEdgeWidthUnits, widthUnits);
             rightEdgeTransform.localPosition = Vector3.Lerp(width6RightEdgePosition, width12RightEdgePosition, interpolation);
         }
+
+        generatedRightEdgeSprite = CreateRightEdgeSprite(GetCroppedHeightPixels(rightEdgeSprite));
+        rightEdgeRenderer.sprite = generatedRightEdgeSprite;
         rightEdgeRenderer.enabled = bodyRenderer.enabled && shouldShowRightEdge;
 
         if (!autoUpdateColliderWidth || triggerCollider == null)
@@ -172,21 +190,51 @@ public sealed class VariableWidthFence : MonoBehaviour
         UpdateColliderFromVisualBounds();
     }
 
-    private Sprite CreateBodySprite(int bodyWidthPixels)
+    private float GetBodyWidthPixels()
+    {
+        var widthDelta = MaxWidthUnits - widthUnits;
+        var cropWidthPixels = (float)(widthDelta * cropWidthPerUnitPixels + fixedCropBorderWidth);
+        var maxCropWidthPixels = Mathf.Max(0f, fullSprite.rect.width - minBodyWidthPixels);
+        cropWidthPixels = Mathf.Clamp(cropWidthPixels, 0f, maxCropWidthPixels);
+        return Mathf.Max(1f, fullSprite.rect.width - cropWidthPixels);
+    }
+
+    private float GetCroppedHeightPixels(Sprite sourceSprite)
+    {
+        var cropHeightPixels = (MaxHeightUnits - heightUnits) * heightUnitWorldSize * sourceSprite.pixelsPerUnit;
+        var maxCropHeightPixels = Mathf.Max(0f, sourceSprite.rect.height - minBodyHeightPixels);
+        cropHeightPixels = Mathf.Clamp(cropHeightPixels, 0f, maxCropHeightPixels);
+        return Mathf.Max(1f, sourceSprite.rect.height - cropHeightPixels);
+    }
+
+    private Sprite CreateBodySprite(float bodyWidthPixels, float bodyHeightPixels)
+    {
+        return CreateCroppedSprite(fullSprite, bodyWidthPixels, bodyHeightPixels, Vector2.zero);
+    }
+
+    private Sprite CreateRightEdgeSprite(float rightEdgeHeightPixels)
+    {
+        var pivot = new Vector2(
+            rightEdgeSprite.pivot.x / rightEdgeSprite.rect.width,
+            rightEdgeSprite.pivot.y / rightEdgeHeightPixels);
+        return CreateCroppedSprite(rightEdgeSprite, rightEdgeSprite.rect.width, rightEdgeHeightPixels, pivot);
+    }
+
+    private static Sprite CreateCroppedSprite(Sprite sourceSprite, float widthPixels, float heightPixels, Vector2 pivot)
     {
         var croppedRect = new Rect(
-            fullSprite.rect.x,
-            fullSprite.rect.y,
-            bodyWidthPixels,
-            fullSprite.rect.height);
+            sourceSprite.rect.x,
+            sourceSprite.rect.y,
+            widthPixels,
+            heightPixels);
         var sprite = Sprite.Create(
-            fullSprite.texture,
+            sourceSprite.texture,
             croppedRect,
-            Vector2.zero,
-            fullSprite.pixelsPerUnit,
+            pivot,
+            sourceSprite.pixelsPerUnit,
             0,
             SpriteMeshType.FullRect);
-        sprite.name = $"{fullSprite.name}_Runtime_{bodyWidthPixels}";
+        sprite.name = $"{sourceSprite.name}_Runtime_{Mathf.RoundToInt(widthPixels)}x{Mathf.RoundToInt(heightPixels)}";
         sprite.hideFlags = HideFlags.HideAndDontSave;
         return sprite;
     }
@@ -349,23 +397,29 @@ public sealed class VariableWidthFence : MonoBehaviour
         renderer.sortingOrder = sortingOrder;
     }
 
-    private void DestroyGeneratedBodySprite()
+    private void DestroyGeneratedSprites()
     {
-        if (generatedBodySprite == null)
+        DestroyGeneratedSprite(ref generatedBodySprite);
+        DestroyGeneratedSprite(ref generatedRightEdgeSprite);
+    }
+
+    private static void DestroyGeneratedSprite(ref Sprite generatedSprite)
+    {
+        if (generatedSprite == null)
         {
             return;
         }
 
         if (Application.isPlaying)
         {
-            Destroy(generatedBodySprite);
+            Destroy(generatedSprite);
         }
         else
         {
-            DestroyImmediate(generatedBodySprite);
+            DestroyImmediate(generatedSprite);
         }
 
-        generatedBodySprite = null;
+        generatedSprite = null;
     }
 
     private void UpdateColliderFromVisualBounds()

@@ -1,44 +1,21 @@
-Assets\Common\Scripts\Environment\VariableHeightLadder.cs(45,26): error CS1955: Non-invocable member 'Application.isPlaying' cannot be used like a method.
+ArgumentException: Arial.ttf is no longer a valid built in font. Please use LegacyRuntime.ttf
+UnityEngine.Resources.GetBuiltinResource (System.Type type, System.String path) (at <5fbef2e591e14a4c91f3c5e34508b853>:0)
+UnityEngine.Resources.GetBuiltinResource[T] (System.String path) (at <5fbef2e591e14a4c91f3c5e34508b853>:0)
+SystemMenuController.CreateText (UnityEngine.Transform parent, System.String value, System.Int32 size, UnityEngine.Vector2 position, UnityEngine.Vector2 dimensions) (at Assets/Common/Scripts/SystemMenu/SystemMenuController.cs:320)
+SystemMenuController.BuildUi () (at Assets/Common/Scripts/SystemMenu/SystemMenuController.cs:155)
+SystemMenuController.Awake () (at Assets/Common/Scripts/SystemMenu/SystemMenuController.cs:60)
+UnityEngine.GameObject:AddComponent()
+SystemMenuController:CreateGlobalInstance() (at Assets/Common/Scripts/SystemMenu/SystemMenuController.cs:40)
 
-Assets\Common\Scripts\Environment\VariableHeightLadder.cs(56,25): error CS1955: Non-invocable member 'Application.isPlaying' cannot be used like a method.
+[LevelSceneBootstrap] Scene 'Assets/Scenes/Main/World2/Levels/World2-LeapOfFaith.unity' is missing a default door.
+UnityEngine.Debug:LogError (object)
+LevelSceneBootstrap:FindDefaultDoor (UnityEngine.SceneManagement.Scene,LevelDoor[]) (at Assets/Common/Scripts/LevelFlow/LevelSceneBootstrap.cs:267)
+LevelSceneBootstrap:ResolveDoor (UnityEngine.SceneManagement.Scene,LevelDoor[],bool,LevelTransitionContext/TransitionData) (at Assets/Common/Scripts/LevelFlow/LevelSceneBootstrap.cs:206)
+LevelSceneBootstrap:PositionPlayerAtResolvedDoor () (at Assets/Common/Scripts/LevelFlow/LevelSceneBootstrap.cs:51)
+LevelSceneBootstrap:Start () (at Assets/Common/Scripts/LevelFlow/LevelSceneBootstrap.cs:12)
 
-Destroying GameObjects immediately is not permitted during physics trigger/contact, animation event callbacks, rendering callbacks or OnValidate. You must use Destroy instead.
-UnityEngine.Object:DestroyImmediate (UnityEngine.Object)
-VariableHeightLadder:ClearVisuals () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:146)
-VariableHeightLadder:RebuildVisuals () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:89)
-VariableHeightLadder:Rebuild () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:73)
-VariableHeightLadder:OnValidate () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:60)
-UnityEngine.GameObject:AddComponent<VariableHeightLadder> ()
-<InteractiveExpressionClass>:Host (object&)
-System.Delegate:DynamicInvoke (object[])
-LambdaLabs.UnityRepl.Editor.Transport.CSharpEvaluator:Eval (string) (at ./Packages/com.lambda-labs.unity-repl/Editor/Transport/CSharpEvaluator.cs:394)
-LambdaLabs.UnityRepl.Editor.Transport.FileIpcTransport:OnUpdate () (at ./Packages/com.lambda-labs.unity-repl/Editor/Transport/FileIpcTransport.cs:100)
-UnityEditor.EditorApplication:Internal_CallUpdateFunctions ()
-
-Destroying GameObjects immediately is not permitted during physics trigger/contact, animation event callbacks, rendering callbacks or OnValidate. You must use Destroy instead.
-UnityEngine.Object:DestroyImmediate (UnityEngine.Object)
-VariableHeightLadder:ClearVisuals () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:146)
-VariableHeightLadder:RebuildVisuals () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:89)
-VariableHeightLadder:Rebuild () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:73)
-VariableHeightLadder:OnValidate () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:60)
-UnityEngine.GameObject:AddComponent<VariableHeightLadder> ()
-<InteractiveExpressionClass>:Host (object&)
-System.Delegate:DynamicInvoke (object[])
-LambdaLabs.UnityRepl.Editor.Transport.CSharpEvaluator:Eval (string) (at ./Packages/com.lambda-labs.unity-repl/Editor/Transport/CSharpEvaluator.cs:394)
-LambdaLabs.UnityRepl.Editor.Transport.FileIpcTransport:OnUpdate () (at ./Packages/com.lambda-labs.unity-repl/Editor/Transport/FileIpcTransport.cs:100)
-UnityEditor.EditorApplication:Internal_CallUpdateFunctions ()
-
-Destroying assets is not permitted to avoid data loss.
-If you really want to remove an asset use DestroyImmediate (theObject, true);
-UnityEngine.Object:DestroyImmediate (UnityEngine.Object)
-VariableHeightLadder:ClearVisuals () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:146)
-VariableHeightLadder:RebuildVisuals () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:89)
-VariableHeightLadder:Rebuild () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:73)
-VariableHeightLadder:OnValidate () (at Assets/Common/Scripts/Environment/VariableHeightLadder.cs:60)
-UnityEditor.PrefabUtility:SaveAsPrefabAsset (UnityEngine.GameObject,string)
-<InteractiveExpressionClass>:Host (object&)
-System.Delegate:DynamicInvoke (object[])
-LambdaLabs.UnityRepl.Editor.Transport.CSharpEvaluator:Eval (string) (at ./Packages/com.lambda-labs.unity-repl/Editor/Transport/CSharpEvaluator.cs:394)
-LambdaLabs.UnityRepl.Editor.Transport.FileIpcTransport:OnUpdate () (at ./Packages/com.lambda-labs.unity-repl/Editor/Transport/FileIpcTransport.cs:100)
-UnityEditor.EditorApplication:Internal_CallUpdateFunctions ()
+[LevelSceneBootstrap] Scene 'Assets/Scenes/Main/World2/Levels/World2-LeapOfFaith.unity' could not resolve a door for player placement.
+UnityEngine.Debug:LogError (object)
+LevelSceneBootstrap:PositionPlayerAtResolvedDoor () (at Assets/Common/Scripts/LevelFlow/LevelSceneBootstrap.cs:54)
+LevelSceneBootstrap:Start () (at Assets/Common/Scripts/LevelFlow/LevelSceneBootstrap.cs:12)
 
