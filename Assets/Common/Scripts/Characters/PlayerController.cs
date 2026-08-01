@@ -56,6 +56,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField] private AudioClip[] jumpClips;
     [SerializeField] private AudioClip stompBounceMidClip;
     [SerializeField] private AudioClip stompBounceHighClip;
+    [SerializeField] private AudioClip climbingStompClip;
     [SerializeField] private AudioClip[] deathClips;
     [SerializeField] private AudioClip enemyKillClip;
 
@@ -1068,7 +1069,15 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         if (enemy.SupportsPlayerStomp && IsStompCollision(collision, enemy))
         {
             enemy.Die();
-            BounceAfterStomp();
+            if (isClimbing)
+            {
+                PlayClimbingStompClip();
+            }
+            else
+            {
+                BounceAfterStomp();
+            }
+
             return;
         }
 
@@ -1297,7 +1306,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private bool IsStompCollision(Collision2D collision, CommonEnemyBehaviour enemy)
     {
-        if (!IsAirborne)
+        if (!IsAirborne && !isClimbing)
         {
             return false;
         }
@@ -1529,6 +1538,16 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         audioSource.PlayOneShot(clip);
+    }
+
+    private void PlayClimbingStompClip()
+    {
+        if (audioSource == null || climbingStompClip == null)
+        {
+            return;
+        }
+
+        audioSource.PlayOneShot(climbingStompClip);
     }
 
     private void PlayRandomDeathClip()
