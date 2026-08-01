@@ -12,7 +12,7 @@ public static class KC031IgnoreTimeRewindGeneratedObjectInheritanceBuilder
     private const string SceneDirectory = CheckRoot + "/Scenes";
     private const string ScenePath = SceneDirectory + "/KC031_IgnoreTimeRewindGeneratedObjectInheritance.unity";
 
-    private const string CannonPrefabPath = "Assets/Common/Prefabs/Devices/Cannon.prefab";
+    private const string CannonPrefabPath = "Assets/Common/Prefabs/Devices/EnemySpawnerCannon.prefab";
     private const string CloudPlatformCannonPrefabPath = "Assets/Common/Prefabs/Devices/CloudPlatformCannon.prefab";
     private const string ProjectileCannonPrefabPath = "Assets/Common/Prefabs/Devices/ProjectileCannon.prefab";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
@@ -138,7 +138,6 @@ public static class KC031IgnoreTimeRewindGeneratedObjectInheritanceBuilder
         var spawner = cannon.GetComponent<CloudPlatformCannonSpawner>();
         var serializedObject = new SerializedObject(spawner);
         serializedObject.FindProperty("spawnInterval").floatValue = spawnInterval;
-        serializedObject.FindProperty("defaultMoveDirection").vector2Value = Vector2.right;
         serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
     }

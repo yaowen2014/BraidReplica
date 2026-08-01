@@ -350,8 +350,58 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 783447700298219600, guid: c15bd610cad3d3d42989e1119dcdf018, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 64788252}
+    - targetCorrespondingSourceObject: {fileID: 783447700298219600, guid: c15bd610cad3d3d42989e1119dcdf018, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 64788251}
   m_SourcePrefab: {fileID: 100100000, guid: c15bd610cad3d3d42989e1119dcdf018, type: 3}
+--- !u!1 &64788250 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 783447700298219600, guid: c15bd610cad3d3d42989e1119dcdf018, type: 3}
+  m_PrefabInstance: {fileID: 64788249}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &64788251
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 64788250}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 829a330631681184fa501193252fd77b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::IgnoreTimeRewindVisual
+  glowMaterial: {fileID: 0}
+  glowTintColor: {r: 0.65, g: 1, b: 0.7, a: 1}
+  glowEmissionColor: {r: 0.35, g: 0.85, b: 0.45, a: 1}
+  glowMaskPower: 1
+  greenParticleDensity: 2.5
+  greenParticleMinSpeed: 0
+  greenParticleMaxSpeed: 0
+  greenParticleFadeInDuration: 0.2
+  greenParticleHoldDuration: 0.4
+  greenParticleFadeOutDuration: 0.2
+  greenParticleSizeRange: {x: 0.04, y: 0.04}
+  greenParticleColor: {r: 0.22, g: 0.79, b: 0.15, a: 1}
+  greenParticleSortingOrderOffset: 1
+  particleVisualRoot: {fileID: 0}
+  particleRangeRenderers: []
+--- !u!114 &64788252
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 64788250}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a50259f900a88b74bb46dbb4bfe4c3ca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::IgnoreTimeRewind
 --- !u!1001 &116687254
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2135,8 +2185,58 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8967923858674172473, guid: e39f2f652c2cc1b42911b850ed7ad706, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1723428944}
+    - targetCorrespondingSourceObject: {fileID: 8967923858674172473, guid: e39f2f652c2cc1b42911b850ed7ad706, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1723428943}
   m_SourcePrefab: {fileID: 100100000, guid: e39f2f652c2cc1b42911b850ed7ad706, type: 3}
+--- !u!1 &1723428942 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8967923858674172473, guid: e39f2f652c2cc1b42911b850ed7ad706, type: 3}
+  m_PrefabInstance: {fileID: 1723428941}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1723428943
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1723428942}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 829a330631681184fa501193252fd77b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::IgnoreTimeRewindVisual
+  glowMaterial: {fileID: 0}
+  glowTintColor: {r: 0.65, g: 1, b: 0.7, a: 1}
+  glowEmissionColor: {r: 0.35, g: 0.85, b: 0.45, a: 1}
+  glowMaskPower: 1
+  greenParticleDensity: 2.5
+  greenParticleMinSpeed: 0
+  greenParticleMaxSpeed: 0
+  greenParticleFadeInDuration: 0.2
+  greenParticleHoldDuration: 0.4
+  greenParticleFadeOutDuration: 0.2
+  greenParticleSizeRange: {x: 0.04, y: 0.04}
+  greenParticleColor: {r: 0.22, g: 0.79, b: 0.15, a: 1}
+  greenParticleSortingOrderOffset: 1
+  particleVisualRoot: {fileID: 0}
+  particleRangeRenderers: []
+--- !u!114 &1723428944
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1723428942}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a50259f900a88b74bb46dbb4bfe4c3ca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::IgnoreTimeRewind
 --- !u!1001 &1733419280
 PrefabInstance:
   m_ObjectHideFlags: 0

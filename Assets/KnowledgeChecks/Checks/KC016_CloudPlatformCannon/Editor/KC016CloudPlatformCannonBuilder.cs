@@ -13,11 +13,11 @@ public static class KC016CloudPlatformCannonBuilder
     private const string CommonEnvironmentPrefabDirectory = "Assets/Common/Prefabs/Environment";
     private const string CloudPlatformPrefabPath = CommonEnvironmentPrefabDirectory + "/CloudPlatform.prefab";
     private const string CloudPlatformCannonPrefabPath = CommonDevicePrefabDirectory + "/CloudPlatformCannon.prefab";
-    private const string CannonPrefabPath = "Assets/Common/Prefabs/Devices/Cannon.prefab";
+    private const string CannonPrefabPath = "Assets/Common/Prefabs/Devices/EnemySpawnerCannon.prefab";
     private const string OneWayPlatformPrefabPath = "Assets/Common/Prefabs/Environment/OneWayPlatform.prefab";
     private const string SolidObstaclePrefabPath = "Assets/Common/Prefabs/Environment/SolidObstacle.prefab";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
-    private const string EnemyPrefabPath = "Assets/Common/Prefabs/Characters/Enemy.prefab";
+    private const string EnemyPrefabPath = "Assets/Common/Prefabs/Characters/PatrolEnemy.prefab";
     private const string TimeRewindManagerPrefabPath = "Assets/Common/Prefabs/Systems/TimeRewindManager.prefab";
 
     [MenuItem("Tools/KC016/Build Or Rebuild Cloud Platform Cannon Assets")]
@@ -92,7 +92,6 @@ public static class KC016CloudPlatformCannonBuilder
         serializedObject.FindProperty("cloudPlatformPrefab").objectReferenceValue = cloudPlatformPrefab.GetComponent<CloudPlatform>();
         serializedObject.FindProperty("spawnInterval").floatValue = 2f;
         serializedObject.FindProperty("muzzleTransform").objectReferenceValue = CannonFacingUtility.FindMuzzleTransform(root.transform);
-        serializedObject.FindProperty("defaultMoveDirection").vector2Value = Vector2.right;
         serializedObject.FindProperty("defaultMoveSpeed").floatValue = 3f;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
 
@@ -125,12 +124,12 @@ public static class KC016CloudPlatformCannonBuilder
         var cannonRight = (GameObject)PrefabUtility.InstantiatePrefab(cloudPlatformCannonPrefab);
         cannonRight.name = "CloudCannon_Right";
         cannonRight.transform.position = new Vector3(-6f, -1.75f, 0f);
-        ConfigureCannonInstance(cannonRight, Vector2.right, 2f, 3f, CannonFacingController.FacingDirection.Right);
+        ConfigureCannonInstance(cannonRight, 2f, 3f, CannonFacingController.FacingDirection.Right);
 
         var cannonLeft = (GameObject)PrefabUtility.InstantiatePrefab(cloudPlatformCannonPrefab);
         cannonLeft.name = "CloudCannon_Left";
         cannonLeft.transform.position = new Vector3(6f, -1.75f, 0f);
-        ConfigureCannonInstance(cannonLeft, Vector2.left, 2.6f, 2.5f, CannonFacingController.FacingDirection.Left);
+        ConfigureCannonInstance(cannonLeft, 2.6f, 2.5f, CannonFacingController.FacingDirection.Left);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -153,7 +152,6 @@ public static class KC016CloudPlatformCannonBuilder
 
     private static void ConfigureCannonInstance(
         GameObject cannon,
-        Vector2 moveDirection,
         float spawnInterval,
         float moveSpeed,
         CannonFacingController.FacingDirection facingDirection)
@@ -163,7 +161,6 @@ public static class KC016CloudPlatformCannonBuilder
         var spawner = cannon.GetComponent<CloudPlatformCannonSpawner>();
         var serializedObject = new SerializedObject(spawner);
         serializedObject.FindProperty("spawnInterval").floatValue = spawnInterval;
-        serializedObject.FindProperty("defaultMoveDirection").vector2Value = moveDirection;
         serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
     }

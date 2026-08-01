@@ -14,7 +14,6 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
     [SerializeField, Min(0.1f)] private float spawnInterval = 2f;
     [SerializeField, Min(0f)] private float windupDuration = 0.75f;
     [SerializeField] private Transform muzzleTransform;
-    [SerializeField] private Vector2 defaultMoveDirection = Vector2.right;
     [SerializeField, Min(0f)] private float defaultMoveSpeed = 3f;
     [SerializeField] private CannonFuseController fuseController;
 
@@ -148,12 +147,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
 
     private Vector2 GetSpawnDirection()
     {
-        if (Mathf.Abs(defaultMoveDirection.x) > 0.001f)
-        {
-            return defaultMoveDirection.x < 0f ? Vector2.left : Vector2.right;
-        }
-
-        return CannonFacingUtility.GetWorldRight(muzzleTransform).x < 0f ? Vector2.left : Vector2.right;
+        return CannonFacingUtility.GetWorldRight(muzzleTransform);
     }
 
     private void SyncSpawnedPlatformPresence(int targetCount)
@@ -245,15 +239,6 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
         spawnInterval = Mathf.Max(0.1f, spawnInterval);
         windupDuration = Mathf.Clamp(windupDuration, 0f, spawnInterval);
         defaultMoveSpeed = Mathf.Max(0f, defaultMoveSpeed);
-        if (Mathf.Abs(defaultMoveDirection.x) <= 0.001f)
-        {
-            defaultMoveDirection = Vector2.right;
-        }
-        else
-        {
-            defaultMoveDirection = defaultMoveDirection.x < 0f ? Vector2.left : Vector2.right;
-        }
-
         ResolveReferences();
     }
 

@@ -10,7 +10,7 @@ public static class KC020CannonFuseBurnEffectBuilder
     private const string CheckRoot = "Assets/KnowledgeChecks/Checks/KC020_CannonFuseBurnEffect";
     private const string SceneDirectory = CheckRoot + "/Scenes";
     private const string ScenePath = SceneDirectory + "/KC020_CannonFuseBurnEffect.unity";
-    private const string CannonPrefabPath = "Assets/Common/Prefabs/Devices/Cannon.prefab";
+    private const string CannonPrefabPath = "Assets/Common/Prefabs/Devices/EnemySpawnerCannon.prefab";
     private const string CloudPlatformCannonPrefabPath = "Assets/Common/Prefabs/Devices/CloudPlatformCannon.prefab";
     private const string SolidObstaclePrefabPath = "Assets/Common/Prefabs/Environment/SolidObstacle.prefab";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
@@ -56,7 +56,7 @@ public static class KC020CannonFuseBurnEffectBuilder
         var cloudCannon = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(CloudPlatformCannonPrefabPath));
         cloudCannon.name = "CloudCannon_Left";
         cloudCannon.transform.position = new Vector3(7f, -1.75f, 0f);
-        ConfigureCloudCannon(cloudCannon, Vector2.left, 3f, 1.1f, 2.8f, CannonFacingController.FacingDirection.Left);
+        ConfigureCloudCannon(cloudCannon, 3f, 1.1f, 2.8f, CannonFacingController.FacingDirection.Left);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -78,7 +78,6 @@ public static class KC020CannonFuseBurnEffectBuilder
 
     private static void ConfigureCloudCannon(
         GameObject cannon,
-        Vector2 moveDirection,
         float spawnInterval,
         float windupDuration,
         float moveSpeed,
@@ -92,7 +91,6 @@ public static class KC020CannonFuseBurnEffectBuilder
             var serializedObject = new SerializedObject(spawner);
             serializedObject.FindProperty("spawnInterval").floatValue = spawnInterval;
             serializedObject.FindProperty("windupDuration").floatValue = windupDuration;
-            serializedObject.FindProperty("defaultMoveDirection").vector2Value = moveDirection;
             serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
             serializedObject.ApplyModifiedPropertiesWithoutUndo();
         }

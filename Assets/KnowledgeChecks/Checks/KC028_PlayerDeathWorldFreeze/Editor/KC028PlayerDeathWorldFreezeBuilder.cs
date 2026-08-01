@@ -10,10 +10,10 @@ public static class KC028PlayerDeathWorldFreezeBuilder
     private const string SceneDirectory = CheckRoot + "/Scenes";
     private const string ScenePath = SceneDirectory + "/KC028_PlayerDeathWorldFreeze.unity";
     private const string BackgroundMusicPrefabPath = "Assets/Common/Prefabs/Audio/BackgroundMusic.prefab";
-    private const string CannonPrefabPath = "Assets/Common/Prefabs/Devices/Cannon.prefab";
+    private const string CannonPrefabPath = "Assets/Common/Prefabs/Devices/EnemySpawnerCannon.prefab";
     private const string CloudPlatformCannonPrefabPath = "Assets/Common/Prefabs/Devices/CloudPlatformCannon.prefab";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
-    private const string EnemyPrefabPath = "Assets/Common/Prefabs/Characters/Enemy.prefab";
+    private const string EnemyPrefabPath = "Assets/Common/Prefabs/Characters/PatrolEnemy.prefab";
     private const string DeadlySurfacePrefabPath = "Assets/Common/Prefabs/Environment/DeadlySurface.prefab";
     private const string SolidObstaclePrefabPath = "Assets/Common/Prefabs/Environment/SolidObstacle.prefab";
     private const string TimeRewindManagerPrefabPath = "Assets/Common/Prefabs/Systems/TimeRewindManager.prefab";
@@ -78,7 +78,7 @@ public static class KC028PlayerDeathWorldFreezeBuilder
         var cloudCannon = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(CloudPlatformCannonPrefabPath));
         cloudCannon.name = "CloudCannon_Left";
         cloudCannon.transform.position = new Vector3(-8.9f, -1.75f, 0f);
-        ConfigureCloudCannon(cloudCannon, Vector2.right, 2.2f, 0.6f, 2.2f, CannonFacingController.FacingDirection.Right);
+        ConfigureCloudCannon(cloudCannon, 2.2f, 0.6f, 2.2f, CannonFacingController.FacingDirection.Right);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -105,7 +105,6 @@ public static class KC028PlayerDeathWorldFreezeBuilder
 
     private static void ConfigureCloudCannon(
         GameObject cannon,
-        Vector2 moveDirection,
         float spawnInterval,
         float windupDuration,
         float moveSpeed,
@@ -119,7 +118,6 @@ public static class KC028PlayerDeathWorldFreezeBuilder
             var serializedObject = new SerializedObject(spawner);
             serializedObject.FindProperty("spawnInterval").floatValue = spawnInterval;
             serializedObject.FindProperty("windupDuration").floatValue = windupDuration;
-            serializedObject.FindProperty("defaultMoveDirection").vector2Value = moveDirection;
             serializedObject.FindProperty("defaultMoveSpeed").floatValue = moveSpeed;
             serializedObject.ApplyModifiedPropertiesWithoutUndo();
         }
