@@ -20,7 +20,7 @@ public sealed class VariableWidthFence : MonoBehaviour
     private const int MinWidthUnits = 6;
     private const int MaxWidthUnits = 13;
     private const int HighestRightEdgeWidthUnits = 12;
-    private const int MinHeightUnits = 15;
+    private const int MinHeightUnits = 6;
     private const int MaxHeightUnits = 25;
     private const float DefaultHeightUnitWorldSize = 0.2525f;
 
