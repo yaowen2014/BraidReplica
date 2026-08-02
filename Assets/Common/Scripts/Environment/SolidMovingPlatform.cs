@@ -103,6 +103,7 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
 #endif
 
     [SerializeField] private MovementAxis movementAxis = MovementAxis.Horizontal;
+    [SerializeField, HideInInspector] private bool useVerticalVisualLayout;
     [SerializeField] private HorizontalDirection defaultHorizontalDirection = HorizontalDirection.Right;
     [SerializeField] private VerticalDirection defaultVerticalDirection = VerticalDirection.Up;
     [SerializeField, Min(0f)] private float moveSpeed = 2.5f;
@@ -153,6 +154,7 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
     public bool IsActiveSupportSurface => enabled && isActiveAndEnabled && bodyCollider != null && bodyCollider.enabled;
     public Vector2 CurrentVelocity => IsActiveSupportSurface ? currentVelocity : Vector2.zero;
     public MovementAxis Axis => movementAxis;
+    public bool UsesVerticalVisualLayout => useVerticalVisualLayout;
     public float MoveSpeed => moveSpeed;
     public bool IsMoving => isMoving;
     public HorizontalDirection DefaultHorizontalDirection => defaultHorizontalDirection;
@@ -250,15 +252,20 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         }
 #endif
 
-        if (movementAxis == MovementAxis.Horizontal && HasHorizontalSpritesConfigured())
-        {
-            EnsureHorizontalVisualRoot();
-            RebuildHorizontalVisuals();
-        }
-        else if (movementAxis == MovementAxis.Vertical && HasVerticalSpritesConfigured())
+        if (useVerticalVisualLayout && HasVerticalSpritesConfigured())
         {
             EnsureVerticalVisualRoot();
             RebuildVerticalVisuals();
+        }
+        else if (HasHorizontalSpritesConfigured())
+        {
+            RemoveVerticalVisualRootForHorizontalLayout();
+            EnsureHorizontalVisualRoot();
+            RebuildHorizontalVisuals();
+        }
+        else if (!useVerticalVisualLayout)
+        {
+            RemoveVerticalVisualRootForHorizontalLayout();
         }
 
         ApplyVisualMode();
@@ -575,6 +582,25 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         var root = new GameObject(VerticalVisualRootName);
         verticalVisualRoot = root.transform;
         verticalVisualRoot.SetParent(transform, false);
+    }
+
+    private void RemoveVerticalVisualRootForHorizontalLayout()
+    {
+        if (verticalVisualRoot == null)
+        {
+            return;
+        }
+
+        var root = verticalVisualRoot.gameObject;
+        verticalVisualRoot = null;
+        if (Application.isPlaying)
+        {
+            Destroy(root);
+        }
+        else
+        {
+            DestroyImmediate(root);
+        }
     }
 
     private bool HasHorizontalSpritesConfigured()
@@ -1011,8 +1037,8 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
 
     private void ApplyVisualMode()
     {
-        var useHorizontalVisuals = movementAxis == MovementAxis.Horizontal && HasHorizontalSpritesConfigured();
-        var useVerticalVisuals = movementAxis == MovementAxis.Vertical && HasVerticalSpritesConfigured();
+        var useVerticalVisuals = useVerticalVisualLayout && HasVerticalSpritesConfigured();
+        var useHorizontalVisuals = !useVerticalVisualLayout && HasHorizontalSpritesConfigured();
         if (legacyVisualRenderer != null)
         {
             legacyVisualRenderer.enabled = !useHorizontalVisuals && !useVerticalVisuals;

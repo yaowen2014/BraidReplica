@@ -17,12 +17,19 @@ public sealed class SolidMovingPlatformEditor : Editor
         if ((SolidMovingPlatform.MovementAxis)movementAxisProperty.enumValueIndex == SolidMovingPlatform.MovementAxis.Horizontal)
         {
             EditorGUILayout.PropertyField(defaultHorizontalDirectionProperty, new GUIContent("Default Direction"));
-            DrawHorizontalVisualSection();
         }
         else
         {
             EditorGUILayout.PropertyField(defaultVerticalDirectionProperty, new GUIContent("Default Direction"));
+        }
+
+        if (((SolidMovingPlatform)target).UsesVerticalVisualLayout)
+        {
             DrawVerticalVisualSection();
+        }
+        else
+        {
+            DrawHorizontalVisualSection();
         }
 
         EditorGUILayout.PropertyField(moveSpeedProperty);
