@@ -7,6 +7,7 @@ public sealed class ClimbableZone : MonoBehaviour
     private const float AutoAttachHorizontalCoverageThreshold = 0.75f;
     private const float AttachSnapRangeTolerance = 0.0001f;
     private const float BoundaryDetachTolerance = 0.01f;
+    private const float BottomEntryTolerance = 0.01f;
     private const float CenterAutoAttachCompletionTolerance = 0.01f;
     private const float PartialAlignmentImprovementTolerance = 0.0001f;
 
@@ -226,6 +227,11 @@ public sealed class ClimbableZone : MonoBehaviour
 
     public bool CanUsePartialAlignmentAssist(Bounds playerBounds)
     {
+        if (!CanEnterClimbFromVerticalBounds(playerBounds))
+        {
+            return false;
+        }
+
         var horizontalCoverage = GetHorizontalOverlapCoverage(playerBounds);
         if (horizontalCoverage <= 0f)
         {
@@ -251,6 +257,11 @@ public sealed class ClimbableZone : MonoBehaviour
 
     public bool CanBeginClimbFromCurrentBounds(Bounds playerBounds, float previousCenterX, bool hasPreviousCenterX)
     {
+        if (!CanEnterClimbFromVerticalBounds(playerBounds))
+        {
+            return false;
+        }
+
         if (!MeetsAutoAttachCoverage(playerBounds))
         {
             return false;
@@ -275,6 +286,21 @@ public sealed class ClimbableZone : MonoBehaviour
 
         LogClimbDebug(
             $"CanBeginClimbFromCurrentBounds mode={horizontalAlignmentMode} deltaX={deltaX:F3} tolerance={CenterAutoAttachCompletionTolerance:F3} result={result}");
+        return result;
+    }
+
+    public bool CanEnterClimbFromVerticalBounds(Bounds playerBounds)
+    {
+        EnsureTriggerCollider();
+        if (triggerCollider == null)
+        {
+            return false;
+        }
+
+        var zoneBottomY = triggerCollider.bounds.min.y;
+        var result = playerBounds.min.y >= zoneBottomY - BottomEntryTolerance;
+        LogClimbDebug(
+            $"CanEnterClimbFromVerticalBounds playerBottom={playerBounds.min.y:F3} zoneBottom={zoneBottomY:F3} result={result}");
         return result;
     }
 
