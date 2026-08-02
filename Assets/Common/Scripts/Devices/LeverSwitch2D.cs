@@ -14,26 +14,39 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         Right = 1
     }
 
+    public enum InteractionMode
+    {
+        Toggle = 0,
+        OneShot = 1
+    }
+
     private struct Snapshot
     {
         public LeverDirection CurrentDirection;
+        public bool HasBeenUsed;
     }
 
     private const Key InteractionKey = Key.W;
 
     [SerializeField] private LeverDirection defaultDirection = LeverDirection.Left;
+    [SerializeField] private InteractionMode interactionMode = InteractionMode.Toggle;
     [SerializeField] private SolidMovingPlatform boundPlatform;
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private Transform handlePivot;
+    [SerializeField] private Transform unusedHandlePivot;
+    [SerializeField] private Transform usedHandlePivot;
 
     private RewindBuffer<Snapshot> buffer;
     private Collider2D triggerCollider;
     private PlayerController overlappingPlayer;
     private LeverDirection currentDirection;
+    private bool hasBeenUsed;
     private bool missingPlatformLogged;
     private bool registeredWithManager;
 
     public LeverDirection CurrentDirection => currentDirection;
+    public InteractionMode Mode => interactionMode;
+    public bool HasBeenUsed => hasBeenUsed;
     public SolidMovingPlatform BoundPlatform => boundPlatform;
 
     private void Awake()
@@ -47,6 +60,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         }
 
         currentDirection = defaultDirection;
+        hasBeenUsed = false;
         ApplyVisualState();
         SyncIgnoreTimeRewindBinding();
     }
@@ -56,6 +70,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         TryInitializeRewind();
         ResolveVisualReferences();
         currentDirection = defaultDirection;
+        hasBeenUsed = false;
         ApplyVisualState();
         SyncIgnoreTimeRewindBinding();
     }
@@ -87,7 +102,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         var keyboard = Keyboard.current;
         if (keyboard?[InteractionKey]?.wasPressedThisFrame ?? false)
         {
-            ToggleDirection();
+            TryInteract();
         }
     }
 
@@ -124,6 +139,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         }
 
         currentDirection = defaultDirection;
+        hasBeenUsed = false;
         ApplyVisualState();
         SyncIgnoreTimeRewindBinding();
     }
@@ -132,13 +148,24 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     {
         ResolveVisualReferences();
         currentDirection = defaultDirection;
+        hasBeenUsed = false;
         ApplyVisualState();
         SyncIgnoreTimeRewindBinding();
     }
 
-    private void ToggleDirection()
+    private void TryInteract()
     {
+        if (interactionMode == InteractionMode.OneShot && hasBeenUsed)
+        {
+            return;
+        }
+
         currentDirection = currentDirection == LeverDirection.Left ? LeverDirection.Right : LeverDirection.Left;
+        if (interactionMode == InteractionMode.OneShot)
+        {
+            hasBeenUsed = true;
+        }
+
         ApplyVisualState();
         DispatchDirectionToPlatform();
     }
@@ -162,6 +189,11 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 
     private void ApplyVisualState()
     {
+        if (interactionMode == InteractionMode.OneShot && ApplyOneShotVisualState())
+        {
+            return;
+        }
+
         if (handlePivot != null)
         {
             var zRotation = currentDirection == LeverDirection.Left ? LeftTiltAngle : RightTiltAngle;
@@ -184,6 +216,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     private void ResolveVisualReferences()
     {
         ResolveHandlePivot();
+        ResolveOneShotVisualReferences();
         ResolveSpriteRenderer();
     }
 
@@ -194,11 +227,47 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
             return;
         }
 
-        var handlePivotTransform = transform.Find("Visual/HandlePivot");
+        var handlePivotTransform = transform.Find("Visual/UnusedHandlePivot");
+        if (handlePivotTransform == null)
+        {
+            handlePivotTransform = transform.Find("Visual/HandlePivot");
+        }
+
         if (handlePivotTransform != null)
         {
             handlePivot = handlePivotTransform;
         }
+    }
+
+    private void ResolveOneShotVisualReferences()
+    {
+        if (interactionMode != InteractionMode.OneShot)
+        {
+            return;
+        }
+
+        if (unusedHandlePivot == null)
+        {
+            unusedHandlePivot = transform.Find("Visual/UnusedHandlePivot");
+        }
+
+        if (usedHandlePivot == null)
+        {
+            usedHandlePivot = transform.Find("Visual/UsedHandlePivot");
+        }
+    }
+
+    private bool ApplyOneShotVisualState()
+    {
+        ResolveOneShotVisualReferences();
+        if (unusedHandlePivot == null || usedHandlePivot == null)
+        {
+            return false;
+        }
+
+        unusedHandlePivot.gameObject.SetActive(!hasBeenUsed);
+        usedHandlePivot.gameObject.SetActive(hasBeenUsed);
+        return true;
     }
 
     private void ResolveSpriteRenderer()
@@ -235,7 +304,8 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 
         buffer.Push(new Snapshot
         {
-            CurrentDirection = currentDirection
+            CurrentDirection = currentDirection,
+            HasBeenUsed = hasBeenUsed
         });
     }
 
@@ -270,6 +340,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     private void ApplySnapshot(in Snapshot snapshot)
     {
         currentDirection = snapshot.CurrentDirection;
+        hasBeenUsed = snapshot.HasBeenUsed;
         ApplyVisualState();
     }
 

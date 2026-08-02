@@ -14,6 +14,7 @@ public static class KC018SolidMovingPlatformLeverBuilder
     private const string PlatformPrefabPath = CommonEnvironmentPrefabDirectory + "/SolidMovingPlatform.prefab";
     private const string VerticalPlatformPrefabPath = CommonEnvironmentPrefabDirectory + "/SolidMovingPlatform_Vertical.prefab";
     private const string LeverPrefabPath = CommonDevicePrefabDirectory + "/LeverSwitch.prefab";
+    private const string OneShotLeverPrefabPath = CommonDevicePrefabDirectory + "/LeverSwitch_OneShot.prefab";
     private const string SolidObstaclePrefabPath = "Assets/Common/Prefabs/Environment/SolidObstacle.prefab";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
     private const string EnemyPrefabPath = "Assets/Common/Prefabs/Characters/PatrolEnemy.prefab";
@@ -24,6 +25,7 @@ public static class KC018SolidMovingPlatformLeverBuilder
     private const string VerticalMetalMaterialDirectory = "Assets/Common/Materials/Sprites";
     private const string VerticalMetalMaterialPath = VerticalMetalMaterialDirectory + "/VerticalPlatformAgedMetal.mat";
     private const string VerticalMetalShaderName = "Custom/2D/VerticalPlatformAgedMetal";
+    private const string TwoDMeshMaterialPath = "Packages/com.unity.render-pipelines.universal/Runtime/Materials/Mesh2D-Lit-Default.mat";
 
     [MenuItem("Tools/KC018/Build Or Rebuild Solid Moving Platform Lever Assets")]
     public static void BuildOrRebuild()
@@ -33,7 +35,8 @@ public static class KC018SolidMovingPlatformLeverBuilder
         var platformPrefab = LoadPrefab(PlatformPrefabPath);
         var verticalPlatformPrefab = BuildOrRebuildVerticalPlatformPrefab(platformPrefab);
         var leverPrefab = LoadPrefab(LeverPrefabPath);
-        BuildOrRebuildValidationScene(platformPrefab, verticalPlatformPrefab, leverPrefab);
+        var oneShotLeverPrefab = LoadPrefab(OneShotLeverPrefabPath);
+        BuildOrRebuildValidationScene(platformPrefab, verticalPlatformPrefab, leverPrefab, oneShotLeverPrefab);
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
     }
@@ -50,7 +53,8 @@ public static class KC018SolidMovingPlatformLeverBuilder
     private static void BuildOrRebuildValidationScene(
         GameObject platformPrefab,
         GameObject verticalPlatformPrefab,
-        GameObject leverPrefab)
+        GameObject leverPrefab,
+        GameObject oneShotLeverPrefab)
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         scene.name = "KC018_SolidMovingPlatformLever";
@@ -70,6 +74,8 @@ public static class KC018SolidMovingPlatformLeverBuilder
         CreateGround("VerticalNormal_Stop_Top", new Vector3(5.9f, 4.25f, 0f), new Vector3(2.2f, 0.5f, 1f));
         CreateGround("VerticalShort_Stop_Bottom", new Vector3(12f, -2.15f, 0f), new Vector3(1.8f, 0.5f, 1f));
         CreateGround("VerticalShort_Stop_Top", new Vector3(12f, 2.8f, 0f), new Vector3(1.8f, 0.5f, 1f));
+        CreateGround("OneShot_Stop_Left", new Vector3(14.5f, -0.01f, 0f), new Vector3(1f, 2.2f, 1f));
+        CreateGround("OneShot_Stop_Right", new Vector3(19.3f, -0.13f, 0f), new Vector3(1f, 2.2f, 1f));
 
         var horizontalPlatform = (GameObject)PrefabUtility.InstantiatePrefab(platformPrefab);
         horizontalPlatform.name = "SolidMovingPlatform_Horizontal";
@@ -123,7 +129,64 @@ public static class KC018SolidMovingPlatformLeverBuilder
             SolidMovingPlatform.VerticalHeightPreset.Short, 0.58f, 202);
         EnsureIgnoreTimeRewind(shortVerticalPlatform);
 
+        var oneShotPlatform = (GameObject)PrefabUtility.InstantiatePrefab(platformPrefab);
+        oneShotPlatform.name = "SolidMovingPlatform_OneShot";
+        oneShotPlatform.transform.position = new Vector3(16.9f, -0.74f, 0f);
+        ConfigurePlatform(
+            oneShotPlatform.GetComponent<SolidMovingPlatform>(),
+            SolidMovingPlatform.MovementAxis.Horizontal,
+            SolidMovingPlatform.HorizontalDirection.Right,
+            SolidMovingPlatform.VerticalDirection.Up,
+            2.75f);
+        EnsureIgnoreTimeRewind(oneShotPlatform);
+
+        var oneShotLever = (GameObject)PrefabUtility.InstantiatePrefab(oneShotLeverPrefab);
+        oneShotLever.name = "Lever_OneShot";
+        oneShotLever.transform.position = new Vector3(15.65f, -2.08f, 0f);
+        ConfigureLever(
+            oneShotLever.GetComponent<LeverSwitch2D>(),
+            oneShotPlatform.GetComponent<SolidMovingPlatform>(),
+            LeverSwitch2D.InteractionMode.OneShot);
+
+        CreateCubeHierarchy();
+
         EditorSceneManager.SaveScene(scene, ScenePath);
+    }
+
+    private static void CreateCubeHierarchy()
+    {
+        var material = AssetDatabase.LoadAssetAtPath<Material>(TwoDMeshMaterialPath);
+        if (material == null)
+        {
+            throw new FileNotFoundException($"Missing material at path: {TwoDMeshMaterialPath}");
+        }
+
+        var root = new GameObject("Cube");
+        root.transform.position = new Vector3(24.27f, 0.5f, 0f);
+        root.AddComponent<MeshRenderer>().sharedMaterial = material;
+        root.AddComponent<BoxCollider>();
+
+        CreateCubePart("Middle", root.transform, Vector3.zero, Vector3.zero, new Vector3(0.2f, 2f, 1f), material);
+        var rotated = CreateCubePart("Rotated", root.transform, new Vector3(3.01f, -1.25f, 0f), new Vector3(0f, 0f, 20f), new Vector3(1f, 0.33f, 1f), material);
+        CreateCubePart("Inner", rotated.transform, new Vector3(1f, -3.12f, 0f), Vector3.zero, new Vector3(0.2f, 1f, 1f), material);
+    }
+
+    private static GameObject CreateCubePart(
+        string name,
+        Transform parent,
+        Vector3 localPosition,
+        Vector3 localEulerAngles,
+        Vector3 localScale,
+        Material material)
+    {
+        var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        part.name = name;
+        part.transform.SetParent(parent, false);
+        part.transform.localPosition = localPosition;
+        part.transform.localEulerAngles = localEulerAngles;
+        part.transform.localScale = localScale;
+        part.GetComponent<MeshRenderer>().sharedMaterial = material;
+        return part;
     }
 
     private static void ConfigurePlatform(
@@ -263,10 +326,14 @@ public static class KC018SolidMovingPlatformLeverBuilder
         importer.SaveAndReimport();
     }
 
-    private static void ConfigureLever(LeverSwitch2D lever, SolidMovingPlatform platform)
+    private static void ConfigureLever(
+        LeverSwitch2D lever,
+        SolidMovingPlatform platform,
+        LeverSwitch2D.InteractionMode interactionMode = LeverSwitch2D.InteractionMode.Toggle)
     {
         var serializedObject = new SerializedObject(lever);
         serializedObject.FindProperty("defaultDirection").enumValueIndex = 0;
+        serializedObject.FindProperty("interactionMode").enumValueIndex = (int)interactionMode;
         serializedObject.FindProperty("boundPlatform").objectReferenceValue = platform;
         serializedObject.ApplyModifiedPropertiesWithoutUndo();
     }
