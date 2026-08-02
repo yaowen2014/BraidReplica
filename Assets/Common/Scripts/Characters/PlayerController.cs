@@ -19,6 +19,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private const float ClimbDownOneWayPlatformPassThroughCheckDistance = 0.08f;
     private const float MinGroundContactNormalY = 0.2f;
     private const float ClimbDetachGroundContactBottomTolerance = 0.05f;
+    private const float RewindImmunitySupportVerticalTolerance = 0.06f;
 
     private struct Snapshot
     {
@@ -88,6 +89,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private float climbAlignmentAssistTargetX;
     private bool hasGroundMovementSupport;
     private bool hadGroundMovementSupportLastFrame;
+    private bool isStandingOnRewindImmunitySupportSurface;
+    private RewindImmunitySupportSurface rewindImmunitySupportSurface;
+    private Collider2D rewindImmunitySupportCollider;
     private float maxFallSpeedSinceUngrounded;
     private float lastClimbBoundsCenterX;
     private bool hasLastClimbBoundsCenterX;
@@ -133,6 +137,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     {
         ResetClimbBoundsCenterHistory();
         ResetAirborneFallSpeedCache();
+        ClearRewindImmunitySupportSurface();
         RestoreIgnoredOneWayPlatformCollisions();
 
         if (TimeRewindManager.Instance != null)
@@ -214,6 +219,13 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         var manager = TimeRewindManager.Instance;
+        if (manager != null && manager.IsRewinding &&
+            isStandingOnRewindImmunitySupportSurface &&
+            UpdateRewindImmunitySupportRider())
+        {
+            return;
+        }
+
         if ((manager != null && manager.IsRewindingFor(this)) || isDead)
         {
             return;
@@ -316,6 +328,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         body.gravityScale = defaultGravityScale;
         hasGroundMovementSupport = grounded;
         hadGroundMovementSupportLastFrame = grounded;
+        RefreshRewindImmunitySupportSurface();
 
         UpdateVisuals(grounded);
     }
@@ -331,6 +344,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     public float PlatformCompensationSpeed => GetPlatformCompensationVelocityX();
     public bool HasGroundMovementSupport => hasGroundMovementSupport;
     public float MaxFallSpeedSinceUngrounded => maxFallSpeedSinceUngrounded;
+    public bool IsStandingOnRewindImmunitySupportSurface => isStandingOnRewindImmunitySupportSurface;
 
     public IEnumerator PlayEnterDoorAnimation()
     {
@@ -1177,6 +1191,63 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ResetAirborneFallSpeedCache();
     }
 
+    public void RefreshRewindImmunitySupportSurface()
+    {
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && manager.IsRewinding)
+        {
+            isStandingOnRewindImmunitySupportSurface = IsStillStandingOnCachedRewindImmunitySupportSurface();
+            return;
+        }
+
+        if (TryFindRewindImmunitySupportSurfaceBelow(out var supportSurface, out var supportCollider))
+        {
+            rewindImmunitySupportSurface = supportSurface;
+            rewindImmunitySupportCollider = supportCollider;
+            isStandingOnRewindImmunitySupportSurface = true;
+            return;
+        }
+
+        ClearRewindImmunitySupportSurface();
+    }
+
+    private bool UpdateRewindImmunitySupportRider()
+    {
+        RefreshRewindImmunitySupportSurface();
+        if (!isStandingOnRewindImmunitySupportSurface || body == null || bodyCollider == null)
+        {
+            return false;
+        }
+
+        var supportTopY = rewindImmunitySupportCollider.bounds.max.y;
+        var bodyBottomY = bodyCollider.bounds.min.y;
+        body.position += Vector2.up * (supportTopY - bodyBottomY);
+
+        UpdatePlayerDrivenHorizontalVelocity(grounded: true);
+        var velocity = body.linearVelocity;
+        velocity.x = playerDrivenHorizontalVelocity;
+        if (jumpQueued)
+        {
+            velocity.y = jumpVelocity;
+            body.linearVelocity = velocity;
+            body.gravityScale = defaultGravityScale;
+            jumpQueued = false;
+            ClearRewindImmunitySupportSurface();
+            ResetAirborneFallSpeedCache();
+            UpdateVisuals(grounded: false);
+            return true;
+        }
+
+        velocity.y = 0f;
+        body.linearVelocity = velocity;
+        body.gravityScale = 0f;
+        hasGroundMovementSupport = true;
+        hadGroundMovementSupportLastFrame = true;
+        ResetAirborneFallSpeedCache();
+        UpdateVisuals(grounded: true);
+        return true;
+    }
+
     private Bounds GetClimbBounds()
     {
         if (climbBoundsCollider != null)
@@ -1230,6 +1301,93 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private bool IsGrounded()
     {
         return GroundConnectivity2D.IsGrounded(bodyCollider, groundCheckDistance, groundHits, ShouldIgnoreGroundHit);
+    }
+
+    private bool TryFindRewindImmunitySupportSurfaceBelow(
+        out RewindImmunitySupportSurface supportSurface,
+        out Collider2D supportCollider)
+    {
+        supportSurface = null;
+        supportCollider = null;
+        if (body == null || bodyCollider == null || !bodyCollider.enabled)
+        {
+            return false;
+        }
+
+        var hitCount = bodyCollider.Cast(
+            Vector2.down,
+            CreateSolidContactFilter(),
+            groundHits,
+            groundCheckDistance);
+        for (var i = 0; i < hitCount; i++)
+        {
+            var hit = groundHits[i];
+            if (hit.normal.y > MinGroundContactNormalY &&
+                TryGetRewindImmunitySupportSurface(hit.collider, out supportSurface))
+            {
+                supportCollider = hit.collider;
+                return true;
+            }
+        }
+
+        var contactCount = body.GetContacts(CreateSolidContactFilter(), groundContacts);
+        var bodyBottomY = bodyCollider.bounds.min.y;
+        var maxGroundContactY = bodyBottomY + ClimbDetachGroundContactBottomTolerance;
+        for (var i = 0; i < contactCount; i++)
+        {
+            var contact = groundContacts[i];
+            var hitCollider = GetOtherContactCollider(contact);
+            if (hitCollider == null ||
+                Mathf.Abs(contact.normal.y) <= MinGroundContactNormalY ||
+                contact.point.y > maxGroundContactY)
+            {
+                continue;
+            }
+
+            if (TryGetRewindImmunitySupportSurface(hitCollider, out supportSurface))
+            {
+                supportCollider = hitCollider;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsStillStandingOnCachedRewindImmunitySupportSurface()
+    {
+        if (bodyCollider == null ||
+            !bodyCollider.enabled ||
+            rewindImmunitySupportSurface == null ||
+            !rewindImmunitySupportSurface.isActiveAndEnabled ||
+            rewindImmunitySupportCollider == null ||
+            !rewindImmunitySupportCollider.enabled)
+        {
+            ClearRewindImmunitySupportSurface();
+            return false;
+        }
+
+        var playerBounds = bodyCollider.bounds;
+        var supportBounds = rewindImmunitySupportCollider.bounds;
+        var hasHorizontalOverlap = playerBounds.max.x > supportBounds.min.x &&
+                                   playerBounds.min.x < supportBounds.max.x;
+        var verticalOffsetFromTop = playerBounds.min.y - supportBounds.max.y;
+        var isAtSupportTop = verticalOffsetFromTop >= -RewindImmunitySupportVerticalTolerance &&
+                             verticalOffsetFromTop <= groundCheckDistance + RewindImmunitySupportVerticalTolerance;
+        if (hasHorizontalOverlap && isAtSupportTop)
+        {
+            return true;
+        }
+
+        ClearRewindImmunitySupportSurface();
+        return false;
+    }
+
+    private void ClearRewindImmunitySupportSurface()
+    {
+        isStandingOnRewindImmunitySupportSurface = false;
+        rewindImmunitySupportSurface = null;
+        rewindImmunitySupportCollider = null;
     }
 
     private Collider2D GetOtherContactCollider(ContactPoint2D contact)
@@ -1639,6 +1797,16 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private static bool IsSolidObstacle(Collider2D collider)
     {
         return collider != null && collider.GetComponentInParent<SolidObstacleMarker>() != null;
+    }
+
+    private static bool TryGetRewindImmunitySupportSurface(
+        Collider2D collider,
+        out RewindImmunitySupportSurface supportSurface)
+    {
+        supportSurface = collider != null
+            ? collider.GetComponentInParent<RewindImmunitySupportSurface>()
+            : null;
+        return supportSurface != null;
     }
 
     private void UpdateAirborneFallSpeedCache(bool grounded, float verticalVelocity)

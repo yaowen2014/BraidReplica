@@ -33,6 +33,9 @@ public sealed class TimeRewindManager : MonoBehaviour
     [SerializeField, Min(0f)] private float playerRewindMovementEpsilon = 0.0001f;
 
     private readonly List<IRewindable> rewindables = new();
+    private readonly HashSet<IRewindable> timeControlledRewindables = new();
+    private readonly List<IRewindable> rewindablesToStartTimeControl = new();
+    private readonly List<IRewindable> rewindablesToEndTimeControl = new();
     private readonly List<long> timelineFrameIds = new();
 
     private CanvasGroup overlayCanvasGroup;
@@ -58,7 +61,7 @@ public sealed class TimeRewindManager : MonoBehaviour
     public float RewindVisualIntensity => rewindVisualIntensity;
     public bool IsPlayerStationaryDuringRewind => isRewinding && isPlayerStationaryDuringRewind;
     public int BufferCapacity => Mathf.Max(1, Mathf.CeilToInt(rewindDurationSeconds / Time.fixedDeltaTime));
-    public bool IsRewindingFor(Component component) => isRewinding && !ShouldIgnore(component);
+    public bool IsRewindingFor(Component component) => isRewinding && !ShouldIgnoreDuringTimeControl(component);
     public bool ShouldAdvanceWorldSimulation(Component component)
     {
         if (isDeathFreezeActive)
@@ -66,7 +69,7 @@ public sealed class TimeRewindManager : MonoBehaviour
             return false;
         }
 
-        return !isRewinding || ShouldIgnore(component);
+        return !isRewinding || ShouldIgnoreDuringTimeControl(component);
     }
 
     private void Awake()
@@ -101,11 +104,16 @@ public sealed class TimeRewindManager : MonoBehaviour
         }
 
         rewindables.Add(rewindable);
+        if (isRewinding)
+        {
+            UpdateRewindableTimeControlState(rewindable);
+        }
     }
 
     public void Unregister(IRewindable rewindable)
     {
         rewindables.Remove(rewindable);
+        timeControlledRewindables.Remove(rewindable);
     }
 
     private void Update()
@@ -133,27 +141,25 @@ public sealed class TimeRewindManager : MonoBehaviour
             return;
         }
 
+        if (shouldRewind)
+        {
+            EnsurePlayerReference();
+            player?.RefreshRewindImmunitySupportSurface();
+        }
+
         isRewinding = shouldRewind;
         currentTimeSpeed = isRewinding ? DefaultTimeSpeed : 0;
         // Wait for the first rewind simulation step to confirm that the player did not move.
         // This prevents a one-frame distortion flash when rewind begins by restoring a new position.
         isPlayerStationaryDuringRewind = false;
 
-        for (var i = 0; i < rewindables.Count; i++)
+        if (isRewinding)
         {
-            if (ShouldIgnore(rewindables[i]))
-            {
-                continue;
-            }
-
-            if (isRewinding)
-            {
-                rewindables[i].OnRewindStart();
-            }
-            else
-            {
-                rewindables[i].OnRewindEnd();
-            }
+            SynchronizeRewindableTimeControlStates();
+        }
+        else
+        {
+            EndTimeControlForRewindables();
         }
 
         UpdateOverlayVisuals();
@@ -200,7 +206,7 @@ public sealed class TimeRewindManager : MonoBehaviour
 
         for (var i = 0; i < rewindables.Count; i++)
         {
-            if (ShouldIgnore(rewindables[i]))
+            if (ShouldAlwaysIgnore(rewindables[i]))
             {
                 continue;
             }
@@ -219,6 +225,8 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     private void ApplyTimeControlStep()
     {
+        SynchronizeRewindableTimeControlStates();
+
         var playerMovedDuringStep = false;
         var checkedPlayerPosition = TryGetPlayerPosition(out _);
 
@@ -364,7 +372,7 @@ public sealed class TimeRewindManager : MonoBehaviour
         for (var i = 0; i < rewindables.Count; i++)
         {
             var rewindable = rewindables[i];
-            if (ShouldIgnore(rewindable))
+            if (!timeControlledRewindables.Contains(rewindable))
             {
                 continue;
             }
@@ -517,13 +525,106 @@ public sealed class TimeRewindManager : MonoBehaviour
         rectTransform.anchoredPosition = Vector2.zero;
     }
 
-    private static bool ShouldIgnore(IRewindable rewindable)
+    private void SynchronizeRewindableTimeControlStates()
     {
-        return rewindable is Component component && ShouldIgnore(component);
+        rewindablesToStartTimeControl.Clear();
+        rewindablesToEndTimeControl.Clear();
+
+        for (var i = 0; i < rewindables.Count; i++)
+        {
+            var rewindable = rewindables[i];
+            if (rewindable == null)
+            {
+                continue;
+            }
+
+            var shouldBeTimeControlled = !ShouldIgnoreDuringTimeControl(rewindable);
+            var isTimeControlled = timeControlledRewindables.Contains(rewindable);
+            if (shouldBeTimeControlled == isTimeControlled)
+            {
+                continue;
+            }
+
+            (shouldBeTimeControlled ? rewindablesToStartTimeControl : rewindablesToEndTimeControl).Add(rewindable);
+        }
+
+        for (var i = 0; i < rewindablesToEndTimeControl.Count; i++)
+        {
+            var rewindable = rewindablesToEndTimeControl[i];
+            timeControlledRewindables.Remove(rewindable);
+            rewindable.OnRewindEnd();
+        }
+
+        for (var i = 0; i < rewindablesToStartTimeControl.Count; i++)
+        {
+            var rewindable = rewindablesToStartTimeControl[i];
+            timeControlledRewindables.Add(rewindable);
+            rewindable.OnRewindStart();
+        }
     }
 
-    private static bool ShouldIgnore(Component component)
+    private void UpdateRewindableTimeControlState(IRewindable rewindable)
+    {
+        if (rewindable == null)
+        {
+            return;
+        }
+
+        if (ShouldIgnoreDuringTimeControl(rewindable))
+        {
+            return;
+        }
+
+        timeControlledRewindables.Add(rewindable);
+        rewindable.OnRewindStart();
+    }
+
+    private void EndTimeControlForRewindables()
+    {
+        for (var i = 0; i < rewindables.Count; i++)
+        {
+            var rewindable = rewindables[i];
+            if (rewindable != null && timeControlledRewindables.Remove(rewindable))
+            {
+                rewindable.OnRewindEnd();
+            }
+        }
+
+        timeControlledRewindables.Clear();
+    }
+
+    private bool ShouldIgnoreDuringTimeControl(IRewindable rewindable)
+    {
+        return rewindable is Component component && ShouldIgnoreDuringTimeControl(component);
+    }
+
+    private bool ShouldIgnoreDuringTimeControl(Component component)
+    {
+        if (ShouldAlwaysIgnore(component))
+        {
+            return true;
+        }
+
+        EnsurePlayerReference();
+        return player != null && component != null && component.gameObject == player.gameObject &&
+               player.IsStandingOnRewindImmunitySupportSurface;
+    }
+
+    private static bool ShouldAlwaysIgnore(IRewindable rewindable)
+    {
+        return rewindable is Component component && ShouldAlwaysIgnore(component);
+    }
+
+    private static bool ShouldAlwaysIgnore(Component component)
     {
         return component != null && component.GetComponent<IgnoreTimeRewind>() != null;
+    }
+
+    private void EnsurePlayerReference()
+    {
+        if (player == null)
+        {
+            player = FindFirstObjectByType<PlayerController>();
+        }
     }
 }
