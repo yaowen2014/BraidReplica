@@ -68,6 +68,7 @@ public sealed class IgnoreTimeRewindVisual : MonoBehaviour
     private bool missingShaderLogged;
     private bool particleAppearanceDirty = true;
     private float particleEmissionAccumulator;
+    private bool externallyActivated;
 
     private void Awake()
     {
@@ -85,7 +86,7 @@ public sealed class IgnoreTimeRewindVisual : MonoBehaviour
 
     private void Update()
     {
-        if (GetComponent<IgnoreTimeRewind>() == null)
+        if (!IsVisualActive())
         {
             RestoreOriginalVisualState();
             StopGreenParticles();
@@ -279,6 +280,39 @@ public sealed class IgnoreTimeRewindVisual : MonoBehaviour
     {
         RestoreOriginalVisualState();
         StopGreenParticles();
+    }
+
+    public void SetExternalActivation(bool active)
+    {
+        if (externallyActivated == active)
+        {
+            return;
+        }
+
+        externallyActivated = active;
+        if (!active && GetComponent<IgnoreTimeRewind>() == null)
+        {
+            RestoreOriginalVisualState();
+            StopGreenParticles();
+            enabled = false;
+            return;
+        }
+
+        enabled = true;
+        CacheRenderers();
+        ApplyPulse(Time.unscaledTime);
+        RefreshGreenParticles();
+    }
+
+    public void SetGreenParticleSpeedRange(float minimumSpeed, float maximumSpeed)
+    {
+        greenParticleMinSpeed = Mathf.Max(0f, minimumSpeed);
+        greenParticleMaxSpeed = Mathf.Max(greenParticleMinSpeed, maximumSpeed);
+        particleAppearanceDirty = true;
+        if (IsVisualActive())
+        {
+            RefreshGreenParticles();
+        }
     }
 
     private void RefreshGreenParticles()
@@ -614,6 +648,11 @@ public sealed class IgnoreTimeRewindVisual : MonoBehaviour
         greenParticleSystem.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
+    private bool IsVisualActive()
+    {
+        return externallyActivated || GetComponent<IgnoreTimeRewind>() != null;
+    }
+
     private Material ResolveGlowMaterial()
     {
         if (glowMaterial != null)
@@ -690,6 +729,11 @@ public sealed class IgnoreTimeRewindVisual : MonoBehaviour
 
         ConfigureParticleMaterialTransparency(runtimeParticleMaterial);
         return runtimeParticleMaterial;
+    }
+
+    public static Material ResolveSharedParticleMaterial()
+    {
+        return ResolveParticleMaterial();
     }
 
     private static void ConfigureParticleMaterialTransparency(Material material)

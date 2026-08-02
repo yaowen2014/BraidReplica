@@ -117,6 +117,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             platformRider = gameObject.AddComponent<PlatformRider2D>();
         }
 
+        EnsureRewindImmunityVisual();
+
         defaultGravityScale = body.gravityScale;
         EnsureBuffer();
         RememberCurrentClimbBoundsCenterX();
@@ -1640,6 +1642,16 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         audioSource.playOnAwake = false;
         audioSource.loop = false;
         audioSource.spatialBlend = 0f;
+    }
+
+    private void EnsureRewindImmunityVisual()
+    {
+        if (!Application.isPlaying || GetComponent<PlayerRewindImmunityVisual>() != null)
+        {
+            return;
+        }
+
+        gameObject.AddComponent<PlayerRewindImmunityVisual>();
     }
 
     private void PlayRandomJumpClip()
