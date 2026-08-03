@@ -17,8 +17,9 @@ public sealed class VariableWidthFence : MonoBehaviour
     private const string RightEdgeChildName = "RightEdge";
     private const string FullSpriteName = "Fence_Full";
     private const string RightEdgeSpriteName = "Fence_Long_RightEdge";
-    private const int MinWidthUnits = 6;
+    private const int MinWidthUnits = 2;
     private const int MaxWidthUnits = 13;
+    private const int RightEdgeInterpolationMinWidthUnits = 6;
     private const int HighestRightEdgeWidthUnits = 12;
     private const int MinHeightUnits = 6;
     private const int MaxHeightUnits = 25;
@@ -174,8 +175,12 @@ public sealed class VariableWidthFence : MonoBehaviour
         rightEdgeTransform.localScale = bodyTransform.localScale;
         if (autoPlaceRightEdge && shouldShowRightEdge)
         {
-            var interpolation = Mathf.InverseLerp(MinWidthUnits, HighestRightEdgeWidthUnits, widthUnits);
-            rightEdgeTransform.localPosition = Vector3.Lerp(width6RightEdgePosition, width12RightEdgePosition, interpolation);
+            var interpolation = (widthUnits - RightEdgeInterpolationMinWidthUnits)
+                / (float)(HighestRightEdgeWidthUnits - RightEdgeInterpolationMinWidthUnits);
+            rightEdgeTransform.localPosition = Vector3.LerpUnclamped(
+                width6RightEdgePosition,
+                width12RightEdgePosition,
+                interpolation);
         }
 
         generatedRightEdgeSprite = CreateRightEdgeSprite(GetCroppedHeightPixels(rightEdgeSprite));
