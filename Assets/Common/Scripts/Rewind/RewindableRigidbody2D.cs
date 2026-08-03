@@ -16,6 +16,7 @@ public sealed class RewindableRigidbody2D : MonoBehaviour, IRewindable
     private Rigidbody2D body;
     private RewindBuffer<Snapshot> buffer;
     private bool rewindEndSimulatedState;
+    private EnemyPatrol enemyPatrol;
 
     private void Awake()
     {
@@ -75,6 +76,11 @@ public sealed class RewindableRigidbody2D : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        if (IsPatrolEnemyControlled())
+        {
+            return;
+        }
+
         body.linearVelocity = Vector2.zero;
         body.angularVelocity = 0f;
         body.simulated = false;
@@ -82,7 +88,7 @@ public sealed class RewindableRigidbody2D : MonoBehaviour, IRewindable
 
     public void OnRewindEnd()
     {
-        if (!gameObject.activeInHierarchy)
+        if (IsPatrolEnemyControlled() || !gameObject.activeInHierarchy)
         {
             return;
         }
@@ -131,5 +137,15 @@ public sealed class RewindableRigidbody2D : MonoBehaviour, IRewindable
         {
             buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
         }
+    }
+
+    private bool IsPatrolEnemyControlled()
+    {
+        if (enemyPatrol == null)
+        {
+            enemyPatrol = GetComponent<EnemyPatrol>();
+        }
+
+        return enemyPatrol != null;
     }
 }

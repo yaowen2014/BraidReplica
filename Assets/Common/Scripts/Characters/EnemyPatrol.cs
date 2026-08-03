@@ -17,6 +17,9 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
     private struct Snapshot
     {
+        public Vector2 LinearVelocity;
+        public float AngularVelocity;
+        public bool Simulated;
         public HorizontalDirection FacingDirection;
         public bool IsPresentInTimeline;
         public bool IsDead;
@@ -66,6 +69,10 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     private float downwardVelocityBeforeGroundContact;
     private bool hasDownwardVelocityBeforeGroundContact;
     private bool groundCollisionHandledSinceLastFixedUpdate;
+    private bool rewindEndSimulatedState = true;
+    private Vector2 rewindEndLinearVelocity;
+    private float rewindEndAngularVelocity;
+    private bool hasRewindEndVelocity;
 
     private bool isDead;
 
@@ -84,6 +91,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     private void Awake()
     {
         EnsureReferences();
+        rewindEndSimulatedState = body != null && body.simulated;
+        CacheRewindEndVelocity();
         ApplyFacingVisual();
         EnsureBuffer();
     }
@@ -271,6 +280,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         body.angularVelocity = 0f;
         body.gravityScale = defaultGravityScale;
         body.simulated = true;
+        rewindEndSimulatedState = true;
+        CacheRewindEndVelocity();
         hadGroundMovementSupportLastFrame = false;
     }
 
@@ -332,6 +343,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         body.angularVelocity = 0f;
         body.gravityScale = defaultGravityScale;
         body.simulated = true;
+        rewindEndSimulatedState = true;
+        CacheRewindEndVelocity();
         body.WakeUp();
 
         if (bodyCollider != null)
@@ -362,6 +375,9 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
         buffer.Push(new Snapshot
         {
+            LinearVelocity = body.linearVelocity,
+            AngularVelocity = body.angularVelocity,
+            Simulated = body.simulated,
             FacingDirection = facingDirection,
             IsPresentInTimeline = isPresentInTimeline,
             IsDead = IsDead,
@@ -397,6 +413,12 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
     private void ApplySnapshot(in Snapshot snapshot)
     {
+        body.linearVelocity = snapshot.LinearVelocity;
+        body.angularVelocity = snapshot.AngularVelocity;
+        rewindEndSimulatedState = snapshot.Simulated;
+        rewindEndLinearVelocity = snapshot.LinearVelocity;
+        rewindEndAngularVelocity = snapshot.AngularVelocity;
+        hasRewindEndVelocity = true;
         facingDirection = snapshot.FacingDirection;
         isPresentInTimeline = snapshot.IsPresentInTimeline;
         isDead = snapshot.IsDead;
@@ -416,17 +438,40 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         {
             spriteRenderer.enabled = isSpawnedInTimeline && snapshot.SpriteVisible;
         }
+
+        // Keep physics paused while the timeline is being restored. The captured
+        // state is re-enabled by OnRewindEnd after the rewind manager releases it.
+        body.simulated = false;
     }
 
     public void OnRewindStart()
     {
         EnsureReferences();
+        CacheRewindEndVelocity();
         ApplyTimeControlPauseState();
     }
 
     public void OnRewindEnd()
     {
         EnsureReferences();
+        var manager = TimeRewindManager.Instance;
+        var shouldResumeSimulation = rewindEndSimulatedState &&
+            IsPresentInTimeline &&
+            (!IsDead || deathFlightActive) &&
+            (manager == null || manager.ShouldAdvanceWorldSimulation(this));
+        body.simulated = shouldResumeSimulation;
+        if (shouldResumeSimulation && hasRewindEndVelocity)
+        {
+            body.linearVelocity = rewindEndLinearVelocity;
+            body.angularVelocity = rewindEndAngularVelocity;
+            body.WakeUp();
+        }
+        else if (!IsPresentInTimeline)
+        {
+            body.linearVelocity = Vector2.zero;
+            body.angularVelocity = 0f;
+        }
+
         hadGroundMovementSupportLastFrame = false;
         hasAirborneVelocityBeforeSimulation = false;
         hasDownwardVelocityBeforeGroundContact = false;
@@ -456,6 +501,18 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         hasAirborneVelocityBeforeSimulation = false;
         hasDownwardVelocityBeforeGroundContact = false;
         groundCollisionHandledSinceLastFixedUpdate = false;
+    }
+
+    private void CacheRewindEndVelocity()
+    {
+        if (body == null)
+        {
+            return;
+        }
+
+        rewindEndLinearVelocity = body.linearVelocity;
+        rewindEndAngularVelocity = body.angularVelocity;
+        hasRewindEndVelocity = true;
     }
 
     private void UpdateDeathFlightState()
