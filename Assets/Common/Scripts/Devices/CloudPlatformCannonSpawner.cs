@@ -16,6 +16,8 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
     [SerializeField] private Transform muzzleTransform;
     [SerializeField, Min(0f)] private float defaultMoveSpeed = 3f;
     [SerializeField] private CannonFuseController fuseController;
+    [SerializeField] private AudioSource fireAudioSource;
+    [SerializeField] private AudioClip[] fireClips;
 
     private readonly List<CloudPlatform> spawnedPlatforms = new();
 
@@ -143,6 +145,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
         IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
         instance.Initialize(GetSpawnDirection(), defaultMoveSpeed);
         spawnedPlatforms.Add(instance);
+        PlayFireSound();
     }
 
     private Vector2 GetSpawnDirection()
@@ -246,6 +249,45 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
     {
         muzzleTransform = muzzleTransform != null ? muzzleTransform : CannonFacingUtility.FindMuzzleTransform(transform);
         fuseController = fuseController != null ? fuseController : GetComponent<CannonFuseController>();
+        fireAudioSource = fireAudioSource != null ? fireAudioSource : GetComponent<AudioSource>();
+    }
+
+    private void PlayFireSound()
+    {
+        if (fireAudioSource == null || fireClips == null || fireClips.Length == 0)
+        {
+            return;
+        }
+
+        var validClipCount = 0;
+        for (var i = 0; i < fireClips.Length; i++)
+        {
+            if (fireClips[i] != null)
+            {
+                validClipCount++;
+            }
+        }
+
+        if (validClipCount == 0)
+        {
+            return;
+        }
+
+        var selectedClipIndex = Random.Range(0, validClipCount);
+        for (var i = 0; i < fireClips.Length; i++)
+        {
+            var clip = fireClips[i];
+            if (clip == null)
+            {
+                continue;
+            }
+
+            if (selectedClipIndex-- == 0)
+            {
+                fireAudioSource.PlayOneShot(clip);
+                return;
+            }
+        }
     }
 
     private void AdvanceShotCycle(float deltaTime)

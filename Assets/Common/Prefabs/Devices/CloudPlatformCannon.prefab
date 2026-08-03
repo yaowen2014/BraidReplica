@@ -66,6 +66,11 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 290910851364807158}
   m_SourcePrefab: {fileID: 100100000, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+--- !u!82 &393107706714760089 stripped
+AudioSource:
+  m_CorrespondingSourceObject: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+  m_PrefabInstance: {fileID: 7081872759809698627}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &3289956860476723400 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 5759993515298519947, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
@@ -89,6 +94,10 @@ MonoBehaviour:
   muzzleTransform: {fileID: 5072195352413821015}
   defaultMoveSpeed: 3
   fuseController: {fileID: 4606293911255133195}
+  fireAudioSource: {fileID: 393107706714760089}
+  fireClips:
+  - {fileID: 8300000, guid: 3964783fc56a174459598b5ffa2ec7e7, type: 3}
+  - {fileID: 8300000, guid: 298bb828ac6826a46b360bb3b6f2486f, type: 3}
 --- !u!114 &4606293911255133195 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 6749499636807944008, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}

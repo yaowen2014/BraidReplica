@@ -21,6 +21,8 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
     [SerializeField] private bool enableMuzzleSmoke = true;
     [SerializeField] private CannonMuzzleSmokeEffect muzzleSmokeEffectPrefab;
     [SerializeField] private Vector3 muzzleSmokeLocalOffset;
+    [SerializeField] private AudioSource fireAudioSource;
+    [SerializeField] private AudioClip[] fireClips;
 
     private readonly List<CannonProjectile> spawnedProjectiles = new();
     private readonly List<CannonMuzzleSmokeEffect> activeSmokeEffects = new();
@@ -168,6 +170,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
         instance.Initialize(transform, direction, projectileSpeed);
         spawnedProjectiles.Add(instance);
         SpawnMuzzleSmoke();
+        PlayFireSound();
     }
 
     private void AdvanceShotCycle(float deltaTime)
@@ -384,6 +387,45 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
     {
         muzzleTransform = muzzleTransform != null ? muzzleTransform : CannonFacingUtility.FindMuzzleTransform(transform);
         fuseController = fuseController != null ? fuseController : GetComponent<CannonFuseController>();
+        fireAudioSource = fireAudioSource != null ? fireAudioSource : GetComponent<AudioSource>();
+    }
+
+    private void PlayFireSound()
+    {
+        if (fireAudioSource == null || fireClips == null || fireClips.Length == 0)
+        {
+            return;
+        }
+
+        var validClipCount = 0;
+        for (var i = 0; i < fireClips.Length; i++)
+        {
+            if (fireClips[i] != null)
+            {
+                validClipCount++;
+            }
+        }
+
+        if (validClipCount == 0)
+        {
+            return;
+        }
+
+        var selectedClipIndex = Random.Range(0, validClipCount);
+        for (var i = 0; i < fireClips.Length; i++)
+        {
+            var clip = fireClips[i];
+            if (clip == null)
+            {
+                continue;
+            }
+
+            if (selectedClipIndex-- == 0)
+            {
+                fireAudioSource.PlayOneShot(clip);
+                return;
+            }
+        }
     }
 
     private Vector2 GetLaunchDirection()
