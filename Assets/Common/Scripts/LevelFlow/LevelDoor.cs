@@ -13,6 +13,8 @@ public sealed class LevelDoor : MonoBehaviour
     [SerializeField] private string targetLevel;
     [SerializeField] private string targetDoorId;
     [SerializeField] private bool isDefaultEntry;
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip[] doorOpenClips;
 
     private Collider2D triggerCollider;
     private PlayerController overlappingPlayer;
@@ -41,6 +43,7 @@ public sealed class LevelDoor : MonoBehaviour
     private void Awake()
     {
         triggerCollider = GetComponent<Collider2D>();
+        ResolveAudioSource();
         if (triggerCollider != null)
         {
             triggerCollider.isTrigger = true;
@@ -111,6 +114,7 @@ public sealed class LevelDoor : MonoBehaviour
         targetMapId = targetMapId?.Trim();
         targetLevel = targetLevel?.Trim();
         targetDoorId = targetDoorId?.Trim();
+        ResolveAudioSource();
     }
 
     private void TryEnterDoor()
@@ -126,30 +130,84 @@ public sealed class LevelDoor : MonoBehaviour
             return;
         }
 
+        bool transitionStarted;
         if (!string.IsNullOrWhiteSpace(targetMapId))
         {
-            isLoadingScene = LevelTransitionManager.TryBeginMapTransition(new SceneFlowTransitionRequest(
+            transitionStarted = LevelTransitionManager.TryBeginMapTransition(new SceneFlowTransitionRequest(
                 targetMapId,
                 SceneFlowEntryReason.Door,
                 targetDoorId,
                 sourceDoorId: doorId,
                 sourceDoorName: name),
                 overlappingPlayer);
-            return;
         }
-
-        if (string.IsNullOrWhiteSpace(targetLevel))
+        else
         {
-            Debug.LogError($"[LevelDoor] Door '{name}' is missing targetMapId (or legacy targetLevel) and cannot trigger a scene transition.");
+            if (string.IsNullOrWhiteSpace(targetLevel))
+            {
+                Debug.LogError($"[LevelDoor] Door '{name}' is missing targetMapId (or legacy targetLevel) and cannot trigger a scene transition.");
+                return;
+            }
+
+            transitionStarted = LevelTransitionManager.TryBeginDoorTransition(
+                SceneManager.GetActiveScene().path,
+                doorId,
+                name,
+                targetLevel,
+                targetDoorId,
+                overlappingPlayer);
+        }
+
+        isLoadingScene = transitionStarted;
+        if (transitionStarted)
+        {
+            PlayRandomDoorOpenClip();
+        }
+    }
+
+    private void ResolveAudioSource()
+    {
+        if (audioSource == null)
+        {
+            audioSource = GetComponent<AudioSource>();
+        }
+    }
+
+    private void PlayRandomDoorOpenClip()
+    {
+        if (audioSource == null || doorOpenClips == null || doorOpenClips.Length == 0)
+        {
             return;
         }
 
-        isLoadingScene = LevelTransitionManager.TryBeginDoorTransition(
-            SceneManager.GetActiveScene().path,
-            doorId,
-            name,
-            targetLevel,
-            targetDoorId,
-            overlappingPlayer);
+        var validClipCount = 0;
+        for (var i = 0; i < doorOpenClips.Length; i++)
+        {
+            if (doorOpenClips[i] != null)
+            {
+                validClipCount++;
+            }
+        }
+
+        if (validClipCount == 0)
+        {
+            return;
+        }
+
+        var selectedClipIndex = Random.Range(0, validClipCount);
+        for (var i = 0; i < doorOpenClips.Length; i++)
+        {
+            var clip = doorOpenClips[i];
+            if (clip == null)
+            {
+                continue;
+            }
+
+            if (selectedClipIndex-- == 0)
+            {
+                audioSource.PlayOneShot(clip);
+                return;
+            }
+        }
     }
 }
