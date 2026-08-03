@@ -6,9 +6,13 @@ using UnityEngine.Serialization;
 [RequireComponent(typeof(Collider2D))]
 public sealed class Collectible : MonoBehaviour
 {
+    private const string PickupAudioDirectory = "Assets/Audios/Environments/Puzzles";
+
     [SerializeField] private string fragmentId;
     [SerializeField] private Collider2D triggerCollider;
     [SerializeField] private Rigidbody2D body;
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip pickupClip;
     [SerializeField] private GameObject uncollectedVisualRoot;
     [SerializeField] private GameObject collectedVisualRoot;
     [FormerlySerializedAs("fragmentSpriteRenderer")]
@@ -55,6 +59,8 @@ public sealed class Collectible : MonoBehaviour
         ApplyPhysicsDefaults();
 
 #if UNITY_EDITOR
+        ValidatePickupClipPath();
+
         if (!Application.isPlaying)
         {
             ApplyEditorPreview();
@@ -82,6 +88,7 @@ public sealed class Collectible : MonoBehaviour
 
         if (FragmentStateRepository.TryMarkCollected(FragmentId))
         {
+            PlayPickupClip();
             RefreshFromRepository();
         }
     }
@@ -135,6 +142,18 @@ public sealed class Collectible : MonoBehaviour
         if (body == null)
         {
             body = GetComponent<Rigidbody2D>();
+        }
+
+        if (audioSource == null)
+        {
+            audioSource = GetComponent<AudioSource>();
+        }
+
+        if (audioSource != null)
+        {
+            audioSource.playOnAwake = false;
+            audioSource.loop = false;
+            audioSource.spatialBlend = 0f;
         }
 
         if (uncollectedVisualRoot == null)
@@ -275,7 +294,34 @@ public sealed class Collectible : MonoBehaviour
         }
     }
 
+    private void PlayPickupClip()
+    {
+        if (audioSource == null || pickupClip == null)
+        {
+            return;
+        }
+
+        audioSource.PlayOneShot(pickupClip);
+    }
+
 #if UNITY_EDITOR
+    private void ValidatePickupClipPath()
+    {
+        if (pickupClip == null)
+        {
+            return;
+        }
+
+        var assetPath = UnityEditor.AssetDatabase.GetAssetPath(pickupClip);
+        if (!assetPath.StartsWith(PickupAudioDirectory + "/", StringComparison.Ordinal))
+        {
+            Debug.LogWarning(
+                $"[Collectible] Cleared pickup clip on '{name}' because it is outside '{PickupAudioDirectory}'.",
+                this);
+            pickupClip = null;
+        }
+    }
+
     private void ApplyEditorPreview()
     {
         if (string.IsNullOrWhiteSpace(FragmentId))

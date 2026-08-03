@@ -8,6 +8,7 @@ using UnityEngine;
 public sealed class CollectibleEditor : Editor
 {
     private const string FragmentCollectionAssetPath = "Assets/Common/Resources/Fragments/FragmentCollection.asset";
+    private const string PickupAudioDirectory = "Assets/Audios/Environments/Puzzles";
 
     public override void OnInspectorGUI()
     {
@@ -16,6 +17,8 @@ public sealed class CollectibleEditor : Editor
         var fragmentIdProperty = serializedObject.FindProperty("fragmentId");
         var triggerColliderProperty = serializedObject.FindProperty("triggerCollider");
         var bodyProperty = serializedObject.FindProperty("body");
+        var audioSourceProperty = serializedObject.FindProperty("audioSource");
+        var pickupClipProperty = serializedObject.FindProperty("pickupClip");
         var uncollectedVisualRootProperty = serializedObject.FindProperty("uncollectedVisualRoot");
         var collectedVisualRootProperty = serializedObject.FindProperty("collectedVisualRoot");
         var uncollectedSpriteRendererProperty = serializedObject.FindProperty("uncollectedSpriteRenderer");
@@ -23,6 +26,11 @@ public sealed class CollectibleEditor : Editor
 
         DrawScriptField();
         DrawFragmentIdPopup(fragmentIdProperty);
+
+        EditorGUILayout.Space();
+        EditorGUILayout.LabelField("Pickup Audio", EditorStyles.boldLabel);
+        EditorGUILayout.PropertyField(audioSourceProperty);
+        DrawPickupClipPopup(pickupClipProperty);
 
         EditorGUILayout.Space();
         EditorGUILayout.LabelField("References", EditorStyles.boldLabel);
@@ -119,6 +127,52 @@ public sealed class CollectibleEditor : Editor
                 "Choose a Fragment ID. An unassigned Collectible is hidden and cannot be collected at runtime.",
                 MessageType.Warning);
         }
+    }
+
+    private static void DrawPickupClipPopup(SerializedProperty pickupClipProperty)
+    {
+        var clips = AssetDatabase.FindAssets("t:AudioClip", new[] { PickupAudioDirectory })
+            .Select(AssetDatabase.GUIDToAssetPath)
+            .Where(IsValidPickupClipPath)
+            .OrderBy(path => path)
+            .Select(AssetDatabase.LoadAssetAtPath<AudioClip>)
+            .Where(clip => clip != null)
+            .ToList();
+
+        var currentClip = pickupClipProperty.objectReferenceValue as AudioClip;
+        if (currentClip != null && !IsValidPickupClipPath(AssetDatabase.GetAssetPath(currentClip)))
+        {
+            EditorGUILayout.HelpBox(
+                $"Pickup Audio must be located under '{PickupAudioDirectory}'. The invalid reference has been cleared.",
+                MessageType.Error);
+            pickupClipProperty.objectReferenceValue = null;
+            currentClip = null;
+        }
+
+        var options = new List<string> { "<None>" };
+        options.AddRange(clips.Select(clip => AssetDatabase.GetAssetPath(clip).Substring(PickupAudioDirectory.Length + 1)));
+
+        var selectedIndex = currentClip == null ? 0 : clips.IndexOf(currentClip) + 1;
+        if (selectedIndex < 0)
+        {
+            selectedIndex = 0;
+        }
+
+        EditorGUI.showMixedValue = pickupClipProperty.hasMultipleDifferentValues;
+        EditorGUI.BeginChangeCheck();
+        var nextIndex = EditorGUILayout.Popup("Pickup Clip", selectedIndex, options.ToArray());
+        if (EditorGUI.EndChangeCheck())
+        {
+            pickupClipProperty.objectReferenceValue = nextIndex == 0 ? null : clips[nextIndex - 1];
+        }
+
+        EditorGUI.showMixedValue = false;
+    }
+
+    private static bool IsValidPickupClipPath(string assetPath)
+    {
+        return !string.IsNullOrWhiteSpace(assetPath) &&
+            assetPath.StartsWith(PickupAudioDirectory + "/", System.StringComparison.Ordinal);
     }
 
     private static List<FragmentDefinition> GetSelectableDefinitions(FragmentCollection collection)
