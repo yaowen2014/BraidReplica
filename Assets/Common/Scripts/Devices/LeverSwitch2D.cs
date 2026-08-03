@@ -31,6 +31,9 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     [SerializeField] private LeverDirection defaultDirection = LeverDirection.Left;
     [SerializeField] private InteractionMode interactionMode = InteractionMode.Toggle;
     [SerializeField] private SolidMovingPlatform boundPlatform;
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip leftToRightClip;
+    [SerializeField] private AudioClip rightToLeftClip;
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private Transform handlePivot;
     [SerializeField] private Transform unusedHandlePivot;
@@ -53,6 +56,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     {
         TryInitializeRewind();
         ResolveVisualReferences();
+        ResolveAudioSource();
         triggerCollider = GetComponent<Collider2D>();
         if (triggerCollider != null)
         {
@@ -69,6 +73,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     {
         TryInitializeRewind();
         ResolveVisualReferences();
+        ResolveAudioSource();
         currentDirection = defaultDirection;
         hasBeenUsed = false;
         ApplyVisualState();
@@ -132,6 +137,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     private void Reset()
     {
         ResolveVisualReferences();
+        ResolveAudioSource();
         var collider2D = GetComponent<Collider2D>();
         if (collider2D != null)
         {
@@ -147,6 +153,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     private void OnValidate()
     {
         ResolveVisualReferences();
+        ResolveAudioSource();
         currentDirection = defaultDirection;
         hasBeenUsed = false;
         ApplyVisualState();
@@ -160,6 +167,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
             return;
         }
 
+        var previousDirection = currentDirection;
         currentDirection = currentDirection == LeverDirection.Left ? LeverDirection.Right : LeverDirection.Left;
         if (interactionMode == InteractionMode.OneShot)
         {
@@ -167,6 +175,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         }
 
         ApplyVisualState();
+        PlayDirectionClip(previousDirection, currentDirection);
         DispatchDirectionToPlatform();
     }
 
@@ -185,6 +194,24 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 
         missingPlatformLogged = false;
         boundPlatform.ReverseDirection();
+    }
+
+    private void PlayDirectionClip(LeverDirection previousDirection, LeverDirection nextDirection)
+    {
+        if (audioSource == null)
+        {
+            return;
+        }
+
+        var clip = previousDirection == LeverDirection.Left && nextDirection == LeverDirection.Right
+            ? leftToRightClip
+            : previousDirection == LeverDirection.Right && nextDirection == LeverDirection.Left
+                ? rightToLeftClip
+                : null;
+        if (clip != null)
+        {
+            audioSource.PlayOneShot(clip);
+        }
     }
 
     private void ApplyVisualState()
@@ -218,6 +245,23 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         ResolveHandlePivot();
         ResolveOneShotVisualReferences();
         ResolveSpriteRenderer();
+    }
+
+    private void ResolveAudioSource()
+    {
+        if (audioSource == null)
+        {
+            audioSource = GetComponent<AudioSource>();
+        }
+
+        if (audioSource == null)
+        {
+            return;
+        }
+
+        audioSource.playOnAwake = false;
+        audioSource.loop = false;
+        audioSource.spatialBlend = 0f;
     }
 
     private void ResolveHandlePivot()
