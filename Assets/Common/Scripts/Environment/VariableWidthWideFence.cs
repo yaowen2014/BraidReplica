@@ -74,6 +74,13 @@ public sealed class VariableWidthWideFence : MonoBehaviour
 
     private void OnEnable()
     {
+#if UNITY_EDITOR
+        if (IsPrefabAsset())
+        {
+            return;
+        }
+#endif
+
         if (Application.isPlaying)
         {
             Rebuild();
@@ -115,6 +122,13 @@ public sealed class VariableWidthWideFence : MonoBehaviour
     [ContextMenu("Rebuild Wide Fence")]
     public void Rebuild()
     {
+#if UNITY_EDITOR
+        if (IsPrefabAsset())
+        {
+            return;
+        }
+#endif
+
         EnsureReferences();
         TryAssignDefaultSprite();
 
@@ -212,6 +226,13 @@ public sealed class VariableWidthWideFence : MonoBehaviour
         var segmentObject = new GameObject($"FullSegment_{segmentIndex}");
         var segmentTransform = segmentObject.transform;
         segmentTransform.SetParent(fullSegmentsRoot, false);
+
+#if UNITY_EDITOR
+        if (!Application.isPlaying)
+        {
+            segmentObject.hideFlags = HideFlags.DontSaveInEditor;
+        }
+#endif
 
         var renderer = segmentObject.AddComponent<SpriteRenderer>();
         renderer.sprite = segmentSprite;
@@ -457,6 +478,11 @@ public sealed class VariableWidthWideFence : MonoBehaviour
 #if UNITY_EDITOR
     private void QueueEditorRebuild()
     {
+        if (IsPrefabAsset())
+        {
+            return;
+        }
+
         if (editorRebuildQueued)
         {
             return;
@@ -469,10 +495,15 @@ public sealed class VariableWidthWideFence : MonoBehaviour
     private void HandleEditorDelayCall()
     {
         editorRebuildQueued = false;
-        if (this != null)
+        if (this != null && !IsPrefabAsset())
         {
             Rebuild();
         }
+    }
+
+    private bool IsPrefabAsset()
+    {
+        return EditorUtility.IsPersistent(this);
     }
 #endif
 }
