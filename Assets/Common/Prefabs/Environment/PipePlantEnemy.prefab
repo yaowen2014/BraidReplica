@@ -160,6 +160,7 @@ GameObject:
   - component: {fileID: 7744707651622078642}
   - component: {fileID: 5841935411503427416}
   - component: {fileID: 3854908128300467713}
+  - component: {fileID: 4367090017533013716}
   m_Layer: 0
   m_Name: PipePlantEnemy
   m_TagString: Untagged
@@ -273,6 +274,17 @@ MonoBehaviour:
   killZone: {fileID: 8708827560195287050}
   surfaceCollider: {fileID: 7744707651622078642}
   visualRenderer: {fileID: 3429013209643949013}
+  audioSource: {fileID: 4367090017533013716}
+  playerHitClips:
+  - {fileID: 8300000, guid: 468f9927a7af10e40812c95dd7c4d21a, type: 3}
+  - {fileID: 8300000, guid: 46c80d8cb18876e4dbf0f48667517346, type: 3}
+  - {fileID: 8300000, guid: f366c9fc602c2af438165bc752981ff7, type: 3}
+  - {fileID: 8300000, guid: 9bd1caaa319754c4295ce2cbba3f0fe3, type: 3}
+  otherCharacterHitClips:
+  - {fileID: 8300000, guid: 1fb399f7264d5894090c77ae3e66343d, type: 3}
+  - {fileID: 8300000, guid: f59884a13750d49489261a2e9c6d701e, type: 3}
+  - {fileID: 8300000, guid: 1ca850a4962f85840ae8ef1e5a21b3e7, type: 3}
+  - {fileID: 8300000, guid: ea36fc8533dc62f4c8947e04705b3310, type: 3}
 --- !u!114 &3854908128300467713
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -296,6 +308,103 @@ MonoBehaviour:
   plantRenderer: {fileID: 8793381485359435689}
   plantAnimator: {fileID: 3342658771722877921}
   killZone: {fileID: 8708827560195287050}
+--- !u!82 &4367090017533013716
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3181712233248983340}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 1
+  MaxDistance: 500
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &3321060978517426662
 GameObject:
   m_ObjectHideFlags: 0

@@ -6,6 +6,9 @@ public sealed class DeadlySurface : MonoBehaviour
     [SerializeField] private Collider2D killZone;
     [SerializeField] private Collider2D surfaceCollider;
     [SerializeField] private SpriteRenderer visualRenderer;
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip[] playerHitClips;
+    [SerializeField] private AudioClip[] otherCharacterHitClips;
 
     private void Reset()
     {
@@ -35,12 +38,13 @@ public sealed class DeadlySurface : MonoBehaviour
         var player = FindPlayer(other);
         if (player != null)
         {
-            if (!ShouldApplyHazardTo(player))
+            if (player.IsDead || !ShouldApplyHazardTo(player))
             {
                 return;
             }
 
             player.Die();
+            PlayRandomClip(playerHitClips);
             return;
         }
 
@@ -53,6 +57,7 @@ public sealed class DeadlySurface : MonoBehaviour
             }
 
             enemy.Die();
+            PlayRandomClip(otherCharacterHitClips);
         }
     }
 
@@ -79,6 +84,11 @@ public sealed class DeadlySurface : MonoBehaviour
             {
                 visualRenderer = visualTransform.GetComponent<SpriteRenderer>();
             }
+        }
+
+        if (audioSource == null)
+        {
+            audioSource = GetComponent<AudioSource>();
         }
     }
 
@@ -133,5 +143,43 @@ public sealed class DeadlySurface : MonoBehaviour
     {
         var manager = TimeRewindManager.Instance;
         return manager == null || manager.ShouldAdvanceWorldSimulation(target);
+    }
+
+    private void PlayRandomClip(AudioClip[] clips)
+    {
+        if (audioSource == null || clips == null || clips.Length == 0)
+        {
+            return;
+        }
+
+        var validClipCount = 0;
+        for (var i = 0; i < clips.Length; i++)
+        {
+            if (clips[i] != null)
+            {
+                validClipCount++;
+            }
+        }
+
+        if (validClipCount == 0)
+        {
+            return;
+        }
+
+        var selectedClipIndex = Random.Range(0, validClipCount);
+        for (var i = 0; i < clips.Length; i++)
+        {
+            var clip = clips[i];
+            if (clip == null)
+            {
+                continue;
+            }
+
+            if (selectedClipIndex-- == 0)
+            {
+                audioSource.PlayOneShot(clip);
+                return;
+            }
+        }
     }
 }
