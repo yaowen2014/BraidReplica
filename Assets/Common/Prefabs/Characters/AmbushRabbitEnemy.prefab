@@ -100,8 +100,8 @@ CircleCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 0, y: -0.02}
-  m_Radius: 0.28
+  m_Offset: {x: 0.008741081, y: -0.08293596}
+  m_Radius: 0.183848
 --- !u!95 &6072572682523504350
 Animator:
   serializedVersion: 7
@@ -158,10 +158,10 @@ MonoBehaviour:
   horizontalAlignThreshold: 0.55
   attackVerticalThreshold: 1.25
   attackHorizontalThreshold: 1.35
-  horizontalJumpVelocityX: 4.4
-  horizontalJumpVelocityY: 3.3
-  smallJumpVelocityX: 2.2
-  smallJumpVelocityY: 2.6
+  horizontalJumpVelocityX: 2
+  horizontalJumpVelocityY: 2
+  smallJumpVelocityX: 0.6
+  smallJumpVelocityY: 2
   attackJumpVelocityX: 5.1
   attackJumpVelocityY: 4.6
   attackPreDelay: 0.35
@@ -173,7 +173,7 @@ MonoBehaviour:
   enableGroundingDebugLogs: 0
   deathLaunchHorizontalSpeed: 2
   deathLaunchVerticalSpeed: 4.5
-  activeGravityScale: 3
+  activeGravityScale: 1
   activeConstraints: 4
   body: {fileID: 1787157443606716881}
   bodyCollider: {fileID: 4284900370052304576}
