@@ -47,6 +47,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private AudioClip[] deathClips;
+    [SerializeField] private AudioClip[] landingClips;
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[4];
@@ -64,6 +65,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     private bool isSpawnedInTimeline = true;
     private bool referencesInitialized;
     private bool hadGroundMovementSupportLastFrame;
+    private bool hasObservedLandingGroundState;
+    private bool wasGroundedForLanding;
     private Vector2 airborneVelocityBeforeSimulation;
     private bool hasAirborneVelocityBeforeSimulation;
     private float downwardVelocityBeforeGroundContact;
@@ -99,6 +102,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
     private void OnEnable()
     {
+        hasObservedLandingGroundState = false;
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
@@ -146,6 +150,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         }
 
         var hasGroundMovementSupport = HasGroundMovementSupport();
+        UpdateLandingSound(hasGroundMovementSupport);
         isGroundedForAnimation = hasGroundMovementSupport;
         var velocity = body.linearVelocity;
         if (velocity.y < -0.0001f)
@@ -283,6 +288,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         rewindEndSimulatedState = true;
         CacheRewindEndVelocity();
         hadGroundMovementSupportLastFrame = false;
+        SetLandingGroundStateWithoutSound(false);
     }
 
     public void SetSpawnedInTimeline(bool shouldBePresent)
@@ -427,6 +433,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         deathVisualActive = snapshot.IsDeathVisualActive;
         body.gravityScale = defaultGravityScale;
         hadGroundMovementSupportLastFrame = snapshot.IsGroundedForAnimation;
+        SetLandingGroundStateWithoutSound(snapshot.IsGroundedForAnimation);
         ApplyFacingVisual();
 
         if (bodyCollider != null)
@@ -875,6 +882,66 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             }
 
             selectedClipIndex--;
+        }
+    }
+
+    private void UpdateLandingSound(bool isGrounded)
+    {
+        if (!hasObservedLandingGroundState)
+        {
+            SetLandingGroundStateWithoutSound(isGrounded);
+            return;
+        }
+
+        if (!wasGroundedForLanding && isGrounded)
+        {
+            PlayRandomLandingClip();
+        }
+
+        wasGroundedForLanding = isGrounded;
+    }
+
+    private void SetLandingGroundStateWithoutSound(bool isGrounded)
+    {
+        hasObservedLandingGroundState = true;
+        wasGroundedForLanding = isGrounded;
+    }
+
+    private void PlayRandomLandingClip()
+    {
+        if (audioSource == null || landingClips == null || landingClips.Length == 0)
+        {
+            return;
+        }
+
+        var availableClipCount = 0;
+        for (var i = 0; i < landingClips.Length; i++)
+        {
+            if (landingClips[i] != null)
+            {
+                availableClipCount++;
+            }
+        }
+
+        if (availableClipCount == 0)
+        {
+            return;
+        }
+
+        var selectedClipIndex = Random.Range(0, availableClipCount);
+        for (var i = 0; i < landingClips.Length; i++)
+        {
+            var clip = landingClips[i];
+            if (clip == null)
+            {
+                continue;
+            }
+
+            if (selectedClipIndex-- == 0)
+            {
+                audioSource.PlayOneShot(clip);
+                return;
+            }
         }
     }
 

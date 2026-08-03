@@ -60,6 +60,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField] private AudioClip stompBounceHighClip;
     [SerializeField] private AudioClip climbingStompClip;
     [SerializeField] private AudioClip[] deathClips;
+    [SerializeField] private AudioClip[] landingClips;
     [SerializeField] private AudioClip enemyKillClip;
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
@@ -91,6 +92,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private float climbAlignmentAssistTargetX;
     private bool hasGroundMovementSupport;
     private bool hadGroundMovementSupportLastFrame;
+    private bool hasObservedLandingGroundState;
+    private bool wasGroundedForLanding;
     private bool isStandingOnRewindImmunitySupportSurface;
     private RewindImmunitySupportSurface rewindImmunitySupportSurface;
     private Collider2D rewindImmunitySupportCollider;
@@ -129,6 +132,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private void OnEnable()
     {
         RememberCurrentClimbBoundsCenterX();
+        hasObservedLandingGroundState = false;
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
@@ -296,6 +300,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             groundHits,
             supportHits,
             ShouldIgnoreGroundHit);
+        UpdateLandingSound(grounded);
 
         if (grounded && horizontalSign != 0)
         {
@@ -1159,6 +1164,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         activeClimbZone = isClimbing ? snapshot.ActiveClimbZone : null;
         hasGroundMovementSupport = snapshot.HasGroundMovementSupport;
         hadGroundMovementSupportLastFrame = snapshot.HadGroundMovementSupportLastFrame;
+        SetLandingGroundStateWithoutSound(snapshot.HasGroundMovementSupport);
         maxFallSpeedSinceUngrounded = snapshot.MaxFallSpeedSinceUngrounded;
         detachFromClimbQueued = false;
         detachDirection = 0;
@@ -1702,6 +1708,66 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             }
 
             selectedClipIndex--;
+        }
+    }
+
+    private void UpdateLandingSound(bool isGrounded)
+    {
+        if (!hasObservedLandingGroundState)
+        {
+            SetLandingGroundStateWithoutSound(isGrounded);
+            return;
+        }
+
+        if (!wasGroundedForLanding && isGrounded)
+        {
+            PlayRandomLandingClip();
+        }
+
+        wasGroundedForLanding = isGrounded;
+    }
+
+    private void SetLandingGroundStateWithoutSound(bool isGrounded)
+    {
+        hasObservedLandingGroundState = true;
+        wasGroundedForLanding = isGrounded;
+    }
+
+    private void PlayRandomLandingClip()
+    {
+        if (audioSource == null || landingClips == null || landingClips.Length == 0)
+        {
+            return;
+        }
+
+        var availableClipCount = 0;
+        for (var i = 0; i < landingClips.Length; i++)
+        {
+            if (landingClips[i] != null)
+            {
+                availableClipCount++;
+            }
+        }
+
+        if (availableClipCount == 0)
+        {
+            return;
+        }
+
+        var selectedClipIndex = Random.Range(0, availableClipCount);
+        for (var i = 0; i < landingClips.Length; i++)
+        {
+            var clip = landingClips[i];
+            if (clip == null)
+            {
+                continue;
+            }
+
+            if (selectedClipIndex-- == 0)
+            {
+                audioSource.PlayOneShot(clip);
+                return;
+            }
         }
     }
 
