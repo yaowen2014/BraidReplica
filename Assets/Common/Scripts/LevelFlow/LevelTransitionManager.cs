@@ -15,10 +15,18 @@ public sealed class LevelTransitionManager : MonoBehaviour
 
     private CanvasGroup fadeCanvasGroup;
     private Image fadeImage;
+    private CanvasGroup levelTitleContentCanvasGroup;
+    private Image levelTitleBackgroundImage;
+    private Image levelTitleIconImage;
+    private Text levelTitleText;
+    private Outline levelTitleOutline;
     private bool isTransitioning;
     private bool targetBootstrapReady;
     private string expectedTargetScenePath = string.Empty;
     private PlayerController transitionPlayer;
+    private MapDefinition pendingLevelTitleMap;
+    private float levelTitleBackgroundShownAt;
+    private LevelTransitionSettings currentTransitionSettings;
 
     public static bool IsTransitioning => instance != null && instance.isTransitioning;
 
@@ -185,8 +193,14 @@ public sealed class LevelTransitionManager : MonoBehaviour
             return false;
         }
 
+        var catalog = SceneFlowCatalog.LoadDefault();
+        MapDefinition targetMap = null;
+        if (catalog != null)
+        {
+            catalog.TryGetMapForScenePath(targetLevel, out targetMap);
+        }
         return TryBeginTransitionInternal(targetLevel, () =>
-            LevelTransitionContext.SetDoorEntry(sourceLevel, sourceDoorId, sourceDoorName, targetLevel, targetDoorId), transitionPlayer);
+            LevelTransitionContext.SetDoorEntry(sourceLevel, sourceDoorId, sourceDoorName, targetLevel, targetDoorId), transitionPlayer, targetMap);
     }
 
     private bool TryBeginMapTransitionInternal(
@@ -219,13 +233,14 @@ public sealed class LevelTransitionManager : MonoBehaviour
                 targetMap.ScenePath,
                 targetMap.MapId,
                 request.TargetDoorId,
-                request.TargetSpawnPointId), transitionPlayer);
+                request.TargetSpawnPointId), transitionPlayer, targetMap);
     }
 
     private bool TryBeginTransitionInternal(
         string targetScenePath,
         System.Action setTransitionContext,
-        PlayerController transitionPlayer = null)
+        PlayerController transitionPlayer = null,
+        MapDefinition targetMap = null)
     {
         if (isTransitioning)
         {
@@ -237,6 +252,8 @@ public sealed class LevelTransitionManager : MonoBehaviour
         targetBootstrapReady = false;
         expectedTargetScenePath = targetScenePath;
         this.transitionPlayer = transitionPlayer;
+        pendingLevelTitleMap = targetMap != null && targetMap.MapType == MapType.Level ? targetMap : null;
+        HideLevelTitlePresentation();
         setTransitionContext();
         StartCoroutine(TransitionRoutine(targetScenePath, transitionPlayer));
         return true;
@@ -269,7 +286,7 @@ public sealed class LevelTransitionManager : MonoBehaviour
         {
             Debug.LogError($"[LevelTransition] Failed to create an async load operation for '{targetLevel}'.");
             LevelTransitionContext.Clear();
-            yield return FadeTo(0f, GetFadeInDuration(settings));
+            yield return FadeTo(0f, GetFadeInDuration(settings), FadeEasing.EaseIn);
             CompleteTransition();
             yield break;
         }
@@ -288,6 +305,8 @@ public sealed class LevelTransitionManager : MonoBehaviour
             yield return null;
         }
 
+        ShowLevelTitlePresentation(pendingLevelTitleMap, settings);
+
         var elapsed = 0f;
         var timeout = GetBootstrapReadyTimeout(settings);
         while (!targetBootstrapReady && elapsed < timeout)
@@ -302,11 +321,25 @@ public sealed class LevelTransitionManager : MonoBehaviour
                 $"[LevelTransition] Target scene '{targetLevel}' did not report LevelSceneBootstrap completion within {timeout:0.##} seconds. Fading in to avoid a permanent black screen.");
         }
 
-        yield return FadeTo(0f, GetFadeInDuration(settings));
+        yield return FadeTo(0f, GetFadeInDuration(settings), FadeEasing.EaseIn, UpdateLevelTitleBackgroundAlpha);
+        if (pendingLevelTitleMap != null)
+        {
+            yield return FadeLevelTitleContent(settings);
+        }
         CompleteTransition();
     }
 
-    private IEnumerator FadeTo(float targetAlpha, float duration)
+    private enum FadeEasing
+    {
+        Linear,
+        EaseIn,
+    }
+
+    private IEnumerator FadeTo(
+        float targetAlpha,
+        float duration,
+        FadeEasing easing = FadeEasing.Linear,
+        System.Action<float> alphaChanged = null)
     {
         if (fadeCanvasGroup == null)
         {
@@ -317,6 +350,7 @@ public sealed class LevelTransitionManager : MonoBehaviour
         if (duration <= 0.0001f)
         {
             fadeCanvasGroup.alpha = targetAlpha;
+            alphaChanged?.Invoke(targetAlpha);
             yield break;
         }
 
@@ -324,11 +358,19 @@ public sealed class LevelTransitionManager : MonoBehaviour
         while (elapsed < duration)
         {
             elapsed += Time.unscaledDeltaTime;
-            fadeCanvasGroup.alpha = Mathf.Lerp(startAlpha, targetAlpha, Mathf.Clamp01(elapsed / duration));
+            var progress = Mathf.Clamp01(elapsed / duration);
+            if (easing == FadeEasing.EaseIn)
+            {
+                progress *= progress;
+            }
+
+            fadeCanvasGroup.alpha = Mathf.Lerp(startAlpha, targetAlpha, progress);
+            alphaChanged?.Invoke(fadeCanvasGroup.alpha);
             yield return null;
         }
 
         fadeCanvasGroup.alpha = targetAlpha;
+        alphaChanged?.Invoke(targetAlpha);
     }
 
     private void CompleteTransition()
@@ -342,17 +384,18 @@ public sealed class LevelTransitionManager : MonoBehaviour
         targetBootstrapReady = false;
         expectedTargetScenePath = string.Empty;
         transitionPlayer = null;
+        pendingLevelTitleMap = null;
         SetInputBlocker(false);
     }
 
     private void EnsureFadeOverlay()
     {
-        if (fadeCanvasGroup != null && fadeImage != null)
+        if (fadeCanvasGroup != null && fadeImage != null && levelTitleContentCanvasGroup != null)
         {
             return;
         }
 
-        var canvasObject = new GameObject("FadeCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(CanvasGroup));
+        var canvasObject = new GameObject("FadeCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvasObject.transform.SetParent(transform, false);
 
         var canvas = canvasObject.GetComponent<Canvas>();
@@ -360,19 +403,194 @@ public sealed class LevelTransitionManager : MonoBehaviour
         canvas.overrideSorting = true;
         canvas.sortingOrder = short.MaxValue;
 
-        fadeCanvasGroup = canvasObject.GetComponent<CanvasGroup>();
-        fadeCanvasGroup.alpha = 0f;
-
-        var overlayObject = new GameObject("FadeOverlay", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        var overlayObject = new GameObject("FadeOverlay", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup));
         overlayObject.transform.SetParent(canvasObject.transform, false);
-        var overlayTransform = (RectTransform)overlayObject.transform;
-        overlayTransform.anchorMin = Vector2.zero;
-        overlayTransform.anchorMax = Vector2.one;
-        overlayTransform.offsetMin = Vector2.zero;
-        overlayTransform.offsetMax = Vector2.zero;
+        StretchToParent((RectTransform)overlayObject.transform);
 
         fadeImage = overlayObject.GetComponent<Image>();
         fadeImage.raycastTarget = true;
+        fadeCanvasGroup = overlayObject.GetComponent<CanvasGroup>();
+        fadeCanvasGroup.alpha = 0f;
+
+        var titleOverlayObject = new GameObject("LevelTitleOverlay", typeof(RectTransform));
+        titleOverlayObject.transform.SetParent(canvasObject.transform, false);
+        StretchToParent((RectTransform)titleOverlayObject.transform);
+
+        var backgroundObject = new GameObject("IconBackground", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        backgroundObject.transform.SetParent(titleOverlayObject.transform, false);
+        ConfigureCenteredRect((RectTransform)backgroundObject.transform, new Vector2(160f, 160f), new Vector2(0f, 54f));
+        levelTitleBackgroundImage = backgroundObject.GetComponent<Image>();
+        levelTitleBackgroundImage.color = Color.white;
+
+        var contentObject = new GameObject("LevelTitleContent", typeof(RectTransform), typeof(CanvasGroup));
+        contentObject.transform.SetParent(titleOverlayObject.transform, false);
+        StretchToParent((RectTransform)contentObject.transform);
+        levelTitleContentCanvasGroup = contentObject.GetComponent<CanvasGroup>();
+        levelTitleContentCanvasGroup.alpha = 0f;
+        levelTitleContentCanvasGroup.blocksRaycasts = false;
+        levelTitleContentCanvasGroup.interactable = false;
+
+        var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+        iconObject.transform.SetParent(contentObject.transform, false);
+        ConfigureCenteredRect((RectTransform)iconObject.transform, new Vector2(124f, 124f), new Vector2(0f, 54f));
+        levelTitleIconImage = iconObject.GetComponent<Image>();
+        levelTitleIconImage.preserveAspect = true;
+
+        var titleObject = new GameObject("Title", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+        titleObject.transform.SetParent(contentObject.transform, false);
+        ConfigureCenteredRect((RectTransform)titleObject.transform, new Vector2(700f, 64f), new Vector2(0f, -68f));
+        levelTitleText = titleObject.GetComponent<Text>();
+        levelTitleText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        levelTitleText.fontSize = 30;
+        levelTitleText.fontStyle = FontStyle.Bold;
+        levelTitleText.alignment = TextAnchor.MiddleCenter;
+        levelTitleText.color = Color.white;
+        levelTitleText.horizontalOverflow = HorizontalWrapMode.Overflow;
+        levelTitleText.verticalOverflow = VerticalWrapMode.Overflow;
+        levelTitleOutline = titleObject.AddComponent<Outline>();
+
+        HideLevelTitlePresentation();
+    }
+
+    private void ShowLevelTitlePresentation(MapDefinition targetMap, LevelTransitionSettings settings)
+    {
+        currentTransitionSettings = settings;
+        if (targetMap == null || targetMap.MapType != MapType.Level || levelTitleContentCanvasGroup == null)
+        {
+            HideLevelTitlePresentation();
+            return;
+        }
+
+        var hasIcon = targetMap.Icon != null;
+        var hasTitle = !string.IsNullOrWhiteSpace(targetMap.Title);
+        if (!hasIcon && !hasTitle)
+        {
+            HideLevelTitlePresentation();
+            return;
+        }
+
+        levelTitleIconImage.sprite = targetMap.Icon;
+        levelTitleIconImage.enabled = hasIcon;
+        levelTitleText.text = targetMap.Title;
+        levelTitleText.enabled = hasTitle;
+        ApplyLevelTitleOutline(settings);
+        levelTitleBackgroundImage.enabled = hasIcon;
+        levelTitleContentCanvasGroup.alpha = 1f;
+        levelTitleBackgroundShownAt = Time.unscaledTime;
+        UpdateLevelTitleBackgroundAlpha(1f);
+    }
+
+    private void ApplyLevelTitleOutline(LevelTransitionSettings settings)
+    {
+        if (levelTitleOutline == null)
+        {
+            return;
+        }
+
+        var width = settings != null ? settings.LevelTitleOutlineWidth : 1.2f;
+        levelTitleOutline.effectColor = settings != null
+            ? settings.LevelTitleOutlineColor
+            : new Color(0f, 0f, 0f, 0.9f);
+        levelTitleOutline.effectDistance = new Vector2(width, -width);
+        levelTitleOutline.useGraphicAlpha = true;
+    }
+
+    private void UpdateLevelTitleBackgroundAlpha(float maskAlpha)
+    {
+        if (levelTitleBackgroundImage == null || !levelTitleBackgroundImage.enabled)
+        {
+            return;
+        }
+
+        var backgroundDuration = currentTransitionSettings != null
+            ? currentTransitionSettings.LevelTitleBackgroundFadeDuration
+            : FallbackFadeDuration;
+        var timeAlpha = backgroundDuration <= 0.0001f
+            ? 0f
+            : 1f - Mathf.Clamp01((Time.unscaledTime - levelTitleBackgroundShownAt) / backgroundDuration);
+        var alphaCurve = currentTransitionSettings != null
+            ? currentTransitionSettings.LevelTitleBackgroundAlphaByMaskAlpha
+            : null;
+        var maskRelationshipAlpha = alphaCurve != null
+            ? alphaCurve.Evaluate(Mathf.Clamp01(maskAlpha))
+            : Mathf.Clamp01(maskAlpha);
+        var color = levelTitleBackgroundImage.color;
+        color.a = Mathf.Clamp01(Mathf.Min(timeAlpha, maskRelationshipAlpha));
+        levelTitleBackgroundImage.color = color;
+    }
+
+    private IEnumerator FadeLevelTitleContent(LevelTransitionSettings settings)
+    {
+        if (levelTitleContentCanvasGroup == null)
+        {
+            yield break;
+        }
+
+        var delay = settings != null ? settings.LevelTitleContentFadeDelay : 0f;
+        if (delay > 0f)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+        }
+
+        var duration = settings != null ? settings.LevelTitleContentFadeDuration : FallbackFadeDuration;
+        if (duration <= 0.0001f)
+        {
+            levelTitleContentCanvasGroup.alpha = 0f;
+            HideLevelTitlePresentation();
+            yield break;
+        }
+
+        var elapsed = 0f;
+        while (elapsed < duration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            levelTitleContentCanvasGroup.alpha = 1f - Mathf.Clamp01(elapsed / duration);
+            yield return null;
+        }
+
+        HideLevelTitlePresentation();
+    }
+
+    private void HideLevelTitlePresentation()
+    {
+        if (levelTitleContentCanvasGroup != null)
+        {
+            levelTitleContentCanvasGroup.alpha = 0f;
+        }
+
+        if (levelTitleBackgroundImage != null)
+        {
+            levelTitleBackgroundImage.enabled = false;
+        }
+
+        if (levelTitleIconImage != null)
+        {
+            levelTitleIconImage.sprite = null;
+            levelTitleIconImage.enabled = false;
+        }
+
+        if (levelTitleText != null)
+        {
+            levelTitleText.text = string.Empty;
+            levelTitleText.enabled = false;
+        }
+    }
+
+    private static void StretchToParent(RectTransform transform)
+    {
+        transform.anchorMin = Vector2.zero;
+        transform.anchorMax = Vector2.one;
+        transform.offsetMin = Vector2.zero;
+        transform.offsetMax = Vector2.zero;
+    }
+
+    private static void ConfigureCenteredRect(RectTransform transform, Vector2 size, Vector2 position)
+    {
+        transform.anchorMin = new Vector2(0.5f, 0.5f);
+        transform.anchorMax = new Vector2(0.5f, 0.5f);
+        transform.pivot = new Vector2(0.5f, 0.5f);
+        transform.sizeDelta = size;
+        transform.anchoredPosition = position;
     }
 
     private void SetInputBlocker(bool blocksInput)

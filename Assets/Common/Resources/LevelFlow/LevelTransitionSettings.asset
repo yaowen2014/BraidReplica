@@ -13,6 +13,44 @@ MonoBehaviour:
   m_Name: LevelTransitionSettings
   m_EditorClassIdentifier: Assembly-CSharp::LevelTransitionSettings
   fadeOutDuration: 0.25
-  fadeInDuration: 1
+  fadeInDuration: 0.7
   bootstrapReadyTimeout: 5
   fadeColor: {r: 0, g: 0, b: 0, a: 1}
+  levelTitleBackgroundFadeDuration: 0.7
+  levelTitleContentFadeDelay: 0.4
+  levelTitleContentFadeDuration: 0.5
+  levelTitleOutlineColor: {r: 0, g: 0, b: 0, a: 0.9}
+  levelTitleOutlineWidth: 1.2
+  levelTitleBackgroundAlphaByMaskAlpha:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.5944519
+      value: 0.5888794
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
