@@ -11,21 +11,24 @@ using UnityEngine.Rendering.Universal;
 /// </summary>
 public static class RewindFullscreenVisualState
 {
-    public static float Intensity { get; private set; }
+    public static float OverlayIntensity { get; private set; }
+    public static float DistortionIntensity { get; private set; }
     public static float SpeedMagnitude { get; private set; }
     public static float UnscaledTime { get; private set; }
-    public static bool IsVisible => Intensity > 0.0001f;
+    public static bool IsVisible => OverlayIntensity > 0.0001f || DistortionIntensity > 0.0001f;
 
-    public static void Set(float intensity, float speedMagnitude, float unscaledTime)
+    public static void Set(float overlayIntensity, float distortionIntensity, float speedMagnitude, float unscaledTime)
     {
-        Intensity = Mathf.Clamp01(intensity);
+        OverlayIntensity = Mathf.Clamp01(overlayIntensity);
+        DistortionIntensity = Mathf.Clamp01(distortionIntensity);
         SpeedMagnitude = Mathf.Max(0f, speedMagnitude);
         UnscaledTime = unscaledTime;
     }
 
     public static void Reset()
     {
-        Intensity = 0f;
+        OverlayIntensity = 0f;
+        DistortionIntensity = 0f;
         SpeedMagnitude = 0f;
         UnscaledTime = 0f;
     }
@@ -47,7 +50,8 @@ public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
         [Range(0f, 1f)] public float coldTintStrength = 0.26f;
     }
 
-    private static readonly int EffectIntensityId = Shader.PropertyToID("_EffectIntensity");
+    private static readonly int OverlayIntensityId = Shader.PropertyToID("_OverlayIntensity");
+    private static readonly int DistortionIntensityId = Shader.PropertyToID("_EffectIntensity");
     private static readonly int RewindTimeId = Shader.PropertyToID("_RewindTime");
     private static readonly int HorizontalAmplitudeId = Shader.PropertyToID("_HorizontalAmplitude");
     private static readonly int VerticalAmplitudeId = Shader.PropertyToID("_VerticalAmplitude");
@@ -149,7 +153,8 @@ public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
 
     private void ApplyVisualStateToMaterial(SpeedProfile profile)
     {
-        material.SetFloat(EffectIntensityId, RewindFullscreenVisualState.Intensity);
+        material.SetFloat(OverlayIntensityId, RewindFullscreenVisualState.OverlayIntensity);
+        material.SetFloat(DistortionIntensityId, RewindFullscreenVisualState.DistortionIntensity);
         material.SetFloat(RewindTimeId, RewindFullscreenVisualState.UnscaledTime);
         material.SetFloat(HorizontalAmplitudeId, profile.horizontalAmplitude);
         material.SetFloat(VerticalAmplitudeId, profile.verticalAmplitude);

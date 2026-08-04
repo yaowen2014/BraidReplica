@@ -45,7 +45,8 @@ public sealed class TimeRewindManager : MonoBehaviour
     private bool isDeathFreezeActive;
     private bool isPlayerStationaryDuringRewind;
     private int currentTimeSpeed;
-    private float rewindVisualIntensity;
+    private float rewindOverlayIntensity;
+    private float rewindDistortionIntensity;
     private int currentTimelineFrameIndex = -1;
     private long nextTimelineFrameId;
     private PlayerController player;
@@ -58,7 +59,8 @@ public sealed class TimeRewindManager : MonoBehaviour
     public bool IsNormalTimeFlowActive => !IsWorldSimulationPaused;
     public bool IsTimeControlActive => IsWorldSimulationPaused;
     public int CurrentTimeSpeed => currentTimeSpeed;
-    public float RewindVisualIntensity => rewindVisualIntensity;
+    public float RewindOverlayIntensity => rewindOverlayIntensity;
+    public float RewindVisualIntensity => rewindDistortionIntensity;
     public bool IsPlayerStationaryDuringRewind => isRewinding && isPlayerStationaryDuringRewind;
     public int BufferCapacity => Mathf.Max(1, Mathf.CeilToInt(rewindDurationSeconds / Time.fixedDeltaTime));
     public bool IsRewindingFor(Component component) => isRewinding && !ShouldIgnoreDuringTimeControl(component);
@@ -488,16 +490,22 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     private void UpdateRewindVisualState(bool immediate = false)
     {
+        var shouldShowOverlay = isRewinding;
         var shouldShowDistortion = isRewinding && isPlayerStationaryDuringRewind;
-        var targetIntensity = shouldShowDistortion ? 1f : 0f;
-        var fadeDuration = shouldShowDistortion ? rewindVisualFadeInDuration : rewindVisualFadeOutDuration;
-        var fadeStep = immediate || fadeDuration <= 0.0001f
+        var overlayFadeDuration = shouldShowOverlay ? rewindVisualFadeInDuration : rewindVisualFadeOutDuration;
+        var distortionFadeDuration = shouldShowDistortion ? rewindVisualFadeInDuration : rewindVisualFadeOutDuration;
+        var overlayFadeStep = immediate || overlayFadeDuration <= 0.0001f
             ? 1f
-            : Time.unscaledDeltaTime / fadeDuration;
+            : Time.unscaledDeltaTime / overlayFadeDuration;
+        var distortionFadeStep = immediate || distortionFadeDuration <= 0.0001f
+            ? 1f
+            : Time.unscaledDeltaTime / distortionFadeDuration;
 
-        rewindVisualIntensity = Mathf.MoveTowards(rewindVisualIntensity, targetIntensity, fadeStep);
+        rewindOverlayIntensity = Mathf.MoveTowards(rewindOverlayIntensity, shouldShowOverlay ? 1f : 0f, overlayFadeStep);
+        rewindDistortionIntensity = Mathf.MoveTowards(rewindDistortionIntensity, shouldShowDistortion ? 1f : 0f, distortionFadeStep);
         RewindFullscreenVisualState.Set(
-            rewindVisualIntensity,
+            rewindOverlayIntensity,
+            rewindDistortionIntensity,
             Mathf.Abs(currentTimeSpeed),
             Time.unscaledTime);
     }

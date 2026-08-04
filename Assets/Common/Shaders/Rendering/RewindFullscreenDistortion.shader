@@ -2,7 +2,8 @@ Shader "Custom/Rendering/Rewind Fullscreen Distortion"
 {
     Properties
     {
-        _EffectIntensity("Effect Intensity", Range(0, 1)) = 0
+        _OverlayIntensity("Overlay Intensity", Range(0, 1)) = 0
+        _EffectIntensity("Distortion Intensity", Range(0, 1)) = 0
         _RewindTime("Rewind Time", Float) = 0
         _HorizontalAmplitude("Horizontal Amplitude", Range(0, 0.1)) = 0.012
         _VerticalAmplitude("Vertical Amplitude", Range(0, 0.05)) = 0.002
@@ -34,6 +35,7 @@ Shader "Custom/Rendering/Rewind Fullscreen Distortion"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
+                float _OverlayIntensity;
                 float _EffectIntensity;
                 float _RewindTime;
                 float _HorizontalAmplitude;
@@ -78,7 +80,7 @@ Shader "Custom/Rendering/Rewind Fullscreen Distortion"
                 float vignette = 1.0 - smoothstep(0.28, 0.5, edgeDistance) * _VignetteStrength;
                 float3 processed = coldToned * vignette;
 
-                return float4(lerp(source.rgb, processed, _EffectIntensity), source.a);
+                return float4(lerp(source.rgb, processed, _OverlayIntensity), source.a);
             }
             ENDHLSL
         }
