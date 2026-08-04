@@ -97,6 +97,8 @@ public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
     };
 
     private RewindFullscreenPass pass;
+    private Material runtimeMaterial;
+    private Material runtimeMaterialSource;
     private float smoothedSpeedMagnitude = 1f;
     private float lastVisualStateTime = -1f;
 
@@ -121,17 +123,65 @@ public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
             return;
         }
 
+        var activeMaterial = GetRuntimeMaterial();
+        if (activeMaterial == null)
+        {
+            return;
+        }
+
         UpdateSpeedProfileMagnitude();
-        ApplyVisualStateToMaterial(GetSpeedProfile(smoothedSpeedMagnitude));
+        ApplyVisualStateToMaterial(activeMaterial, GetSpeedProfile(smoothedSpeedMagnitude));
         pass.renderPassEvent = injectionPoint;
-        pass.Setup(material);
+        pass.Setup(activeMaterial);
         renderer.EnqueuePass(pass);
     }
 
     protected override void Dispose(bool disposing)
     {
+        ReleaseRuntimeMaterial();
         pass?.Dispose();
         pass = null;
+    }
+
+    private Material GetRuntimeMaterial()
+    {
+        if (material == null)
+        {
+            ReleaseRuntimeMaterial();
+            return null;
+        }
+
+        if (runtimeMaterial != null && runtimeMaterialSource == material)
+        {
+            return runtimeMaterial;
+        }
+
+        ReleaseRuntimeMaterial();
+        runtimeMaterial = new Material(material)
+        {
+            name = $"{material.name} (Runtime)",
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        runtimeMaterialSource = material;
+        return runtimeMaterial;
+    }
+
+    private void ReleaseRuntimeMaterial()
+    {
+        if (runtimeMaterial != null)
+        {
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(runtimeMaterial);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(runtimeMaterial);
+            }
+        }
+
+        runtimeMaterial = null;
+        runtimeMaterialSource = null;
     }
 
     private void UpdateSpeedProfileMagnitude()
@@ -151,20 +201,20 @@ public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
         lastVisualStateTime = RewindFullscreenVisualState.UnscaledTime;
     }
 
-    private void ApplyVisualStateToMaterial(SpeedProfile profile)
+    private void ApplyVisualStateToMaterial(Material targetMaterial, SpeedProfile profile)
     {
-        material.SetFloat(OverlayIntensityId, RewindFullscreenVisualState.OverlayIntensity);
-        material.SetFloat(DistortionIntensityId, RewindFullscreenVisualState.DistortionIntensity);
-        material.SetFloat(RewindTimeId, RewindFullscreenVisualState.UnscaledTime);
-        material.SetFloat(HorizontalAmplitudeId, profile.horizontalAmplitude);
-        material.SetFloat(VerticalAmplitudeId, profile.verticalAmplitude);
-        material.SetFloat(WaveFrequencyId, waveFrequency);
-        material.SetFloat(NoiseFrequencyId, noiseFrequency);
-        material.SetFloat(WaveSpeedId, profile.waveSpeed);
-        material.SetFloat(DesaturationId, profile.desaturation);
-        material.SetColor(ColdTintId, coldTint);
-        material.SetFloat(ColdTintStrengthId, profile.coldTintStrength);
-        material.SetFloat(VignetteStrengthId, vignetteStrength);
+        targetMaterial.SetFloat(OverlayIntensityId, RewindFullscreenVisualState.OverlayIntensity);
+        targetMaterial.SetFloat(DistortionIntensityId, RewindFullscreenVisualState.DistortionIntensity);
+        targetMaterial.SetFloat(RewindTimeId, RewindFullscreenVisualState.UnscaledTime);
+        targetMaterial.SetFloat(HorizontalAmplitudeId, profile.horizontalAmplitude);
+        targetMaterial.SetFloat(VerticalAmplitudeId, profile.verticalAmplitude);
+        targetMaterial.SetFloat(WaveFrequencyId, waveFrequency);
+        targetMaterial.SetFloat(NoiseFrequencyId, noiseFrequency);
+        targetMaterial.SetFloat(WaveSpeedId, profile.waveSpeed);
+        targetMaterial.SetFloat(DesaturationId, profile.desaturation);
+        targetMaterial.SetColor(ColdTintId, coldTint);
+        targetMaterial.SetFloat(ColdTintStrengthId, profile.coldTintStrength);
+        targetMaterial.SetFloat(VignetteStrengthId, vignetteStrength);
     }
 
     private SpeedProfile GetSpeedProfile(float speedMagnitude)
