@@ -12,6 +12,8 @@ public static class KC030CameraRegionControllerBuilder
     private const string ScenePath = SceneDirectory + "/KC030_CameraRegionController.unity";
     private const string SolidObstaclePrefabPath = "Assets/Common/Prefabs/Environment/SolidObstacle.prefab";
     private const string OneWayPlatformPrefabPath = "Assets/Common/Prefabs/Environment/OneWayPlatform.prefab";
+    private const string LadderPrefabPath = "Assets/Common/Prefabs/Environment/Ladder.prefab";
+    private const string CameraRegionPrefabPath = "Assets/Common/Prefabs/Camera/CameraRegion2D.prefab";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
     private const string TimeRewindManagerPrefabPath = "Assets/Common/Prefabs/Systems/TimeRewindManager.prefab";
 
@@ -45,30 +47,21 @@ public static class KC030CameraRegionControllerBuilder
         ConfigureCameraTarget(player);
         CreateCameraStateDebugUi();
 
-        CreateGround("Ground_Main", new Vector3(51.5f, -3f, 0f), new Vector3(165f, 1f, 1f));
+        CreateGround("Ground_Main", new Vector3(-23.26f, -2.75f, 0f), new Vector3(14.52f, 1f, 1f));
+        CreateGround("Ground_Main (1)", new Vector3(5.8f, -2.79f, 0f), new Vector3(32.52f, 1f, 1f));
+        CreateGround("Ground_Main (2)", new Vector3(-16.76f, -14.08f, 0f), new Vector3(1.45f, 22.79f, 1f));
+        CreateGround("Ground_Main (3)", new Vector3(-9.72f, -13.85f, 0f), new Vector3(1.45f, 22.95f, 1f));
         CreateGround("Left_Boundary", new Vector3(-31f, -0.25f, 0f), new Vector3(1f, 8f, 1f));
-        CreateGround("Right_Boundary", new Vector3(134f, -0.25f, 0f), new Vector3(1f, 8f, 1f));
-
         CreateGround("Start_Ledge", new Vector3(-22f, -0.2f, 0f), new Vector3(6f, 0.75f, 1f));
+        CreateGround("Start_Ledge (1)", new Vector3(-13.16f, -25.63f, 0f), new Vector3(8.77f, 0.75f, 1f));
         CreateGround("Region_B_Arch_Left", new Vector3(-8.97f, 1.51f, 0f), new Vector3(1f, 5.4f, 1f));
-        CreateGround("Region_B_Arch_Right", new Vector3(34f, -0.15f, 0f), new Vector3(1f, 5.4f, 1f));
+        CreateGround("Region_B_Arch_Right", new Vector3(21.6f, -0.65f, 0f), new Vector3(1f, 5.4f, 1f));
         CreateGround("Region_B_Roof", new Vector3(1.7999992f, 2.15f, 0f), new Vector3(24f, 1f, 1f));
         CreateOneWayPlatform("Return_Test_Platform", new Vector3(0.79999924f, 1.3f, 0f), new Vector3(3.2f, 0.45f, 1f));
-        CreateGround("Narrow_Chamber_Left", new Vector3(34f, -0.2f, 0f), new Vector3(1f, 6f, 1f));
-        CreateGround("Narrow_Chamber_Right", new Vector3(42f, -0.2f, 0f), new Vector3(1f, 6f, 1f));
-        CreateGround("Narrow_Chamber_Roof", new Vector3(38f, 2.3f, 0f), new Vector3(10f, 1f, 1f));
-        CreateOneWayPlatform("Vertical_Test_LowerPlatform", new Vector3(114f, 3.5f, 0f), new Vector3(8f, 0.45f, 1f));
-        CreateOneWayPlatform("Vertical_Test_UpperPlatform", new Vector3(114f, 9.5f, 0f), new Vector3(8f, 0.45f, 1f));
-        CreateOneWayPlatform("Vertical_Test_TopPlatform", new Vector3(114f, 15.5f, 0f), new Vector3(8f, 0.45f, 1f));
+        CreateVariableWidthOneWayPlatform("OneWayPlatform", new Vector3(-13.34f, -2.37f, 0f), 30);
+        CreateVariableHeightLadder("Ladder", new Vector3(-13.96f, -24.77f, 0f), 65);
 
         CreateColorBand("Band_Start", new Vector3(-9f, -1.35f, 0f), new Vector2(40f, 0.55f), new Color(0.25f, 0.55f, 0.82f, 0.5f), -2);
-        CreateColorBand("Band_EntryRoom", new Vector3(23f, -1.35f, 0f), new Vector2(20f, 0.55f), new Color(0.9f, 0.62f, 0.2f, 0.5f), -2);
-        CreateColorBand("Band_Narrow", new Vector3(38f, -1.35f, 0f), new Vector2(6f, 0.55f), new Color(0.86f, 0.32f, 0.34f, 0.55f), -2);
-        CreateColorBand("Band_OverlapBase", new Vector3(54f, -1.35f, 0f), new Vector2(22f, 0.55f), new Color(0.32f, 0.75f, 0.46f, 0.45f), -2);
-        CreateColorBand("Band_OverlapPriority", new Vector3(53f, -0.5f, 0f), new Vector2(10f, 0.45f), new Color(1f, 0.2f, 0.55f, 0.55f), -1);
-        CreateColorBand("Band_FastChain", new Vector3(79f, -1.35f, 0f), new Vector2(24f, 0.55f), new Color(0.76f, 0.38f, 0.95f, 0.45f), -2);
-        CreateColorBand("Band_VerticalLower", new Vector3(114f, -1.35f, 0f), new Vector2(28f, 0.55f), new Color(0.2f, 0.78f, 0.88f, 0.5f), -2);
-        CreateColorBand("Band_VerticalOverlap", new Vector3(130f, -1.35f, 0f), new Vector2(8f, 0.45f), new Color(1f, 0.62f, 0.2f, 0.62f), -1);
 
         CreateRegion(
             "Region_A_Start",
@@ -82,7 +75,10 @@ public static class KC030CameraRegionControllerBuilder
             enterFromLeftActivationOffset: 0f,
             enterFromLeftPlayerOffset: 0f,
             transitionDuration: 0.75f,
-            easeType: CameraRegionEaseType.EaseInOut);
+            easeType: CameraRegionEaseType.EaseInOut,
+            useVerticalBounds: true,
+            topBound: 6f,
+            bottomBound: -4.9f);
 
         CreateRegion(
             "Region_B_EntryRoom",
@@ -100,93 +96,9 @@ public static class KC030CameraRegionControllerBuilder
             regionObjectPosition: new Vector3(1.7999992f, 0.35000002f, 0f));
 
         CreateRegion(
-            "Region_C_Narrow",
-            leftBound: 34f,
-            rightBound: 42f,
-            priority: 0,
-            enterFromLeftRule: CameraRegionTransitionRule.None,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.65f,
-            easeType: CameraRegionEaseType.EaseInOut);
-
-        CreateRegion(
-            "Region_D_OverlapBase",
-            leftBound: 42f,
-            rightBound: 66f,
-            priority: 0,
-            enterFromLeftRule: CameraRegionTransitionRule.None,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.75f,
-            easeType: CameraRegionEaseType.EaseInOut);
-
-        CreateRegion(
-            "Region_E_OverlapPriority",
-            leftBound: 48f,
-            rightBound: 58f,
-            priority: 10,
-            enterFromLeftRule: CameraRegionTransitionRule.None,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.75f,
-            easeType: CameraRegionEaseType.EaseInOut);
-
-        CreateRegion(
-            "Region_F_FastChainA",
-            leftBound: 66f,
-            rightBound: 74f,
-            priority: 0,
-            enterFromLeftRule: CameraRegionTransitionRule.None,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.5f,
-            easeType: CameraRegionEaseType.Linear);
-
-        CreateRegion(
-            "Region_G_FastChainB",
-            leftBound: 74f,
-            rightBound: 82f,
-            priority: 1,
-            enterFromLeftRule: CameraRegionTransitionRule.None,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.5f,
-            easeType: CameraRegionEaseType.Linear);
-
-        CreateRegion(
-            "Region_H_FastChainC",
-            leftBound: 82f,
-            rightBound: 93f,
-            priority: 2,
-            enterFromLeftRule: CameraRegionTransitionRule.None,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.5f,
-            easeType: CameraRegionEaseType.Linear);
-
-        CreateRegion(
             "Region_I_VerticalLower",
-            leftBound: 100f,
-            rightBound: 128f,
+            leftBound: -31f,
+            rightBound: 8f,
             priority: 0,
             enterFromLeftRule: CameraRegionTransitionRule.AlignRegionLeft,
             enterFromRightRule: CameraRegionTransitionRule.None,
@@ -196,80 +108,13 @@ public static class KC030CameraRegionControllerBuilder
             enterFromLeftPlayerOffset: 0f,
             transitionDuration: 0.75f,
             easeType: CameraRegionEaseType.Linear,
+            regionObjectPosition: Vector3.zero,
             useVerticalBounds: true,
-            topBound: 7f,
-            bottomBound: -3f,
+            topBound: -3f,
+            bottomBound: -26f,
             enterFromTopRule: CameraRegionTransitionRule.AlignRegionTop,
-            exitToTopRule: CameraRegionTransitionRule.RecenterPlayer);
-
-        CreateRegion(
-            "Region_J_VerticalUpper",
-            leftBound: 100f,
-            rightBound: 128f,
-            priority: 0,
-            enterFromLeftRule: CameraRegionTransitionRule.None,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.75f,
-            easeType: CameraRegionEaseType.Linear,
-            useVerticalBounds: true,
-            topBound: 20f,
-            bottomBound: 7f,
-            enterFromBottomRule: CameraRegionTransitionRule.AlignRegionBottom,
-            exitToBottomRule: CameraRegionTransitionRule.RecenterPlayer,
-            enterFromBottomActivationOffset: 1f,
+            exitToTopRule: CameraRegionTransitionRule.RecenterPlayer,
             enterFromTopActivationOffset: 1f);
-
-        CreateRegion(
-            "Region_K_VerticalOverlapLower",
-            leftBound: 128f,
-            rightBound: 146f,
-            priority: 0,
-            enterFromLeftRule: CameraRegionTransitionRule.None,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.75f,
-            easeType: CameraRegionEaseType.Linear,
-            useVerticalBounds: true,
-            topBound: 9f,
-            bottomBound: -3f);
-
-        CreateRegion(
-            "Region_L_VerticalOverlapUpper",
-            leftBound: 128f,
-            rightBound: 146f,
-            priority: 100,
-            enterFromLeftRule: CameraRegionTransitionRule.None,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.75f,
-            easeType: CameraRegionEaseType.Linear,
-            useVerticalBounds: true,
-            topBound: 17f,
-            bottomBound: 5f);
-
-        CreateRegion(
-            "Region_M_ReturnFixedY",
-            leftBound: 146f,
-            rightBound: 165f,
-            priority: 0,
-            enterFromLeftRule: CameraRegionTransitionRule.AlignRegionLeft,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.75f,
-            easeType: CameraRegionEaseType.Linear);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
@@ -444,11 +289,16 @@ public static class KC030CameraRegionControllerBuilder
         float enterFromBottomActivationOffset = 0f,
         float enterFromTopActivationOffset = 0f)
     {
-        var regionObject = new GameObject(name);
+        var regionObject = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(CameraRegionPrefabPath));
+        regionObject.name = name;
         regionObject.transform.position = regionObjectPosition
             ?? new Vector3((leftBound + rightBound) * 0.5f, 0f, 0f);
 
-        var region = regionObject.AddComponent<CameraRegion2D>();
+        var region = regionObject.GetComponent<CameraRegion2D>();
+        if (region == null)
+        {
+            throw new FileNotFoundException($"Missing CameraRegion2D on prefab: {CameraRegionPrefabPath}");
+        }
         var serializedRegion = new SerializedObject(region);
         serializedRegion.FindProperty("regionId").stringValue = name;
         serializedRegion.FindProperty("leftBound").floatValue = leftBound;
@@ -488,6 +338,42 @@ public static class KC030CameraRegionControllerBuilder
         platform.name = name;
         platform.transform.position = position;
         platform.transform.localScale = scale;
+    }
+
+    private static void CreateVariableWidthOneWayPlatform(string name, Vector3 position, int width)
+    {
+        var platform = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(OneWayPlatformPrefabPath));
+        platform.name = name;
+        platform.transform.position = position;
+
+        var variablePlatform = platform.GetComponent<VariableWidthOneWayPlatform>();
+        if (variablePlatform == null)
+        {
+            throw new FileNotFoundException($"Missing VariableWidthOneWayPlatform on prefab: {OneWayPlatformPrefabPath}");
+        }
+
+        var serializedPlatform = new SerializedObject(variablePlatform);
+        serializedPlatform.FindProperty("width").intValue = width;
+        serializedPlatform.ApplyModifiedPropertiesWithoutUndo();
+        variablePlatform.Rebuild();
+    }
+
+    private static void CreateVariableHeightLadder(string name, Vector3 position, int height)
+    {
+        var ladder = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(LadderPrefabPath));
+        ladder.name = name;
+        ladder.transform.position = position;
+
+        var variableLadder = ladder.GetComponent<VariableHeightLadder>();
+        if (variableLadder == null)
+        {
+            throw new FileNotFoundException($"Missing VariableHeightLadder on prefab: {LadderPrefabPath}");
+        }
+
+        var serializedLadder = new SerializedObject(variableLadder);
+        serializedLadder.FindProperty("height").intValue = height;
+        serializedLadder.ApplyModifiedPropertiesWithoutUndo();
+        variableLadder.Rebuild();
     }
 
     private static void CreateColorBand(string name, Vector3 position, Vector2 size, Color color, int sortingOrder)
