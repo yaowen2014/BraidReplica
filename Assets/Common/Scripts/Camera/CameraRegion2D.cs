@@ -105,18 +105,16 @@ public sealed class CameraRegion2D : MonoBehaviour
         enterFromTopActivationOffset = Mathf.Clamp(enterFromTopActivationOffset, 0f, verticalHeight);
     }
 
-    private void OnDrawGizmos()
+    #if UNITY_EDITOR
+    public Bounds GetSceneViewDisplayBounds()
     {
         var width = Mathf.Max(0.01f, rightBound - leftBound);
         var height = useVerticalBounds ? Mathf.Max(0.01f, topBound - bottomBound) : 10f;
         var centerY = GetCenterY();
         var center = new Vector3((leftBound + rightBound) * 0.5f, centerY, transform.position.z);
-        var size = new Vector3(width, height, 0.1f);
-
-        Gizmos.color = gizmoColor;
-        Gizmos.DrawCube(center, size);
-
-        Gizmos.color = new Color(gizmoColor.r, gizmoColor.g, gizmoColor.b, 0.9f);
-        Gizmos.DrawWireCube(center, size);
+        return new Bounds(center, new Vector3(width, height, 0.1f));
     }
+
+    public Color SceneViewDisplayColor => gizmoColor;
+    #endif
 }
