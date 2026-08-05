@@ -289,8 +289,10 @@ public sealed class CameraRegionController : MonoBehaviour
 
         GetCameraCenterRange(previousRegion, out var previousMin, out var previousMax);
         GetCameraCenterRange(currentRegion, out var currentMin, out var currentMax);
-        transitionClampMin = Vector2.Min(previousMin, currentMin);
-        transitionClampMax = Vector2.Max(previousMax, currentMax);
+        // A new transition may interrupt an earlier one while the camera is still outside both regions.
+        var currentCameraPosition = new Vector2(transform.position.x, transform.position.y);
+        transitionClampMin = Vector2.Min(Vector2.Min(previousMin, currentMin), currentCameraPosition);
+        transitionClampMax = Vector2.Max(Vector2.Max(previousMax, currentMax), currentCameraPosition);
     }
 
     private Vector2 ClampCameraToTransitionRange(Vector2 cameraPosition)
