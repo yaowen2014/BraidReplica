@@ -74,6 +74,9 @@ public static class VariableWidthDeadlySurfacePrefabBuilder
                 throw new MissingReferenceException("The DeadlySurface source prefab is missing its collider or visual references.");
             }
 
+            // This variant kills through its child KillZone without physically blocking characters.
+            surfaceCollider.enabled = false;
+
             // Keep every SpriteRenderer in this variant neutral, including the disabled
             // legacy renderer retained as the source for material and sorting settings.
             visualStyleSource.color = Color.white;
