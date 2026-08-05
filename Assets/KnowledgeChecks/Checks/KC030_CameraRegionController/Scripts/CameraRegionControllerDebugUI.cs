@@ -71,7 +71,7 @@ public sealed class CameraRegionControllerDebugUI : MonoBehaviour
         }
 
         var shouldShow = controller != null
-                         && controller.CurrentState == CameraRegionControllerState.PanToRegion;
+                         && controller.CurrentState == CameraRegionControllerState.PanToTarget;
         transitionTargetMarker.gameObject.SetActive(shouldShow);
         transitionTargetHorizontalMarker.gameObject.SetActive(shouldShow);
         if (!shouldShow)

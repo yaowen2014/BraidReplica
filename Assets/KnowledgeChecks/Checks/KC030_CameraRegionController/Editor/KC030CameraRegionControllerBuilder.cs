@@ -3,6 +3,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 public static class KC030CameraRegionControllerBuilder
@@ -35,8 +36,21 @@ public static class KC030CameraRegionControllerBuilder
 
     private static void BuildOrRebuildValidationScene()
     {
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        scene.name = "KC030_CameraRegionController";
+        if (!File.Exists(ScenePath))
+        {
+            throw new FileNotFoundException($"Validation scene must already exist: {ScenePath}");
+        }
+
+        var previousActiveScene = SceneManager.GetActiveScene();
+        var scene = SceneManager.GetSceneByPath(ScenePath);
+        var wasAlreadyLoaded = scene.isLoaded;
+        if (!wasAlreadyLoaded)
+        {
+            scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive);
+        }
+
+        EditorSceneManager.SetActiveScene(scene);
+        ClearScene(scene);
 
         CreateMainCamera();
         PrefabUtility.InstantiatePrefab(LoadPrefab(TimeRewindManagerPrefabPath));
@@ -63,60 +77,44 @@ public static class KC030CameraRegionControllerBuilder
 
         CreateColorBand("Band_Start", new Vector3(-9f, -1.35f, 0f), new Vector2(40f, 0.55f), new Color(0.25f, 0.55f, 0.82f, 0.5f), -2);
 
-        CreateRegion(
-            "Region_A_Start",
-            leftBound: -31f,
-            rightBound: 8f,
-            priority: 1,
-            enterFromLeftRule: CameraRegionTransitionRule.None,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.75f,
-            easeType: CameraRegionEaseType.EaseInOut,
-            useVerticalBounds: true,
-            topBound: 6f,
-            bottomBound: -4.9f);
+        CreateRegion("Region_A_Start", -31f, 8f, 6f, -4.9f);
 
         CreateRegion(
             "Region_B_EntryRoom",
-            leftBound: -10f,
-            rightBound: 15f,
-            priority: 0,
-            enterFromLeftRule: CameraRegionTransitionRule.AlignRegionLeft,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.RecenterPlayer,
-            exitToRightRule: CameraRegionTransitionRule.None,
+            -10f,
+            15f,
+            6f,
+            -4.9f,
             enterFromLeftActivationOffset: 5f,
-            enterFromLeftPlayerOffset: 5f,
-            transitionDuration: 1f,
-            easeType: CameraRegionEaseType.SmoothDamp,
             regionObjectPosition: new Vector3(1.7999992f, 0.35000002f, 0f));
 
         CreateRegion(
             "Region_I_VerticalLower",
-            leftBound: -31f,
-            rightBound: 8f,
-            priority: 0,
-            enterFromLeftRule: CameraRegionTransitionRule.AlignRegionLeft,
-            enterFromRightRule: CameraRegionTransitionRule.None,
-            exitToLeftRule: CameraRegionTransitionRule.None,
-            exitToRightRule: CameraRegionTransitionRule.None,
-            enterFromLeftActivationOffset: 0f,
-            enterFromLeftPlayerOffset: 0f,
-            transitionDuration: 0.75f,
-            easeType: CameraRegionEaseType.Linear,
+            -31f,
+            8f,
+            -3f,
+            -26f,
             regionObjectPosition: Vector3.zero,
-            useVerticalBounds: true,
-            topBound: -3f,
-            bottomBound: -26f,
-            enterFromTopRule: CameraRegionTransitionRule.AlignRegionTop,
-            exitToTopRule: CameraRegionTransitionRule.RecenterPlayer,
             enterFromTopActivationOffset: 1f);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
+        if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
+        {
+            EditorSceneManager.SetActiveScene(previousActiveScene);
+        }
+
+        if (!wasAlreadyLoaded)
+        {
+            EditorSceneManager.CloseScene(scene, true);
+        }
+    }
+
+    private static void ClearScene(Scene scene)
+    {
+        foreach (var root in scene.GetRootGameObjects())
+        {
+            Object.DestroyImmediate(root);
+        }
     }
 
     private static void CreateMainCamera()
@@ -269,25 +267,12 @@ public static class KC030CameraRegionControllerBuilder
         string name,
         float leftBound,
         float rightBound,
-        int priority,
-        CameraRegionTransitionRule enterFromLeftRule,
-        CameraRegionTransitionRule enterFromRightRule,
-        CameraRegionTransitionRule exitToLeftRule,
-        CameraRegionTransitionRule exitToRightRule,
-        float enterFromLeftActivationOffset,
-        float enterFromLeftPlayerOffset,
-        float transitionDuration,
-        CameraRegionEaseType easeType,
+        float topBound,
+        float bottomBound,
+        float enterFromLeftActivationOffset = 0f,
+        float enterFromTopActivationOffset = 0f,
         Vector3? regionObjectPosition = null,
-        bool useVerticalBounds = false,
-        float topBound = 8f,
-        float bottomBound = -8f,
-        CameraRegionTransitionRule enterFromBottomRule = CameraRegionTransitionRule.None,
-        CameraRegionTransitionRule enterFromTopRule = CameraRegionTransitionRule.None,
-        CameraRegionTransitionRule exitToBottomRule = CameraRegionTransitionRule.None,
-        CameraRegionTransitionRule exitToTopRule = CameraRegionTransitionRule.None,
-        float enterFromBottomActivationOffset = 0f,
-        float enterFromTopActivationOffset = 0f)
+        float transitionDuration = 0.75f)
     {
         var regionObject = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(CameraRegionPrefabPath));
         regionObject.name = name;
@@ -303,24 +288,11 @@ public static class KC030CameraRegionControllerBuilder
         serializedRegion.FindProperty("regionId").stringValue = name;
         serializedRegion.FindProperty("leftBound").floatValue = leftBound;
         serializedRegion.FindProperty("rightBound").floatValue = rightBound;
-        serializedRegion.FindProperty("useVerticalBounds").boolValue = useVerticalBounds;
         serializedRegion.FindProperty("topBound").floatValue = topBound;
         serializedRegion.FindProperty("bottomBound").floatValue = bottomBound;
-        serializedRegion.FindProperty("priority").intValue = priority;
-        serializedRegion.FindProperty("enterFromLeftRule").enumValueIndex = (int)enterFromLeftRule;
-        serializedRegion.FindProperty("enterFromRightRule").enumValueIndex = (int)enterFromRightRule;
-        serializedRegion.FindProperty("exitToLeftRule").enumValueIndex = (int)exitToLeftRule;
-        serializedRegion.FindProperty("exitToRightRule").enumValueIndex = (int)exitToRightRule;
-        serializedRegion.FindProperty("enterFromBottomRule").enumValueIndex = (int)enterFromBottomRule;
-        serializedRegion.FindProperty("enterFromTopRule").enumValueIndex = (int)enterFromTopRule;
-        serializedRegion.FindProperty("exitToBottomRule").enumValueIndex = (int)exitToBottomRule;
-        serializedRegion.FindProperty("exitToTopRule").enumValueIndex = (int)exitToTopRule;
         serializedRegion.FindProperty("enterFromLeftActivationOffset").floatValue = enterFromLeftActivationOffset;
-        serializedRegion.FindProperty("enterFromLeftPlayerOffset").floatValue = enterFromLeftPlayerOffset;
-        serializedRegion.FindProperty("enterFromBottomActivationOffset").floatValue = enterFromBottomActivationOffset;
         serializedRegion.FindProperty("enterFromTopActivationOffset").floatValue = enterFromTopActivationOffset;
         serializedRegion.FindProperty("transitionDuration").floatValue = transitionDuration;
-        serializedRegion.FindProperty("transitionEaseType").enumValueIndex = (int)easeType;
         serializedRegion.ApplyModifiedPropertiesWithoutUndo();
     }
 

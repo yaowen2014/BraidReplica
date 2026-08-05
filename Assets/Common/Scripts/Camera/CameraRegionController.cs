@@ -7,7 +7,7 @@ using UnityEngine.Serialization;
 [RequireComponent(typeof(Camera))]
 public sealed class CameraRegionController : MonoBehaviour
 {
-    private const float MovementEpsilon = 0.001f;
+    private const float ComparisonEpsilon = 0.001f;
 
     [SerializeField] private Transform target;
     [SerializeField] private bool autoResolveTarget = true;
@@ -15,14 +15,12 @@ public sealed class CameraRegionController : MonoBehaviour
     [SerializeField] private List<CameraRegion2D> regions = new();
     [FormerlySerializedAs("panToRegionLeftSpeed")]
     [SerializeField, Min(0.01f)] private float panTransitionSpeed = 10f;
-    [SerializeField] private float recenterCompleteThreshold = 0.05f;
+    [SerializeField, Min(0.001f)] private float recenterCompleteThreshold = 0.05f;
 
     private Camera cachedCamera;
     private PlayerController targetPlayer;
-    private float fixedY;
     private float fixedZ;
-    private Vector3 previousTargetPosition;
-    private bool hasPreviousTargetPosition;
+    private float unboundedFollowY;
     private CameraRegion2D currentRegion;
     private CameraRegion2D previousRegion;
     private CameraRegionControllerState currentState;
@@ -30,7 +28,7 @@ public sealed class CameraRegionController : MonoBehaviour
     private Vector2 transitionClampMin;
     private Vector2 transitionClampMax;
     private Vector2 smoothDampVelocity;
-    private Vector2 transitionDirection;
+    private bool hasTransitionClamp;
     private bool smoothFollowAfterTransition;
 
     public CameraRegionControllerState CurrentState => currentState;
@@ -42,13 +40,10 @@ public sealed class CameraRegionController : MonoBehaviour
     private void Awake()
     {
         cachedCamera = GetComponent<Camera>();
-        fixedY = transform.position.y;
         fixedZ = transform.position.z;
-        RefreshRegions();
-    }
+        unboundedFollowY = transform.position.y;
+        currentState = CameraRegionControllerState.CenterFollow;
 
-    private void OnEnable()
-    {
         RefreshRegions();
     }
 
@@ -60,42 +55,25 @@ public sealed class CameraRegionController : MonoBehaviour
         }
 
         var targetPosition = target.position;
-        var playerDelta = hasPreviousTargetPosition
-            ? (Vector2)(targetPosition - previousTargetPosition)
-            : Vector2.zero;
-        var resolvedRegion = ResolveCurrentRegion(targetPosition, playerDelta);
-
+        var resolvedRegion = ResolveCurrentRegion(targetPosition);
         if (resolvedRegion != currentRegion)
         {
-            HandleRegionChange(resolvedRegion, playerDelta);
-        }
-        else if (currentRegion == null)
-        {
-            RecordTargetPosition(targetPosition);
-            return;
+            HandleRegionChange(resolvedRegion);
         }
 
-        var nextPosition = ComputeNextCameraPosition(targetPosition, playerDelta);
+        var nextPosition = ComputeNextCameraPosition(targetPosition);
         transform.position = new Vector3(nextPosition.x, nextPosition.y, fixedZ);
-        RecordTargetPosition(targetPosition);
     }
 
     public void RefreshRegions()
     {
         if (!autoFindRegions)
         {
-            regions.RemoveAll(region => region == null);
             return;
         }
 
         regions.Clear();
         regions.AddRange(FindObjectsByType<CameraRegion2D>(FindObjectsSortMode.None));
-    }
-
-    private void RecordTargetPosition(Vector3 targetPosition)
-    {
-        previousTargetPosition = targetPosition;
-        hasPreviousTargetPosition = true;
     }
 
     private bool TryResolveRuntimeReferences()
@@ -127,152 +105,53 @@ public sealed class CameraRegionController : MonoBehaviour
         return true;
     }
 
-    private CameraRegion2D ResolveCurrentRegion(Vector3 targetPosition, Vector2 playerDelta)
+    private CameraRegion2D ResolveCurrentRegion(Vector3 targetPosition)
     {
         CameraRegion2D best = null;
-
         for (var i = 0; i < regions.Count; i++)
         {
             var region = regions[i];
-            if (!IsUsable(region) || !region.Contains(targetPosition) || IsWaitingForEntryActivation(region, targetPosition, playerDelta))
+            if (!IsUsable(region)
+                || !region.Contains(targetPosition)
+                || !region.IsActivationSatisfied(targetPosition))
             {
                 continue;
             }
 
-            if (best == null || IsBetterContainedRegion(region, best))
+            if (best == null || IsBetterCandidate(region, best))
             {
                 best = region;
             }
         }
 
-        if (best != null)
-        {
-            return best;
-        }
-
-        if (IsUsable(currentRegion))
-        {
-            return currentRegion;
-        }
-
-        return ResolveNearestRegion(targetPosition);
+        return best;
     }
 
-    private bool IsWaitingForEntryActivation(CameraRegion2D region, Vector3 playerPosition, Vector2 playerDelta)
+    private static bool IsBetterCandidate(CameraRegion2D candidate, CameraRegion2D currentBest)
     {
-        if (region == currentRegion)
-        {
-            return false;
-        }
-
-        if (playerDelta.x > MovementEpsilon
-            && region.EnterFromLeftActivationOffset > 0f
-            && playerPosition.x < region.LeftBound + region.EnterFromLeftActivationOffset)
-        {
-            return true;
-        }
-
-        if (!region.UseVerticalBounds)
-        {
-            return false;
-        }
-
-        if (playerDelta.y > MovementEpsilon
-            && region.EnterFromBottomActivationOffset > 0f
-            && playerPosition.y < region.BottomBound + region.EnterFromBottomActivationOffset)
-        {
-            return true;
-        }
-
-        return playerDelta.y < -MovementEpsilon
-               && region.EnterFromTopActivationOffset > 0f
-               && playerPosition.y > region.TopBound - region.EnterFromTopActivationOffset;
-    }
-
-    private static bool IsBetterContainedRegion(CameraRegion2D candidate, CameraRegion2D currentBest)
-    {
-        const float epsilon = 0.001f;
-        var leftComparison = CompareFloat(candidate.LeftBound, currentBest.LeftBound, epsilon);
+        var leftComparison = CompareFloat(candidate.LeftBound, currentBest.LeftBound);
         if (leftComparison != 0)
         {
             return leftComparison > 0;
         }
 
-        var rightComparison = CompareFloat(candidate.RightBound, currentBest.RightBound, epsilon);
-        if (rightComparison != 0)
+        var topComparison = CompareFloat(candidate.TopBound, currentBest.TopBound);
+        if (topComparison != 0)
         {
-            return rightComparison > 0;
-        }
-
-        if (candidate.UseVerticalBounds
-            && currentBest.UseVerticalBounds
-            && RangesOverlap(candidate.BottomBound, candidate.TopBound, currentBest.BottomBound, currentBest.TopBound))
-        {
-            var bottomComparison = CompareFloat(candidate.BottomBound, currentBest.BottomBound, epsilon);
-            if (bottomComparison != 0)
-            {
-                return bottomComparison < 0;
-            }
-        }
-
-        if (candidate.Priority != currentBest.Priority)
-        {
-            return candidate.Priority > currentBest.Priority;
-        }
-
-        var centerXComparison = CompareFloat(candidate.GetCenterX(), currentBest.GetCenterX(), epsilon);
-        if (centerXComparison != 0)
-        {
-            return centerXComparison > 0;
-        }
-
-        var centerYComparison = CompareFloat(candidate.GetCenterY(), currentBest.GetCenterY(), epsilon);
-        if (centerYComparison != 0)
-        {
-            return centerYComparison < 0;
+            return topComparison < 0;
         }
 
         return string.CompareOrdinal(candidate.RegionId, currentBest.RegionId) < 0;
     }
 
-    private static int CompareFloat(float left, float right, float epsilon)
+    private static int CompareFloat(float left, float right)
     {
-        if (left > right + epsilon)
+        if (left > right + ComparisonEpsilon)
         {
             return 1;
         }
 
-        return left < right - epsilon ? -1 : 0;
-    }
-
-    private static bool RangesOverlap(float minA, float maxA, float minB, float maxB)
-    {
-        return minA <= maxB && minB <= maxA;
-    }
-
-    private CameraRegion2D ResolveNearestRegion(Vector3 targetPosition)
-    {
-        CameraRegion2D nearest = null;
-        var nearestDistance = float.PositiveInfinity;
-
-        for (var i = 0; i < regions.Count; i++)
-        {
-            var region = regions[i];
-            if (!IsUsable(region))
-            {
-                continue;
-            }
-
-            var distance = DistanceToRegionSquared(region, targetPosition);
-            if (distance < nearestDistance - MovementEpsilon
-                || (Mathf.Abs(distance - nearestDistance) <= MovementEpsilon && (nearest == null || IsBetterContainedRegion(region, nearest))))
-            {
-                nearest = region;
-                nearestDistance = distance;
-            }
-        }
-
-        return nearest;
+        return left < right - ComparisonEpsilon ? -1 : 0;
     }
 
     private static bool IsUsable(CameraRegion2D region)
@@ -280,16 +159,7 @@ public sealed class CameraRegionController : MonoBehaviour
         return region != null && region.isActiveAndEnabled && region.gameObject.activeInHierarchy;
     }
 
-    private static float DistanceToRegionSquared(CameraRegion2D region, Vector3 targetPosition)
-    {
-        var closestX = Mathf.Clamp(targetPosition.x, region.LeftBound, region.RightBound);
-        var closestY = region.UseVerticalBounds
-            ? Mathf.Clamp(targetPosition.y, region.BottomBound, region.TopBound)
-            : targetPosition.y;
-        return ((Vector2)targetPosition - new Vector2(closestX, closestY)).sqrMagnitude;
-    }
-
-    private void HandleRegionChange(CameraRegion2D nextRegion, Vector2 playerDelta)
+    private void HandleRegionChange(CameraRegion2D nextRegion)
     {
         previousRegion = currentRegion;
         currentRegion = nextRegion;
@@ -298,114 +168,68 @@ public sealed class CameraRegionController : MonoBehaviour
 
         if (currentRegion == null)
         {
-            return;
+            unboundedFollowY = transform.position.y;
         }
 
-        if (previousRegion == null)
-        {
-            currentState = DeriveFollowState(ComputeClampedFollowPosition(currentRegion, target.position), currentRegion);
-            return;
-        }
-
-        transitionDirection = DetermineTransitionDirection(previousRegion, currentRegion, playerDelta);
-        if (TryStartConfiguredTransition())
-        {
-            return;
-        }
-
-        currentState = DeriveFollowState(ComputeClampedFollowPosition(currentRegion, target.position), currentRegion);
+        BeginPanToResolvedTarget();
     }
 
-    private static Vector2 DetermineTransitionDirection(CameraRegion2D fromRegion, CameraRegion2D toRegion, Vector2 playerDelta)
+    private void BeginPanToResolvedTarget()
     {
-        var direction = new Vector2(toRegion.GetCenterX() - fromRegion.GetCenterX(), toRegion.GetCenterY() - fromRegion.GetCenterY());
-        if (Mathf.Abs(direction.x) <= MovementEpsilon)
-        {
-            direction.x = playerDelta.x;
-        }
-
-        if (Mathf.Abs(direction.y) <= MovementEpsilon)
-        {
-            direction.y = playerDelta.y;
-        }
-
-        return direction;
-    }
-
-    private bool TryStartConfiguredTransition()
-    {
-        var movingRight = transitionDirection.x > MovementEpsilon;
-        var movingLeft = transitionDirection.x < -MovementEpsilon;
-        var movingUp = transitionDirection.y > MovementEpsilon;
-        var movingDown = transitionDirection.y < -MovementEpsilon;
-
-        var hasConfiguredRule = (movingRight && currentRegion.EnterFromLeftRule == CameraRegionTransitionRule.AlignRegionLeft)
-                                || (movingLeft && ((previousRegion != null && previousRegion.ExitToLeftRule == CameraRegionTransitionRule.RecenterPlayer)
-                                                   || currentRegion.EnterFromRightRule == CameraRegionTransitionRule.RecenterPlayer))
-                                || (movingUp && ((previousRegion != null && previousRegion.ExitToTopRule == CameraRegionTransitionRule.RecenterPlayer)
-                                                 || currentRegion.EnterFromBottomRule == CameraRegionTransitionRule.AlignRegionBottom))
-                                || (movingDown && ((previousRegion != null && previousRegion.ExitToBottomRule == CameraRegionTransitionRule.RecenterPlayer)
-                                                   || currentRegion.EnterFromTopRule == CameraRegionTransitionRule.AlignRegionTop));
-        if (!hasConfiguredRule)
-        {
-            return false;
-        }
-
-        BeginPanToRegion();
-        return true;
-    }
-
-    private void BeginPanToRegion()
-    {
-        currentState = CameraRegionControllerState.PanToRegion;
-        ComputePanTransitionClampRange(currentRegion);
-        transitionTarget = ComputeClampedFollowPosition(currentRegion, target.position);
+        currentState = CameraRegionControllerState.PanToTarget;
+        ComputePanTransitionClampRange();
+        transitionTarget = ComputeDesiredCameraPosition(target.position);
         smoothDampVelocity = Vector2.zero;
     }
 
-    private Vector2 ComputeNextCameraPosition(Vector3 targetPosition, Vector2 playerDelta)
+    private Vector2 ComputeNextCameraPosition(Vector3 targetPosition)
     {
-        if (currentRegion == null)
-        {
-            return new Vector2(transform.position.x, transform.position.y);
-        }
-
-        return currentState == CameraRegionControllerState.PanToRegion
-            ? UpdatePanToRegion(targetPosition, playerDelta)
-            : UpdateBoundedFollow(targetPosition);
+        return currentState == CameraRegionControllerState.PanToTarget
+            ? UpdatePanToTarget(targetPosition)
+            : UpdateFollow(targetPosition);
     }
 
-    private Vector2 UpdatePanToRegion(Vector3 playerPosition, Vector2 playerDelta)
+    private Vector2 UpdatePanToTarget(Vector3 targetPosition)
     {
-        transitionTarget = ComputeClampedFollowPosition(currentRegion, playerPosition);
+        transitionTarget = ComputeDesiredCameraPosition(targetPosition);
         var nextPosition = Vector2.MoveTowards(
             new Vector2(transform.position.x, transform.position.y),
             transitionTarget,
             panTransitionSpeed * Time.deltaTime);
-        nextPosition = ClampCameraToTransitionRange(nextPosition);
-
-        if (playerDelta.sqrMagnitude <= MovementEpsilon * MovementEpsilon
-            && Vector2.Distance(nextPosition, transitionTarget) <= recenterCompleteThreshold)
+        if (hasTransitionClamp)
         {
-            return CompletePanToRegion(nextPosition);
+            nextPosition = ClampCameraToTransitionRange(nextPosition);
         }
 
-        return nextPosition;
+        return Vector2.Distance(nextPosition, transitionTarget) <= recenterCompleteThreshold
+            ? CompletePan(nextPosition)
+            : nextPosition;
     }
 
-    private Vector2 CompletePanToRegion(Vector2 currentPosition)
+    private Vector2 CompletePan(Vector2 currentPosition)
     {
         smoothDampVelocity = Vector2.zero;
+        if (currentRegion == null)
+        {
+            currentState = CameraRegionControllerState.CenterFollow;
+            return currentPosition;
+        }
+
         smoothFollowAfterTransition = true;
         currentState = DeriveFollowState(ComputeClampedFollowPosition(currentRegion, target.position), currentRegion);
         return ClampCameraToRegion(currentPosition, currentRegion);
     }
 
-    private Vector2 UpdateBoundedFollow(Vector3 playerPosition)
+    private Vector2 UpdateFollow(Vector3 targetPosition)
     {
-        var followPosition = ComputeClampedFollowPosition(currentRegion, playerPosition);
-        currentState = DeriveFollowState(followPosition, currentRegion);
+        if (currentRegion == null)
+        {
+            currentState = CameraRegionControllerState.CenterFollow;
+            return new Vector2(targetPosition.x, unboundedFollowY);
+        }
 
+        var followPosition = ComputeClampedFollowPosition(currentRegion, targetPosition);
+        currentState = DeriveFollowState(followPosition, currentRegion);
         if (!smoothFollowAfterTransition)
         {
             return followPosition;
@@ -415,7 +239,7 @@ public sealed class CameraRegionController : MonoBehaviour
             new Vector2(transform.position.x, transform.position.y),
             followPosition,
             ref smoothDampVelocity,
-            Mathf.Max(0.01f, currentRegion.TransitionDuration),
+            currentRegion.TransitionDuration,
             Mathf.Infinity,
             Time.deltaTime);
         nextPosition = ClampCameraToRegion(nextPosition, currentRegion);
@@ -428,14 +252,20 @@ public sealed class CameraRegionController : MonoBehaviour
         return nextPosition;
     }
 
+    private Vector2 ComputeDesiredCameraPosition(Vector3 targetPosition)
+    {
+        return currentRegion == null
+            ? new Vector2(targetPosition.x, unboundedFollowY)
+            : ComputeClampedFollowPosition(currentRegion, targetPosition);
+    }
+
     private CameraRegionControllerState DeriveFollowState(Vector2 cameraPosition, CameraRegion2D region)
     {
         GetCameraCenterRange(region, out var min, out var max);
-        var isBoundedX = Mathf.Abs(cameraPosition.x - min.x) <= MovementEpsilon
-                         || Mathf.Abs(cameraPosition.x - max.x) <= MovementEpsilon;
-        var isBoundedY = region.UseVerticalBounds
-                         && (Mathf.Abs(cameraPosition.y - min.y) <= MovementEpsilon
-                             || Mathf.Abs(cameraPosition.y - max.y) <= MovementEpsilon);
+        var isBoundedX = Mathf.Abs(cameraPosition.x - min.x) <= ComparisonEpsilon
+                         || Mathf.Abs(cameraPosition.x - max.x) <= ComparisonEpsilon;
+        var isBoundedY = Mathf.Abs(cameraPosition.y - min.y) <= ComparisonEpsilon
+                         || Mathf.Abs(cameraPosition.y - max.y) <= ComparisonEpsilon;
         return isBoundedX || isBoundedY
             ? CameraRegionControllerState.BoundedFollow
             : CameraRegionControllerState.CenterFollow;
@@ -449,17 +279,16 @@ public sealed class CameraRegionController : MonoBehaviour
             Mathf.Clamp(playerPosition.y, min.y, max.y));
     }
 
-    private void ComputePanTransitionClampRange(CameraRegion2D region)
+    private void ComputePanTransitionClampRange()
     {
-        GetCameraCenterRange(region, out var currentMin, out var currentMax);
-        if (previousRegion == null)
+        hasTransitionClamp = previousRegion != null && currentRegion != null;
+        if (!hasTransitionClamp)
         {
-            transitionClampMin = currentMin;
-            transitionClampMax = currentMax;
             return;
         }
 
         GetCameraCenterRange(previousRegion, out var previousMin, out var previousMax);
+        GetCameraCenterRange(currentRegion, out var currentMin, out var currentMax);
         transitionClampMin = Vector2.Min(previousMin, currentMin);
         transitionClampMax = Vector2.Max(previousMax, currentMax);
     }
@@ -488,16 +317,11 @@ public sealed class CameraRegionController : MonoBehaviour
             minX = maxX = region.GetCenterX();
         }
 
-        var minY = fixedY;
-        var maxY = fixedY;
-        if (region.UseVerticalBounds)
+        var minY = region.BottomBound + GetHalfViewHeight();
+        var maxY = region.TopBound - GetHalfViewHeight();
+        if (minY > maxY)
         {
-            minY = region.BottomBound + GetHalfViewHeight();
-            maxY = region.TopBound - GetHalfViewHeight();
-            if (minY > maxY)
-            {
-                minY = maxY = region.GetCenterY();
-            }
+            minY = maxY = region.GetCenterY();
         }
 
         min = new Vector2(minX, minY);
