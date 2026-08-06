@@ -27,10 +27,8 @@ public sealed class FuseBurnEffect : MonoBehaviour
     [SerializeField, Min(1)] private int samplesPerSegment = 12;
     [SerializeField] private Color normalColor = new Color(0.56f, 0.34f, 0.15f, 1f);
     [SerializeField] private Color charredColor = new Color(0.14f, 0.14f, 0.14f, 1f);
-    [SerializeField] private Color sparkColor = new Color(1f, 0.58f, 0.15f, 1f);
     [SerializeField, Min(0.01f)] private float normalWidth = 0.18f;
     [SerializeField, Min(0.005f)] private float charredWidth = 0.1f;
-    [SerializeField, Min(0.01f)] private float sparkSize = 0.18f;
     [SerializeField] private bool playOnStart;
     [SerializeField, Min(0f)] private float playOnStartDelay = 0.5f;
     [SerializeField] private string sortingLayerName = "Default";
@@ -98,7 +96,6 @@ public sealed class FuseBurnEffect : MonoBehaviour
         samplesPerSegment = Mathf.Max(1, samplesPerSegment);
         normalWidth = Mathf.Max(0.01f, normalWidth);
         charredWidth = Mathf.Max(0.005f, charredWidth);
-        sparkSize = Mathf.Max(0.01f, sparkSize);
         playOnStartDelay = Mathf.Max(0f, playOnStartDelay);
         previewProgress = Mathf.Clamp01(previewProgress);
 
@@ -532,7 +529,6 @@ public sealed class FuseBurnEffect : MonoBehaviour
     {
         ConfigureLineRenderer(normalLine, normalColor, normalWidth, sortingOrder);
         ConfigureLineRenderer(charredLine, charredColor, charredWidth, sortingOrder + 1);
-        ConfigureSparkParticles();
     }
 
     private void ConfigureLineRenderer(LineRenderer line, Color color, float width, int order)
@@ -560,73 +556,6 @@ public sealed class FuseBurnEffect : MonoBehaviour
         if (line.sharedMaterial == null)
         {
             line.sharedMaterial = GetOrCreateLineMaterial();
-        }
-    }
-
-    private void ConfigureSparkParticles()
-    {
-        if (sparkParticles == null)
-        {
-            return;
-        }
-
-        var main = sparkParticles.main;
-        main.playOnAwake = false;
-        main.loop = true;
-        main.startLifetime = 0.3f;
-        main.startSpeed = 0f;
-        main.startSize = new ParticleSystem.MinMaxCurve(sparkSize * 0.45f, sparkSize);
-        main.startColor = sparkColor;
-        main.simulationSpace = ParticleSystemSimulationSpace.Local;
-        main.scalingMode = ParticleSystemScalingMode.Hierarchy;
-        main.maxParticles = 48;
-
-        var emission = sparkParticles.emission;
-        emission.enabled = true;
-        emission.rateOverTime = 42f;
-
-        var shape = sparkParticles.shape;
-        shape.enabled = true;
-        shape.shapeType = ParticleSystemShapeType.Circle;
-        shape.radius = sparkSize * 0.05f;
-
-        var velocityOverLifetime = sparkParticles.velocityOverLifetime;
-        velocityOverLifetime.enabled = false;
-
-        var noise = sparkParticles.noise;
-        noise.enabled = false;
-
-        var colorOverLifetime = sparkParticles.colorOverLifetime;
-        colorOverLifetime.enabled = true;
-        var sparkGradient = new Gradient();
-        sparkGradient.SetKeys(
-            new[]
-            {
-                new GradientColorKey(Color.Lerp(sparkColor, Color.white, 0.35f), 0f),
-                new GradientColorKey(sparkColor, 0.6f),
-                new GradientColorKey(new Color(0.22f, 0.22f, 0.22f, 1f), 1f)
-            },
-            new[]
-            {
-                new GradientAlphaKey(1f, 0f),
-                new GradientAlphaKey(0.9f, 0.45f),
-                new GradientAlphaKey(0f, 1f)
-            });
-        colorOverLifetime.color = sparkGradient;
-
-        var sizeOverLifetime = sparkParticles.sizeOverLifetime;
-        sizeOverLifetime.enabled = true;
-        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0.2f));
-
-        var renderer = sparkParticles.GetComponent<ParticleSystemRenderer>();
-        if (renderer != null)
-        {
-            renderer.sortingLayerName = sortingLayerName;
-            renderer.sortingOrder = sortingOrder + 2;
-            if (renderer.sharedMaterial == null)
-            {
-                renderer.sharedMaterial = GetOrCreateParticleMaterial();
-            }
         }
     }
 
