@@ -120,6 +120,7 @@ public static class KC016CloudPlatformCannonBuilder
         CreateGround("Ground_Right", new Vector3(5.5f, -3f, 0f), new Vector3(9f, 1f, 1f));
         CreateGround("Ceiling_Block", new Vector3(0f, 2.8f, 0f), new Vector3(2f, 1f, 1f));
         CreateGround("Wall_Block", new Vector3(1.25f, -0.75f, 0f), new Vector3(1f, 3.5f, 1f));
+        CreateGround("VisualOverlap_Block", new Vector3(-2.75f, -1.15f, 0f), new Vector3(0.75f, 0.25f, 1f));
 
         var cannonRight = (GameObject)PrefabUtility.InstantiatePrefab(cloudPlatformCannonPrefab);
         cannonRight.name = "CloudCannon_Right";

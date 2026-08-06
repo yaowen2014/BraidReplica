@@ -31,6 +31,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
     [SerializeField] private EdgeCollider2D edgeCollider;
 
     private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[8];
+    private readonly Collider2D[] obstacleOverlapHits = new Collider2D[8];
 
     private Rigidbody2D body;
     private Collider2D bodyCollider;
@@ -324,6 +325,11 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
             useTriggers = false
         };
 
+        if (IsVisuallyOverlappingSolidObstacle(filter))
+        {
+            return true;
+        }
+
         var hitCount = bodyCollider.Cast(new Vector2(GetHorizontalSign(), 0f), filter, obstacleHits, obstacleCheckDistance);
         for (var i = 0; i < hitCount; i++)
         {
@@ -334,6 +340,36 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
             }
 
             return true;
+        }
+
+        return false;
+    }
+
+    private bool IsVisuallyOverlappingSolidObstacle(ContactFilter2D filter)
+    {
+        if (spriteRenderer == null || !spriteRenderer.enabled || spriteRenderer.sprite == null)
+        {
+            return false;
+        }
+
+        var visibleBounds = spriteRenderer.bounds;
+        if (visibleBounds.size.x <= Mathf.Epsilon || visibleBounds.size.y <= Mathf.Epsilon)
+        {
+            return false;
+        }
+
+        var hitCount = Physics2D.OverlapBox(
+            visibleBounds.center,
+            visibleBounds.size,
+            0f,
+            filter,
+            obstacleOverlapHits);
+        for (var i = 0; i < hitCount; i++)
+        {
+            if (IsSolidObstacle(obstacleOverlapHits[i]))
+            {
+                return true;
+            }
         }
 
         return false;
