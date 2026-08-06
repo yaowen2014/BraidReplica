@@ -1658,7 +1658,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         audioSource.playOnAwake = false;
         audioSource.loop = false;
-        audioSource.spatialBlend = 0f;
+        SpatialSfxAudio.Apply(audioSource);
     }
 
     private void EnsureRewindImmunityVisual()

@@ -324,7 +324,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         {
             audioSource.playOnAwake = false;
             audioSource.loop = false;
-            audioSource.spatialBlend = 0f;
+            SpatialSfxAudio.Apply(audioSource);
         }
     }
 

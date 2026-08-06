@@ -171,6 +171,8 @@ public sealed class LevelDoor : MonoBehaviour
         {
             audioSource = GetComponent<AudioSource>();
         }
+
+        SpatialSfxAudio.Apply(audioSource);
     }
 
     private void PlayRandomDoorOpenClip()

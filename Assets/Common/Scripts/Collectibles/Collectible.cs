@@ -153,7 +153,7 @@ public sealed class Collectible : MonoBehaviour
         {
             audioSource.playOnAwake = false;
             audioSource.loop = false;
-            audioSource.spatialBlend = 0f;
+            SpatialSfxAudio.Apply(audioSource);
         }
 
         if (uncollectedVisualRoot == null)

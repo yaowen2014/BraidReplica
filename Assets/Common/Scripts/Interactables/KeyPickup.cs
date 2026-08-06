@@ -320,7 +320,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         {
             audioSource.playOnAwake = false;
             audioSource.loop = false;
-            audioSource.spatialBlend = 0f;
+            SpatialSfxAudio.Apply(audioSource);
         }
 
         if (physicsCollider != null)

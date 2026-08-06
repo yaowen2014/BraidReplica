@@ -254,6 +254,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePr
         muzzleTransform = muzzleTransform != null ? muzzleTransform : CannonFacingUtility.FindMuzzleTransform(transform);
         fuseController = fuseController != null ? fuseController : GetComponent<CannonFuseController>();
         fireAudioSource = fireAudioSource != null ? fireAudioSource : GetComponent<AudioSource>();
+        SpatialSfxAudio.Apply(fireAudioSource);
     }
 
     private void PlayFireSound()

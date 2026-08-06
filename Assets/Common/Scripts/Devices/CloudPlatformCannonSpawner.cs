@@ -250,6 +250,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
         muzzleTransform = muzzleTransform != null ? muzzleTransform : CannonFacingUtility.FindMuzzleTransform(transform);
         fuseController = fuseController != null ? fuseController : GetComponent<CannonFuseController>();
         fireAudioSource = fireAudioSource != null ? fireAudioSource : GetComponent<AudioSource>();
+        SpatialSfxAudio.Apply(fireAudioSource);
     }
 
     private void PlayFireSound()

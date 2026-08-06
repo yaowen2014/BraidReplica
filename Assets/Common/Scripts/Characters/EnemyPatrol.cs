@@ -989,7 +989,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         {
             audioSource.playOnAwake = false;
             audioSource.loop = false;
-            audioSource.spatialBlend = 0f;
+            SpatialSfxAudio.Apply(audioSource);
         }
 
         if (body != null)

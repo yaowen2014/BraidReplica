@@ -90,6 +90,8 @@ public sealed class DeadlySurface : MonoBehaviour
         {
             audioSource = GetComponent<AudioSource>();
         }
+
+        SpatialSfxAudio.Apply(audioSource);
     }
 
     private void ApplyColliderDefaults()
