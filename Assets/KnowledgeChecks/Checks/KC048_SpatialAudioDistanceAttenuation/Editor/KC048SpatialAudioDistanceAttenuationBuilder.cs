@@ -17,27 +17,57 @@ public static class KC048SpatialAudioDistanceAttenuationBuilder
     public static void BuildOrRebuild()
     {
         Directory.CreateDirectory(SceneDirectory);
-        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+        var previousActiveScene = SceneManager.GetActiveScene();
+        var scene = SceneManager.GetSceneByPath(ScenePath);
+        var wasAlreadyLoaded = scene.isLoaded;
+        if (!wasAlreadyLoaded)
+        {
+            scene = File.Exists(ScenePath)
+                ? EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Additive)
+                : EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+        }
 
         try
         {
-            scene.name = "KC048_SpatialAudioDistanceAttenuation";
+            EditorSceneManager.SetActiveScene(scene);
+            if (string.IsNullOrEmpty(scene.path))
+            {
+                scene.name = "KC048_SpatialAudioDistanceAttenuation";
+            }
+
+            ClearScene(scene);
             var player = CreatePlayer();
             CreateMainCamera(player.transform);
             CreateGround();
-            var emitter = CreateDistantCannonFireEmitter();
+            var emitter = CreateDistantCannonFireEmitter(out var profileBinding);
             CreateWorldLabel(emitter.transform.position + Vector3.up * 1.5f, "CANNON FIRE EMITTER");
-            CreateDebugUi(player.transform, emitter);
+            CreateDebugUi(player.transform, emitter, profileBinding);
             EditorSceneManager.SaveScene(scene, ScenePath);
         }
         finally
         {
-            EditorSceneManager.CloseScene(scene, true);
+            if (previousActiveScene.IsValid() && previousActiveScene.isLoaded)
+            {
+                EditorSceneManager.SetActiveScene(previousActiveScene);
+            }
+
+            if (!wasAlreadyLoaded)
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
         }
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         Debug.Log($"[KC048] Built '{ScenePath}'.");
+    }
+
+    private static void ClearScene(Scene scene)
+    {
+        foreach (var root in scene.GetRootGameObjects())
+        {
+            Object.DestroyImmediate(root);
+        }
     }
 
     private static GameObject CreatePlayer()
@@ -77,7 +107,7 @@ public static class KC048SpatialAudioDistanceAttenuationBuilder
         collider.size = new Vector2(100f, 1f);
     }
 
-    private static AudioSource CreateDistantCannonFireEmitter()
+    private static AudioSource CreateDistantCannonFireEmitter(out SfxSpatialProfileBinding profileBinding)
     {
         var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(CannonClipPath);
         if (clip == null)
@@ -91,7 +121,8 @@ public static class KC048SpatialAudioDistanceAttenuationBuilder
         audioSource.clip = clip;
         audioSource.loop = true;
         audioSource.playOnAwake = true;
-        SpatialSfxAudio.Apply(audioSource);
+        profileBinding = emitter.AddComponent<SfxSpatialProfileBinding>();
+        profileBinding.ApplyProfile();
         return audioSource;
     }
 
@@ -108,7 +139,10 @@ public static class KC048SpatialAudioDistanceAttenuationBuilder
         textMesh.color = new Color(1f, 0.75f, 0.25f, 1f);
     }
 
-    private static void CreateDebugUi(Transform player, AudioSource emitter)
+    private static void CreateDebugUi(
+        Transform player,
+        AudioSource emitter,
+        SfxSpatialProfileBinding profileBinding)
     {
         var canvasObject = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         var canvas = canvasObject.GetComponent<Canvas>();
@@ -134,6 +168,6 @@ public static class KC048SpatialAudioDistanceAttenuationBuilder
         text.color = Color.white;
 
         var debugUi = canvasObject.AddComponent<SpatialAudioDistanceDebugUI>();
-        debugUi.Configure(player, emitter, text);
+        debugUi.Configure(player, emitter, profileBinding, text);
     }
 }

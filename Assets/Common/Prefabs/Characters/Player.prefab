@@ -52,6 +52,7 @@ GameObject:
   - component: {fileID: 773067450331155493}
   - component: {fileID: 6239021993800155987}
   - component: {fileID: 4173795733170739150}
+  - component: {fileID: 4339053557253048651}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -350,9 +351,9 @@ AudioSource:
   Priority: 128
   DopplerLevel: 1
   MinDistance: 10
-  MaxDistance: 50
+  MaxDistance: 25
   Pan2D: 0
-  rolloffMode: 0
+  rolloffMode: 2
   BypassEffects: 0
   BypassListenerEffects: 0
   BypassReverbZones: 0
@@ -360,14 +361,41 @@ AudioSource:
     serializedVersion: 2
     m_Curve:
     - serializedVersion: 3
+      time: -0.0076078475
+      value: 1.0025464
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
       time: 0
       value: 1
       inSlope: 0
       outSlope: 0
       tangentMode: 0
       weightedMode: 0
-      inWeight: 0.33333334
-      outWeight: 0.33333334
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.8006804
+      value: 0.9987007
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.8986367
+      value: 0.599392
+      inSlope: -5.808089
+      outSlope: -5.808089
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0.09713261
     - serializedVersion: 3
       time: 1
       value: 0
@@ -375,8 +403,8 @@ AudioSource:
       outSlope: 0
       tangentMode: 0
       weightedMode: 0
-      inWeight: 0.33333334
-      outWeight: 0.33333334
+      inWeight: 0
+      outWeight: 0
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
@@ -441,6 +469,19 @@ MonoBehaviour:
   controlledRenderer: {fileID: 4041397674488185256}
   playbackSpeed: 1
   layerIndex: 0
+--- !u!114 &4339053557253048651
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7794869654554752067}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4734eb8e15c7b1d4484b42d5a23e2947, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SfxSpatialProfileBinding
+  profileOverride: {fileID: 0}
 --- !u!1 &8717292740248694218
 GameObject:
   m_ObjectHideFlags: 0

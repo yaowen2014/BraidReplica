@@ -36,21 +36,25 @@ public static class SpatialSfxAudioAudit
             {
                 checkedSourceCount++;
                 var objectPath = GetObjectPath(audioSource.transform, prefab.transform);
-                if (audioSource.spatialBlend < 0.999f)
+                var binding = audioSource.GetComponent<SfxSpatialProfileBinding>();
+                if (binding == null)
                 {
-                    LogIssue(prefabPath, objectPath, "Spatial Blend must be 1 (3D).");
+                    LogIssue(prefabPath, objectPath, "Missing SfxSpatialProfileBinding.");
                     issueCount++;
+                    continue;
                 }
 
-                if (audioSource.rolloffMode != AudioRolloffMode.Logarithmic)
+                var profile = binding.EffectiveProfile;
+                if (profile == null)
                 {
-                    LogIssue(prefabPath, objectPath, "Rolloff Mode must be Logarithmic.");
+                    LogIssue(prefabPath, objectPath, "No default or override SfxSpatialProfile could be resolved.");
                     issueCount++;
+                    continue;
                 }
 
-                if (audioSource.minDistance <= 0f || audioSource.minDistance >= audioSource.maxDistance)
+                if (!profile.IsValid(out var validationMessage))
                 {
-                    LogIssue(prefabPath, objectPath, "Min Distance must be positive and less than Max Distance.");
+                    LogIssue(prefabPath, objectPath, validationMessage);
                     issueCount++;
                 }
             }

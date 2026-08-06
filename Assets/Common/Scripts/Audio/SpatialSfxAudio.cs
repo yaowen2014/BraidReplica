@@ -2,19 +2,37 @@ using UnityEngine;
 
 public static class SpatialSfxAudio
 {
-    public const float DefaultMinDistance = 10f;
-    public const float DefaultMaxDistance = 50f;
+    public const string DefaultProfileResourcesPath = "Audio/DefaultSfxSpatialProfile";
 
-    public static void Apply(AudioSource audioSource)
+    private static SfxSpatialProfile defaultProfile;
+
+    public static SfxSpatialProfile DefaultProfile
+    {
+        get
+        {
+            if (defaultProfile == null)
+            {
+                defaultProfile = Resources.Load<SfxSpatialProfile>(DefaultProfileResourcesPath);
+            }
+
+            return defaultProfile;
+        }
+    }
+
+    public static void Apply(AudioSource audioSource, SfxSpatialProfile profileOverride = null)
     {
         if (audioSource == null)
         {
             return;
         }
 
-        audioSource.spatialBlend = 1f;
-        audioSource.rolloffMode = AudioRolloffMode.Logarithmic;
-        audioSource.minDistance = DefaultMinDistance;
-        audioSource.maxDistance = DefaultMaxDistance;
+        var profile = profileOverride != null ? profileOverride : DefaultProfile;
+        if (profile == null)
+        {
+            Debug.LogError($"Missing default SFX spatial profile at Resources/{DefaultProfileResourcesPath}.");
+            return;
+        }
+
+        profile.ApplyTo(audioSource);
     }
 }

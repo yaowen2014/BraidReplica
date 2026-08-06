@@ -56,6 +56,62 @@ PrefabInstance:
       propertyPath: m_Name
       value: CloudPlatformCannon
       objectReference: {fileID: 0}
+    - target: {fileID: 6998309571820332610, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: m_SpriteTilingProperty.oldSize.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffMode
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.size
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.data[1].time
+      value: 0.15
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.data[2].time
+      value: 0.45
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.data[3].time
+      value: 0.75
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.data[4].time
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.data[1].value
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.data[2].value
+      value: 0.25
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.data[3].value
+      value: 0.04
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.data[0].inWeight
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.data[1].inWeight
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.data[0].outWeight
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7436362866150295770, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      propertyPath: rolloffCustomCurve.m_Curve.Array.data[1].outWeight
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 5004496790668794879, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
     m_RemovedGameObjects:
@@ -65,6 +121,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 5759993515298519947, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
       insertIndex: -1
       addedObject: {fileID: 290910851364807158}
+    - targetCorrespondingSourceObject: {fileID: 5759993515298519947, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3821254776620437031}
   m_SourcePrefab: {fileID: 100100000, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
 --- !u!82 &393107706714760089 stripped
 AudioSource:
@@ -98,6 +157,19 @@ MonoBehaviour:
   fireClips:
   - {fileID: 8300000, guid: 3964783fc56a174459598b5ffa2ec7e7, type: 3}
   - {fileID: 8300000, guid: 298bb828ac6826a46b360bb3b6f2486f, type: 3}
+--- !u!114 &3821254776620437031
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3289956860476723400}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4734eb8e15c7b1d4484b42d5a23e2947, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SfxSpatialProfileBinding
+  profileOverride: {fileID: 0}
 --- !u!114 &4606293911255133195 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 6749499636807944008, guid: a12f54525a63244409ccdd73dec0fac2, type: 3}
