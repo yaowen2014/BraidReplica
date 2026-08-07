@@ -37,7 +37,7 @@ public static class FragmentCollectionEditorUtility
             }
 
             definitions.Add(new FragmentDefinition(
-                $"fragment_{index:D3}",
+                $"fragment_world2_{index:D3}",
                 2,
                 "world2_leap_of_faith",
                 index,
@@ -105,7 +105,7 @@ public static class FragmentCollectionEditorUtility
     public static void RunRepositoryVerification()
     {
         const string verificationSlotName = "fragment_system_verification";
-        const string verificationFragmentId = "fragment_001";
+        const string verificationFragmentId = "fragment_world2_001";
         var previousSlotName = CollectibleSaveSlotContext.CurrentSlotName;
 
         try

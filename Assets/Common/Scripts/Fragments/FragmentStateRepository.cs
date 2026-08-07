@@ -215,6 +215,7 @@ public static class FragmentStateRepository
                 ? CreateEmptyData(slotName)
                 : JsonUtility.FromJson<FragmentSaveData>(json) ?? CreateEmptyData(slotName);
             data.Normalize(slotName);
+            TryMigrateWorld2FragmentIds(data);
             if (!data.legacyMigrationCompleted)
             {
                 TryMigrateLegacyData(data);
@@ -227,6 +228,51 @@ public static class FragmentStateRepository
             Debug.LogError($"[FragmentStateRepository] Failed to load slot '{slotName}' from '{filePath}'. Using empty data.\n{exception}");
             return CreateEmptyData(slotName);
         }
+    }
+
+    private static void TryMigrateWorld2FragmentIds(FragmentSaveData data)
+    {
+        const string legacyPrefix = "fragment_";
+        const string world2Prefix = "fragment_world2_";
+
+        var collection = FragmentCollection.LoadDefault();
+        if (collection == null || data.collectedFragmentIds.Count == 0)
+        {
+            return;
+        }
+
+        var migratedCount = 0;
+        for (var i = 0; i < data.collectedFragmentIds.Count; i++)
+        {
+            var fragmentId = data.collectedFragmentIds[i];
+            if (!fragmentId.StartsWith(legacyPrefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var world2FragmentId = world2Prefix + fragmentId.Substring(legacyPrefix.Length);
+            if (!collection.TryGet(world2FragmentId, out _))
+            {
+                continue;
+            }
+
+            data.collectedFragmentIds[i] = world2FragmentId;
+            migratedCount++;
+        }
+
+        if (migratedCount == 0)
+        {
+            return;
+        }
+
+        data.Normalize(CollectibleSaveSlotContext.CurrentSlotName);
+        if (!TryWriteCurrentData(data))
+        {
+            Debug.LogError("[FragmentStateRepository] Failed to persist renamed World 2 fragment IDs.");
+            return;
+        }
+
+        Debug.Log($"[FragmentStateRepository] Migrated {migratedCount} renamed World 2 fragment ID(s) for slot '{data.slotName}'.");
     }
 
     private static void TryMigrateLegacyData(FragmentSaveData data)

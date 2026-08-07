@@ -99,9 +99,9 @@ public static class KC019CollectibleSystemBuilder
             true,
             new Color(0.2f, 0.67f, 1f, 1f));
 
-        CreateCollectible(collectiblePrefab, "Collectible_A_01", new Vector3(-4.5f, -1.6f, 0f), "fragment_001");
-        CreateCollectible(collectiblePrefab, "Collectible_A_02", new Vector3(-1.25f, -1.6f, 0f), "fragment_002");
-        CreateCollectible(collectiblePrefab, "Collectible_A_03", new Vector3(3.5f, -1.6f, 0f), "fragment_003");
+        CreateCollectible(collectiblePrefab, "Collectible_A_01", new Vector3(-4.5f, -1.6f, 0f), "fragment_world2_001");
+        CreateCollectible(collectiblePrefab, "Collectible_A_02", new Vector3(-1.25f, -1.6f, 0f), "fragment_world2_002");
+        CreateCollectible(collectiblePrefab, "Collectible_A_03", new Vector3(3.5f, -1.6f, 0f), "fragment_world2_003");
 
         ConfigureCameraTarget(player);
         EditorSceneManager.SaveScene(scene, SceneAPath);
@@ -124,8 +124,8 @@ public static class KC019CollectibleSystemBuilder
             true,
             new Color(0.96f, 0.76f, 0.22f, 1f));
 
-        CreateCollectible(collectiblePrefab, "Collectible_B_01", new Vector3(-2.75f, -1.6f, 0f), "fragment_004");
-        CreateCollectible(collectiblePrefab, "Collectible_B_02", new Vector3(2.25f, -1.6f, 0f), "fragment_005");
+        CreateCollectible(collectiblePrefab, "Collectible_B_01", new Vector3(-2.75f, -1.6f, 0f), "fragment_world2_004");
+        CreateCollectible(collectiblePrefab, "Collectible_B_02", new Vector3(2.25f, -1.6f, 0f), "fragment_world2_005");
 
         ConfigureCameraTarget(player);
         EditorSceneManager.SaveScene(scene, SceneBPath);
