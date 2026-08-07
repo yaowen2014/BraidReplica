@@ -8,6 +8,7 @@ using UnityEditor;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(BoxCollider2D), typeof(Rigidbody2D), typeof(SolidObstacleMarker))]
+[SelectionBase]
 public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D, IRewindable
 {
     public enum MovementAxis

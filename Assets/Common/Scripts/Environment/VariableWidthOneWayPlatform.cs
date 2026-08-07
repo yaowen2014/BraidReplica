@@ -10,6 +10,7 @@ using UnityEditor;
 [ExecuteAlways]
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Rigidbody2D), typeof(PlatformEffector2D), typeof(EdgeCollider2D))]
+[SelectionBase]
 public sealed class VariableWidthOneWayPlatform : MonoBehaviour
 {
     private const int CurrentSerializedDataVersion = 1;

@@ -10,6 +10,7 @@ using UnityEditor;
 [ExecuteAlways]
 [DisallowMultipleComponent]
 [RequireComponent(typeof(BoxCollider2D), typeof(ClimbableZone))]
+[SelectionBase]
 public sealed class VariableHeightLadder : MonoBehaviour
 {
     [Serializable]

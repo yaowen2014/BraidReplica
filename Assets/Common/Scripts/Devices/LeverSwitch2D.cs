@@ -3,6 +3,7 @@ using UnityEngine.InputSystem;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Collider2D))]
+[SelectionBase]
 public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 {
     private const float LeftTiltAngle = 38f;

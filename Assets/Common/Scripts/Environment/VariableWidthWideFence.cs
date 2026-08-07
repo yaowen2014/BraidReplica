@@ -8,6 +8,7 @@ using UnityEditor;
 [ExecuteAlways]
 [DisallowMultipleComponent]
 [RequireComponent(typeof(BoxCollider2D), typeof(ClimbableZone))]
+[SelectionBase]
 public sealed class VariableWidthWideFence : MonoBehaviour
 {
     private const string FenceAtlasPath = "Assets/Images/Environment/Fence/FenceSprite.png";
