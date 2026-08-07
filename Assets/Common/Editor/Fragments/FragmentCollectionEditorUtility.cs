@@ -13,6 +13,7 @@ public static class FragmentCollectionEditorUtility
     private const string CollectionAssetPath = ResourcesDirectory + "/FragmentCollection.asset";
     private const string MigrationMapAssetPath = ResourcesDirectory + "/FragmentMigrationMap.asset";
     private const string World2PuzzlesAssetPath = "Assets/Images/Environment/Collectibles/World2-Puzzles.png";
+    private const string World3PuzzlesAssetPath = "Assets/Images/Environment/Collectibles/World3-Puzzles.png";
 
     [MenuItem("Tools/Fragments/Create Or Update First Batch (World 2 / Leap Of Faith)")]
     public static void CreateOrUpdateFirstBatch()
@@ -45,7 +46,7 @@ public static class FragmentCollectionEditorUtility
                 collectedSprite));
         }
 
-        collection.ReplaceDefinitions(definitions);
+        ReplaceDefinitionsForWorld(collection, 2, definitions);
         EditorUtility.SetDirty(collection);
         LoadOrCreateMigrationMap();
         AssetDatabase.SaveAssets();
@@ -54,6 +55,47 @@ public static class FragmentCollectionEditorUtility
         ValidateFragmentConfiguration();
         Selection.activeObject = collection;
         Debug.Log("[Fragments] Created or updated 12 first-batch fragment definitions for World 2 / Map world2_leap_of_faith.");
+    }
+
+    [MenuItem("Tools/Fragments/Create Or Update World 3 Batch")]
+    public static void CreateOrUpdateWorld3Batch()
+    {
+        Directory.CreateDirectory(ResourcesDirectory);
+
+        var collection = LoadOrCreateCollection();
+        var spritesByName = AssetDatabase.LoadAllAssetsAtPath(World3PuzzlesAssetPath)
+            .OfType<Sprite>()
+            .ToDictionary(sprite => sprite.name, sprite => sprite, System.StringComparer.Ordinal);
+
+        var definitions = new List<FragmentDefinition>();
+        for (var index = 1; index <= 12; index++)
+        {
+            var uncollectedName = $"World3-Fragment-{index:D2}-Uncollected";
+            var collectedName = $"World3-Fragment-{index:D2}-Collected";
+            if (!spritesByName.TryGetValue(uncollectedName, out var uncollectedSprite) ||
+                !spritesByName.TryGetValue(collectedName, out var collectedSprite))
+            {
+                Debug.LogError($"[Fragments] Missing World 3 sprite pair '{uncollectedName}' / '{collectedName}'.");
+                return;
+            }
+
+            definitions.Add(new FragmentDefinition(
+                $"fragment_world3_{index:D3}",
+                3,
+                "world3_entry",
+                index,
+                uncollectedSprite,
+                collectedSprite));
+        }
+
+        ReplaceDefinitionsForWorld(collection, 3, definitions);
+        EditorUtility.SetDirty(collection);
+        LoadOrCreateMigrationMap();
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+
+        Selection.activeObject = collection;
+        Debug.Log("[Fragments] Created or updated 12 fragment definitions for World 3 / Map world3_entry.");
     }
 
     [MenuItem("Tools/Fragments/Validate Fragment Configuration")]
@@ -180,6 +222,18 @@ public static class FragmentCollectionEditorUtility
         migrationMap = ScriptableObject.CreateInstance<FragmentMigrationMap>();
         AssetDatabase.CreateAsset(migrationMap, MigrationMapAssetPath);
         return migrationMap;
+    }
+
+    private static void ReplaceDefinitionsForWorld(
+        FragmentCollection collection,
+        int worldId,
+        IEnumerable<FragmentDefinition> worldDefinitions)
+    {
+        var definitions = collection.Fragments
+            .Where(definition => definition != null && definition.WorldId != worldId)
+            .Concat(worldDefinitions ?? Enumerable.Empty<FragmentDefinition>())
+            .ToList();
+        collection.ReplaceDefinitions(definitions);
     }
 
     private static int ValidateSceneCollectibles(FragmentCollection collection)
