@@ -57,4 +57,53 @@ MonoBehaviour:
     scenePath:
       scenePath: Assets/Scenes/Main/World3/World3-Entry.unity
       sceneAsset: {fileID: 102900000, guid: 8da99fdc2b30fdb439fce852341eeaa5, type: 3}
-    levels: []
+    levels:
+    - mapId: world3_the_pit
+      scenePath:
+        scenePath: Assets/Scenes/Main/World3/Levels/World3-ThePit.unity
+        sceneAsset: {fileID: 102900000, guid: 07f08dbaecb5d9347876b458c679844e, type: 3}
+      title: The Pit
+      icon: {fileID: 462625551753403982, guid: b1114e020a7ab98438a2300505c694ae, type: 3}
+      unlockedByDefault: 0
+    - mapId: world3_there_and_back_again
+      scenePath:
+        scenePath: Assets/Scenes/Main/World3/Levels/World3-ThereAndBackAgain.unity
+        sceneAsset: {fileID: 102900000, guid: 408caf6d25fe3384ab650de22a4bb89b, type: 3}
+      title: There And Back Again
+      icon: {fileID: 8557033204538405793, guid: b1114e020a7ab98438a2300505c694ae, type: 3}
+      unlockedByDefault: 0
+    - mapId: world3_phase
+      scenePath:
+        scenePath: Assets/Scenes/Main/World3/Levels/World3-Phase.unity
+        sceneAsset: {fileID: 102900000, guid: bd721c02794627f479e805d5e455cf0d, type: 3}
+      title: Phase
+      icon: {fileID: -7663188054637564469, guid: b1114e020a7ab98438a2300505c694ae, type: 3}
+      unlockedByDefault: 0
+    - mapId: world3_the_ground_beneath_her_feet
+      scenePath:
+        scenePath: Assets/Scenes/Main/World3/Levels/World3-TheGroundBeneathHerFeet.unity
+        sceneAsset: {fileID: 102900000, guid: ee59fb6eb4e3ad74ba4275a09fcb5e42, type: 3}
+      title: The Ground Beneath Her Feet
+      icon: {fileID: -4005449040829799192, guid: b1114e020a7ab98438a2300505c694ae, type: 3}
+      unlockedByDefault: 0
+    - mapId: world3_tight_channel
+      scenePath:
+        scenePath: Assets/Scenes/Main/World3/Levels/World3-TightChannel.unity
+        sceneAsset: {fileID: 102900000, guid: 8fa6f669e43cad5478f79820f1384400, type: 3}
+      title: Tight Channel
+      icon: {fileID: -3785158013883987363, guid: b1114e020a7ab98438a2300505c694ae, type: 3}
+      unlockedByDefault: 0
+    - mapId: world3_ireservable
+      scenePath:
+        scenePath: Assets/Scenes/Main/World3/Levels/World3-IReservable.unity
+        sceneAsset: {fileID: 102900000, guid: 6be468536ac4af24bbad565f434bcd9c, type: 3}
+      title: I Reservable
+      icon: {fileID: -1484807554477109658, guid: b1114e020a7ab98438a2300505c694ae, type: 3}
+      unlockedByDefault: 0
+    - mapId: world3_tingling
+      scenePath:
+        scenePath: Assets/Scenes/Main/World3/Levels/World3-Tingling.unity
+        sceneAsset: {fileID: 102900000, guid: 2c5d66463df0e9842a94537ca4eeff0c, type: 3}
+      title: Tingling
+      icon: {fileID: -4463090635649524894, guid: b1114e020a7ab98438a2300505c694ae, type: 3}
+      unlockedByDefault: 0
