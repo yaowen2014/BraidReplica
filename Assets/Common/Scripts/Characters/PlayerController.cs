@@ -21,6 +21,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private const float ClimbDetachGroundContactBottomTolerance = 0.05f;
     private const float ClimbDetachZoneBottomTolerance = 0.01f;
     private const float RewindImmunitySupportVerticalTolerance = 0.06f;
+    private const float SlopeGroundingVerticalVelocityTolerance = 0.01f;
 
     private struct Snapshot
     {
@@ -325,6 +326,17 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         {
             velocity.y = jumpVelocity;
             PlayRandomJumpClip();
+        }
+        else if (grounded &&
+                 velocity.y <= SlopeGroundingVerticalVelocityTolerance &&
+                 TryGetGroundSurfaceNormal(out var groundNormal))
+        {
+            // Horizontal movement on a slope needs a matching vertical component.
+            // Without it, the physics solver repeatedly separates the player from the
+            // slope after each horizontal velocity update, which is visible as jitter.
+            // A just-started jump can still be within the ground probe distance, so
+            // never replace its upward velocity with the slope compensation.
+            velocity.y = velocity.x * -groundNormal.x / groundNormal.y;
         }
 
         if (velocity.y < 0f)
@@ -1319,6 +1331,54 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private bool IsGrounded()
     {
         return GroundConnectivity2D.IsGrounded(bodyCollider, groundCheckDistance, groundHits, ShouldIgnoreGroundHit);
+    }
+
+    private bool TryGetGroundSurfaceNormal(out Vector2 surfaceNormal)
+    {
+        surfaceNormal = Vector2.up;
+        if (body == null || bodyCollider == null || !bodyCollider.enabled)
+        {
+            return false;
+        }
+
+        var bestNormalY = MinGroundContactNormalY;
+        var hitCount = bodyCollider.Cast(
+            Vector2.down,
+            CreateSolidContactFilter(),
+            groundHits,
+            groundCheckDistance);
+        for (var i = 0; i < hitCount; i++)
+        {
+            var hit = groundHits[i];
+            if (ShouldIgnoreGroundHit(hit.collider) || hit.normal.y <= bestNormalY)
+            {
+                continue;
+            }
+
+            bestNormalY = hit.normal.y;
+            surfaceNormal = hit.normal;
+        }
+
+        if (bestNormalY > MinGroundContactNormalY)
+        {
+            return true;
+        }
+
+        var contactCount = body.GetContacts(CreateSolidContactFilter(), groundContacts);
+        for (var i = 0; i < contactCount; i++)
+        {
+            var contact = groundContacts[i];
+            var otherCollider = GetOtherContactCollider(contact);
+            if (ShouldIgnoreGroundHit(otherCollider) || contact.normal.y <= bestNormalY)
+            {
+                continue;
+            }
+
+            bestNormalY = contact.normal.y;
+            surfaceNormal = contact.normal;
+        }
+
+        return bestNormalY > MinGroundContactNormalY;
     }
 
     private bool TryFindRewindImmunitySupportSurfaceBelow(
