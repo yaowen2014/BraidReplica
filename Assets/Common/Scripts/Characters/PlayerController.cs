@@ -33,6 +33,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         public ClimbableZone ActiveClimbZone;
         public bool HasGroundMovementSupport;
         public bool HadGroundMovementSupportLastFrame;
+        public bool IsFollowingSlope;
         public float MaxFallSpeedSinceUngrounded;
     }
 
@@ -93,6 +94,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private float climbAlignmentAssistTargetX;
     private bool hasGroundMovementSupport;
     private bool hadGroundMovementSupportLastFrame;
+    private bool isFollowingSlope;
+    private int groundStepTraversalCount;
     private bool hasObservedLandingGroundState;
     private bool wasGroundedForLanding;
     private bool isStandingOnRewindImmunitySupportSurface;
@@ -133,6 +136,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private void OnEnable()
     {
         RememberCurrentClimbBoundsCenterX();
+        ClearSlopeFollowState();
         hasObservedLandingGroundState = false;
         var manager = TimeRewindManager.Instance;
         if (manager != null)
@@ -147,6 +151,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         bottomExitReattachBlockedZone = null;
         ResetClimbBoundsCenterHistory();
         ResetAirborneFallSpeedCache();
+        ClearSlopeFollowState();
         ClearRewindImmunitySupportSurface();
         RestoreIgnoredOneWayPlatformCollisions();
 
@@ -221,6 +226,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             verticalInput = 0f;
             jumpQueued = false;
             playerDrivenHorizontalVelocity = 0f;
+            ClearSlopeFollowState();
             if (body != null)
             {
                 body.linearVelocity = Vector2.zero;
@@ -238,6 +244,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         if ((manager != null && manager.IsRewindingFor(this)) || isDead)
         {
+            ClearSlopeFollowState();
             return;
         }
 
@@ -250,6 +257,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         if (isClimbing && activeClimbZone != null)
         {
+            ClearSlopeFollowState();
             var climbBounds = GetClimbBounds();
             var boundaryDetachDirection = activeClimbZone.GetBoundaryDetachDirection(climbBounds);
             if (boundaryDetachDirection != 0)
@@ -305,7 +313,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         if (grounded && horizontalSign != 0)
         {
-            GroundConnectivity2D.TryTraverseConnectedStepAhead(
+            if (GroundConnectivity2D.TryTraverseConnectedStepAhead(
                 body,
                 bodyCollider,
                 groundCheckDistance,
@@ -314,7 +322,10 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
                 horizontalSign,
                 verticalConnectivityProbeInset,
                 supportHits,
-                ShouldIgnoreGroundHit);
+                ShouldIgnoreGroundHit))
+            {
+                groundStepTraversalCount++;
+            }
         }
 
         UpdatePlayerDrivenHorizontalVelocity(grounded);
@@ -325,18 +336,22 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         if (jumpQueued && grounded)
         {
             velocity.y = jumpVelocity;
+            ClearSlopeFollowState();
             PlayRandomJumpClip();
         }
         else if (grounded &&
-                 velocity.y <= SlopeGroundingVerticalVelocityTolerance &&
+                 (isFollowingSlope || velocity.y <= SlopeGroundingVerticalVelocityTolerance) &&
                  TryGetGroundSurfaceNormal(out var groundNormal))
         {
-            // Horizontal movement on a slope needs a matching vertical component.
-            // Without it, the physics solver repeatedly separates the player from the
-            // slope after each horizontal velocity update, which is visible as jitter.
-            // A just-started jump can still be within the ground probe distance, so
-            // never replace its upward velocity with the slope compensation.
+            // A continuous slope owns its matching vertical velocity for as long as
+            // the player remains grounded. The first frame still refuses an existing
+            // upward velocity, so a jump is never mistaken for slope following.
             velocity.y = velocity.x * -groundNormal.x / groundNormal.y;
+            isFollowingSlope = true;
+        }
+        else
+        {
+            ClearSlopeFollowState();
         }
 
         if (velocity.y < 0f)
@@ -365,6 +380,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     public float AnimationHorizontalSpeed => GetAnimationHorizontalSpeed();
     public float PlatformCompensationSpeed => GetPlatformCompensationVelocityX();
     public bool HasGroundMovementSupport => hasGroundMovementSupport;
+    public int GroundStepTraversalCount => groundStepTraversalCount;
     public float MaxFallSpeedSinceUngrounded => maxFallSpeedSinceUngrounded;
     public bool IsStandingOnRewindImmunitySupportSurface => isStandingOnRewindImmunitySupportSurface;
 
@@ -483,6 +499,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         detachDirection = 0;
         jumpQueued = false;
         playerDrivenHorizontalVelocity = 0f;
+        ClearSlopeFollowState();
         ResetAirborneFallSpeedCache();
         SnapHorizontallyIntoClimbZone(zone);
         body.gravityScale = 0f;
@@ -499,6 +516,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         isClimbing = false;
         activeClimbZone = null;
         playerDrivenHorizontalVelocity = 0f;
+        ClearSlopeFollowState();
         ClearClimbAlignmentAssist();
         ResetAirborneFallSpeedCache();
         body.gravityScale = defaultGravityScale;
@@ -531,6 +549,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         velocity.x = detachDirection * zone.DetachHorizontalSpeed;
         velocity.y = 0f;
         playerDrivenHorizontalVelocity = velocity.x;
+        ClearSlopeFollowState();
         body.linearVelocity = velocity;
         ResetAirborneFallSpeedCache();
         LogClimbDebug(
@@ -1144,6 +1163,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             ActiveClimbZone = activeClimbZone,
             HasGroundMovementSupport = hasGroundMovementSupport,
             HadGroundMovementSupportLastFrame = hadGroundMovementSupportLastFrame,
+            IsFollowingSlope = isFollowingSlope,
             MaxFallSpeedSinceUngrounded = maxFallSpeedSinceUngrounded
         });
     }
@@ -1176,6 +1196,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         activeClimbZone = isClimbing ? snapshot.ActiveClimbZone : null;
         hasGroundMovementSupport = snapshot.HasGroundMovementSupport;
         hadGroundMovementSupportLastFrame = snapshot.HadGroundMovementSupportLastFrame;
+        isFollowingSlope = snapshot.IsFollowingSlope;
         SetLandingGroundStateWithoutSound(snapshot.HasGroundMovementSupport);
         maxFallSpeedSinceUngrounded = snapshot.MaxFallSpeedSinceUngrounded;
         detachFromClimbQueued = false;
@@ -1204,6 +1225,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
+        ClearSlopeFollowState();
         ResetClimbBoundsCenterHistory();
         ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
@@ -1211,6 +1233,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     public void OnRewindEnd()
     {
+        ClearSlopeFollowState();
         ClearClimbAlignmentAssist();
         ResetClimbBoundsCenterHistory();
         RestoreIgnoredOneWayPlatformCollisions();
@@ -1259,6 +1282,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         if (jumpQueued)
         {
             velocity.y = jumpVelocity;
+            ClearSlopeFollowState();
             body.linearVelocity = velocity;
             body.gravityScale = defaultGravityScale;
             jumpQueued = false;
@@ -1269,6 +1293,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         velocity.y = 0f;
+        ClearSlopeFollowState();
         body.linearVelocity = velocity;
         body.gravityScale = 0f;
         hasGroundMovementSupport = true;
@@ -1573,6 +1598,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         velocity.y = useHighBounce
             ? highSpeedStompVerticalSpeed
             : minimumStompVerticalSpeed;
+        ClearSlopeFollowState();
         body.linearVelocity = velocity;
         PlayStompBounceClip(useHighBounce);
         ResetAirborneFallSpeedCache();
@@ -1628,6 +1654,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
+        ClearSlopeFollowState();
         ResetClimbBoundsCenterHistory();
         ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
@@ -1975,5 +2002,10 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private void ResetAirborneFallSpeedCache()
     {
         maxFallSpeedSinceUngrounded = 0f;
+    }
+
+    private void ClearSlopeFollowState()
+    {
+        isFollowingSlope = false;
     }
 }
