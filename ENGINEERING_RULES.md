@@ -1,5 +1,14 @@
 # Engineering Rules
 
+## GitHub Issue Access Rule
+
+This rule applies whenever a task requires reading a GitHub Issue.
+
+1. Read Issue content with the GitHub CLI (`gh`), using `gh issue view` and, when discussion context is needed, `--comments`.
+2. Specify `--repo OWNER/REPOSITORY` whenever the target repository is not unambiguous from the current checkout.
+3. Do not use `curl` to retrieve GitHub Issue content from either GitHub web pages or the GitHub API.
+4. If `gh` cannot read the Issue because it is unavailable, unauthenticated, unauthorized, or the Issue cannot be found, report the exact failure and ask for the required access or Issue content. Do not fall back to `curl`.
+
 ## Movement Authority Rule
 
 This rule applies to the entire project.
