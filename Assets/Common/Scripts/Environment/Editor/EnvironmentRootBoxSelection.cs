@@ -189,6 +189,13 @@ internal static class EnvironmentRootBoxSelection
             {
                 ApplySelection(new[] { picked }, isToggle, isAdditive);
             }
+            else if (TryFindEnvironmentRootAtPosition(sceneView, currentEvent.mousePosition, out var colliderRoot))
+            {
+                // Invisible environment objects, such as SolidTerrain2D, have no
+                // renderer for PickGameObject to hit. Fall back to their actual
+                // Collider2D geometry without changing normal scene picking.
+                ApplySelection(new[] { colliderRoot }, isToggle, isAdditive);
+            }
             else if (!isToggle && !isAdditive)
             {
                 Selection.objects = System.Array.Empty<Object>();
@@ -230,6 +237,52 @@ internal static class EnvironmentRootBoxSelection
         }
 
         return roots.ToList();
+    }
+
+    private static bool TryFindEnvironmentRootAtPosition(SceneView sceneView, Vector2 mousePosition, out GameObject root)
+    {
+        root = null;
+        if (sceneView == null || sceneView.camera == null)
+        {
+            return false;
+        }
+
+        var ray = HandleUtility.GUIPointToWorldRay(mousePosition);
+        var closestHitDistance = float.PositiveInfinity;
+        foreach (var candidateRoot in FindEnvironmentRoots())
+        {
+            if (!IsSelectableInCurrentScene(candidateRoot))
+            {
+                continue;
+            }
+
+            foreach (var collider in candidateRoot.GetComponentsInChildren<Collider2D>(true))
+            {
+                if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                var colliderPlane = new Plane(
+                    collider.transform.forward,
+                    collider.transform.TransformPoint(collider.offset));
+                if (!colliderPlane.Raycast(ray, out var hitDistance) || hitDistance >= closestHitDistance)
+                {
+                    continue;
+                }
+
+                var hitPoint = ray.GetPoint(hitDistance);
+                if (!collider.OverlapPoint(hitPoint))
+                {
+                    continue;
+                }
+
+                root = candidateRoot;
+                closestHitDistance = hitDistance;
+            }
+        }
+
+        return root != null;
     }
 
     private static IEnumerable<GameObject> FindEnvironmentRoots()
