@@ -145,6 +145,24 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
             accentColor: new Color(0.9f, 0.82f, 0.58f, 1f),
             pillarHeightMultiplier: 0.95f);
 
+        CreateLayer(
+            root.transform,
+            "DelayedFiniteAccent",
+            parallaxFactor: 0.62f,
+            loopHorizontally: false,
+            tileWidth: 10f,
+            startOffsetX: 0f,
+            horizontalLoopBuffer: 0f,
+            sortingOrder: -16,
+            baseLocalPosition: new Vector3(26f, 0.8f, 0f),
+            tileCount: 1,
+            tileHeight: 3.2f,
+            baseColor: new Color(0.77f, 0.53f, 0.42f, 0.95f),
+            accentColor: new Color(0.97f, 0.75f, 0.54f, 1f),
+            pillarHeightMultiplier: 0.85f,
+            activationMode: 1,
+            activationBuffer: 3f);
+
         system.RefreshLayersFromChildren();
     }
 
@@ -162,7 +180,9 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
         float tileHeight,
         Color baseColor,
         Color accentColor,
-        float pillarHeightMultiplier)
+        float pillarHeightMultiplier,
+        int activationMode = 0,
+        float activationBuffer = 2f)
     {
         var layerObject = new GameObject(layerName);
         layerObject.transform.SetParent(parent, false);
@@ -172,6 +192,8 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
         var serializedLayer = new SerializedObject(layer);
         serializedLayer.FindProperty("layerEnabled").boolValue = true;
         serializedLayer.FindProperty("parallaxFactor").floatValue = parallaxFactor;
+        serializedLayer.FindProperty("activationMode").enumValueIndex = activationMode;
+        serializedLayer.FindProperty("activationBuffer").floatValue = activationBuffer;
         serializedLayer.FindProperty("loopHorizontally").boolValue = loopHorizontally;
         serializedLayer.FindProperty("tileWidth").floatValue = tileWidth;
         serializedLayer.FindProperty("autoCalculateTileWidthFromRenderer").boolValue = false;
