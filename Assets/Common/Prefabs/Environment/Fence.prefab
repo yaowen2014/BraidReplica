@@ -284,7 +284,7 @@ BoxCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 2.0870078, y: 2.71625}
+  m_Offset: {x: 2.0870078, y: 2.91625}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0, y: 0}
@@ -294,7 +294,7 @@ BoxCollider2D:
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 4.7140155, y: 6.3125}
+  m_Size: {x: 4.7140155, y: 6.7125}
   m_EdgeRadius: 0
 --- !u!114 &1456160859626903300
 MonoBehaviour:
@@ -342,6 +342,7 @@ MonoBehaviour:
   bodyRenderer: {fileID: 7900717582268632469}
   rightEdgeRenderer: {fileID: 6702219041195087311}
   triggerCollider: {fileID: 2189631944745828532}
+  climbZoneTopOverflow: 0.4
   sortingLayerName: Default
   sortingOrder: 0
   autoPlaceRightEdge: 1

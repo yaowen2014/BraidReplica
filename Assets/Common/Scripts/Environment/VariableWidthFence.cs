@@ -41,6 +41,7 @@ public sealed class VariableWidthFence : MonoBehaviour
     [SerializeField] private SpriteRenderer bodyRenderer;
     [SerializeField] private SpriteRenderer rightEdgeRenderer;
     [SerializeField] private BoxCollider2D triggerCollider;
+    [SerializeField, Min(0f)] private float climbZoneTopOverflow = 0.7f;
     [SerializeField] private string sortingLayerName = "Default";
     [SerializeField] private int sortingOrder;
     [SerializeField] private bool autoPlaceRightEdge = true;
@@ -120,6 +121,7 @@ public sealed class VariableWidthFence : MonoBehaviour
         heightUnits = Mathf.Clamp(heightUnits, MinHeightUnits, MaxHeightUnits);
         heightUnitWorldSize = Mathf.Max(0.001f, heightUnitWorldSize);
         minBodyHeightPixels = Mathf.Max(1f, minBodyHeightPixels);
+        climbZoneTopOverflow = Mathf.Max(0f, climbZoneTopOverflow);
 
         EnsureReferences();
         TryAssignDefaultSprites();
@@ -435,14 +437,18 @@ public sealed class VariableWidthFence : MonoBehaviour
             return;
         }
 
+        var visualMinY = visibleBounds.min.y;
+        var visualRootScaleY = visualRoot != null ? Mathf.Abs(visualRoot.localScale.y) : 1f;
+        var climbZoneMaxY = visibleBounds.max.y + climbZoneTopOverflow * visualRootScaleY;
+
         var colliderSize = triggerCollider.size;
         colliderSize.x = Mathf.Max(0.01f, visibleBounds.size.x);
-        colliderSize.y = Mathf.Max(0.01f, visibleBounds.size.y);
+        colliderSize.y = Mathf.Max(0.01f, climbZoneMaxY - visualMinY);
         triggerCollider.size = colliderSize;
 
         var colliderOffset = triggerCollider.offset;
         colliderOffset.x = visibleBounds.center.x;
-        colliderOffset.y = visibleBounds.center.y;
+        colliderOffset.y = (visualMinY + climbZoneMaxY) * 0.5f;
         triggerCollider.offset = colliderOffset;
     }
 
