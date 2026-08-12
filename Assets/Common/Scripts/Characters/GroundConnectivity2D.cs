@@ -14,7 +14,8 @@ public static class GroundConnectivity2D
         Collider2D bodyCollider,
         float groundCheckDistance,
         RaycastHit2D[] groundHits,
-        Predicate<Collider2D> shouldIgnoreCollider = null)
+        Predicate<Collider2D> shouldIgnoreCollider = null,
+        float minimumGroundNormalY = MinGroundNormalY)
     {
         if (bodyCollider == null)
         {
@@ -30,7 +31,7 @@ public static class GroundConnectivity2D
                 continue;
             }
 
-            if (hit.normal.y > MinGroundNormalY)
+            if (hit.normal.y > minimumGroundNormalY)
             {
                 return true;
             }
@@ -50,9 +51,10 @@ public static class GroundConnectivity2D
         float forwardProbeDistance,
         RaycastHit2D[] groundHits,
         RaycastHit2D[] supportHits,
-        Predicate<Collider2D> shouldIgnoreCollider = null)
+        Predicate<Collider2D> shouldIgnoreCollider = null,
+        float minimumGroundNormalY = MinGroundNormalY)
     {
-        if (IsGrounded(bodyCollider, groundCheckDistance, groundHits, shouldIgnoreCollider))
+        if (IsGrounded(bodyCollider, groundCheckDistance, groundHits, shouldIgnoreCollider, minimumGroundNormalY))
         {
             return true;
         }
@@ -78,7 +80,8 @@ public static class GroundConnectivity2D
                 supportHits,
                 out var supportY,
                 out _,
-                shouldIgnoreCollider) &&
+                shouldIgnoreCollider,
+                minimumGroundNormalY) &&
             bodyCollider.bounds.min.y - supportY <= verticalConnectivityTolerance + SurfaceHeightTolerance;
     }
 
@@ -108,7 +111,8 @@ public static class GroundConnectivity2D
                 supportHits,
                 out var currentSupportY,
                 out var currentSupportNormal,
-                shouldIgnoreCollider) ||
+                shouldIgnoreCollider,
+                MinGroundNormalY) ||
             !TryGetForwardSupportSurfaceY(
                 bodyCollider,
                 bodyCollider.bounds.min.y,
@@ -120,7 +124,8 @@ public static class GroundConnectivity2D
                 supportHits,
                 out var targetSupportY,
                 out var targetSupportNormal,
-                shouldIgnoreCollider))
+                shouldIgnoreCollider,
+                MinGroundNormalY))
         {
             return false;
         }
@@ -165,7 +170,8 @@ public static class GroundConnectivity2D
                 supportHits,
                 out var currentSupportY,
                 out _,
-                shouldIgnoreCollider) ||
+                shouldIgnoreCollider,
+                MinGroundNormalY) ||
             !TryGetForwardSupportSurfaceY(
                 bodyCollider,
                 bodyCollider.bounds.min.y,
@@ -177,7 +183,8 @@ public static class GroundConnectivity2D
                 supportHits,
                 out var targetSupportY,
                 out _,
-                shouldIgnoreCollider))
+                shouldIgnoreCollider,
+                MinGroundNormalY))
         {
             return false;
         }
@@ -197,7 +204,8 @@ public static class GroundConnectivity2D
         RaycastHit2D[] supportHits,
         out float supportY,
         out Vector2 supportNormal,
-        Predicate<Collider2D> shouldIgnoreCollider)
+        Predicate<Collider2D> shouldIgnoreCollider,
+        float minimumGroundNormalY)
     {
         supportY = 0f;
         supportNormal = Vector2.up;
@@ -217,7 +225,8 @@ public static class GroundConnectivity2D
                 supportHits,
                 out supportY,
                 out supportNormal,
-                shouldIgnoreCollider))
+                shouldIgnoreCollider,
+                minimumGroundNormalY))
         {
             return true;
         }
@@ -232,7 +241,8 @@ public static class GroundConnectivity2D
             supportHits,
             out supportY,
             out supportNormal,
-            shouldIgnoreCollider);
+            shouldIgnoreCollider,
+            minimumGroundNormalY);
     }
 
     private static bool TryGetCurrentSupportSurfaceYAtSample(
@@ -245,7 +255,8 @@ public static class GroundConnectivity2D
         RaycastHit2D[] supportHits,
         out float supportY,
         out Vector2 supportNormal,
-        Predicate<Collider2D> shouldIgnoreCollider)
+        Predicate<Collider2D> shouldIgnoreCollider,
+        float minimumGroundNormalY)
     {
         supportY = 0f;
         supportNormal = Vector2.up;
@@ -270,7 +281,7 @@ public static class GroundConnectivity2D
                 continue;
             }
 
-            if (hit.normal.y <= MinGroundNormalY)
+            if (hit.normal.y <= minimumGroundNormalY)
             {
                 continue;
             }
@@ -324,7 +335,8 @@ public static class GroundConnectivity2D
         RaycastHit2D[] supportHits,
         out float supportY,
         out Vector2 supportNormal,
-        Predicate<Collider2D> shouldIgnoreCollider)
+        Predicate<Collider2D> shouldIgnoreCollider,
+        float minimumGroundNormalY)
     {
         supportY = 0f;
         supportNormal = Vector2.up;
@@ -355,7 +367,7 @@ public static class GroundConnectivity2D
                 continue;
             }
 
-            if (hit.normal.y <= MinGroundNormalY)
+            if (hit.normal.y <= minimumGroundNormalY)
             {
                 continue;
             }

@@ -49,6 +49,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField] private float groundCheckDistance = 0.12f;
     [SerializeField] private float verticalConnectivityTolerance = 4f;
     [SerializeField] private float verticalConnectivityProbeInset = 0.05f;
+    [Header("Ground")]
+    [SerializeField, Range(0f, 89f)] private float maxWalkableSlopeAngle = 50f;
     [Header("Climb")]
     [SerializeField] private Collider2D climbBoundsCollider;
     [SerializeField] private bool enableClimbDebug;
@@ -297,6 +299,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         var horizontalSign = GetGroundConnectivityHorizontalSign();
+        var minimumWalkableGroundNormalY = GetMinimumWalkableGroundNormalY();
         var grounded = GroundConnectivity2D.HasContinuousGroundSupport(
             body,
             bodyCollider,
@@ -308,7 +311,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             verticalConnectivityProbeInset,
             groundHits,
             supportHits,
-            ShouldIgnoreGroundHit);
+            ShouldIgnoreGroundHit,
+            minimumWalkableGroundNormalY);
         UpdateLandingSound(grounded);
 
         if (grounded && horizontalSign != 0)
@@ -339,9 +343,19 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             ClearSlopeFollowState();
             PlayRandomJumpClip();
         }
+        else if (hadGroundMovementSupportLastFrame &&
+                 !grounded &&
+                 !jumpQueued &&
+                 velocity.y <= SlopeGroundingVerticalVelocityTolerance)
+        {
+            // A walkable surface ended while falling or stationary. Do not carry the
+            // slope-follow velocity into free fall, but preserve an active upward jump.
+            velocity.y = 0f;
+            ClearSlopeFollowState();
+        }
         else if (grounded &&
                  (isFollowingSlope || velocity.y <= SlopeGroundingVerticalVelocityTolerance) &&
-                 TryGetGroundSurfaceNormal(out var groundNormal))
+                 TryGetGroundSurfaceNormal(minimumWalkableGroundNormalY, out var groundNormal))
         {
             // A continuous slope owns its matching vertical velocity for as long as
             // the player remains grounded. The first frame still refuses an existing
@@ -1355,10 +1369,15 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private bool IsGrounded()
     {
-        return GroundConnectivity2D.IsGrounded(bodyCollider, groundCheckDistance, groundHits, ShouldIgnoreGroundHit);
+        return GroundConnectivity2D.IsGrounded(
+            bodyCollider,
+            groundCheckDistance,
+            groundHits,
+            ShouldIgnoreGroundHit,
+            GetMinimumWalkableGroundNormalY());
     }
 
-    private bool TryGetGroundSurfaceNormal(out Vector2 surfaceNormal)
+    private bool TryGetGroundSurfaceNormal(float minimumGroundNormalY, out Vector2 surfaceNormal)
     {
         surfaceNormal = Vector2.up;
         if (body == null || bodyCollider == null || !bodyCollider.enabled)
@@ -1366,7 +1385,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return false;
         }
 
-        var bestNormalY = MinGroundContactNormalY;
+        var bestNormalY = minimumGroundNormalY;
         var hitCount = bodyCollider.Cast(
             Vector2.down,
             CreateSolidContactFilter(),
@@ -1384,7 +1403,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             surfaceNormal = hit.normal;
         }
 
-        if (bestNormalY > MinGroundContactNormalY)
+        if (bestNormalY > minimumGroundNormalY)
         {
             return true;
         }
@@ -1403,7 +1422,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             surfaceNormal = contact.normal;
         }
 
-        return bestNormalY > MinGroundContactNormalY;
+        return bestNormalY > minimumGroundNormalY;
     }
 
     private bool TryFindRewindImmunitySupportSurfaceBelow(
@@ -1686,8 +1705,14 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private void OnValidate()
     {
+        maxWalkableSlopeAngle = Mathf.Clamp(maxWalkableSlopeAngle, 0f, 89f);
         climbBoundsCollider = ResolveClimbBoundsCollider();
         ValidateClimbBoundsCollider();
+    }
+
+    private float GetMinimumWalkableGroundNormalY()
+    {
+        return Mathf.Cos(maxWalkableSlopeAngle * Mathf.Deg2Rad);
     }
 
     private Collider2D ResolveClimbBoundsCollider()
