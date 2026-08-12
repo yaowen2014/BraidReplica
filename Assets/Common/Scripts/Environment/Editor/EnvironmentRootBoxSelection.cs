@@ -35,6 +35,8 @@ internal static class EnvironmentRootBoxSelection
     {
         SceneView.duringSceneGui -= OnSceneGui;
         SceneView.duringSceneGui += OnSceneGui;
+        EditorApplication.update -= CancelDragWhenPointerLeavesSceneView;
+        EditorApplication.update += CancelDragWhenPointerLeavesSceneView;
     }
 
     [MenuItem(MenuPath)]
@@ -120,12 +122,7 @@ internal static class EnvironmentRootBoxSelection
         var controlId = GUIUtility.GetControlID(FocusType.Passive);
         if (!Enabled || currentEvent.alt)
         {
-            if (GUIUtility.hotControl == controlId)
-            {
-                GUIUtility.hotControl = 0;
-                dragState = default;
-            }
-
+            CancelDrag(sceneView, controlId);
             return;
         }
 
@@ -144,7 +141,7 @@ internal static class EnvironmentRootBoxSelection
                                          GUIUtility.hotControl == 0 &&
                                          HandleUtility.nearestControl == controlId:
                 GUIUtility.hotControl = controlId;
-                dragState = new DragState(sceneView, currentEvent.mousePosition);
+                dragState = new DragState(sceneView, currentEvent.mousePosition, controlId);
                 currentEvent.Use();
                 break;
 
@@ -162,10 +159,43 @@ internal static class EnvironmentRootBoxSelection
                 currentEvent.Use();
                 break;
 
+            // Releasing the mouse outside Scene View does not send MouseUp back
+            // to this window. These events are cancellation paths: clear our own
+            // drag state without applying a partial selection rectangle.
+            case EventType.MouseLeaveWindow:
+            case EventType.Ignore:
+                CancelDrag(sceneView, controlId);
+                break;
+
             case EventType.Repaint when dragState.IsFor(sceneView) && dragState.IsDragging:
                 DrawSelectionRectangle(dragState.Rectangle);
                 break;
         }
+    }
+
+    private static void CancelDrag(SceneView sceneView, int controlId)
+    {
+        if (GUIUtility.hotControl != controlId || !dragState.IsFor(sceneView))
+        {
+            return;
+        }
+
+        GUIUtility.hotControl = 0;
+        dragState = default;
+        sceneView.Repaint();
+    }
+
+    private static void CancelDragWhenPointerLeavesSceneView()
+    {
+        if (!dragState.IsActive || EditorWindow.mouseOverWindow == dragState.SceneView)
+        {
+            return;
+        }
+
+        // MouseLeaveWindow is not sent while a mouse button is held. Polling the
+        // editor's hovered window closes the gap where MouseUp is released outside
+        // the Scene View and is never delivered back to this control.
+        CancelDrag(dragState.SceneView, dragState.ControlId);
     }
 
     private static void FinishSelection(Event currentEvent, SceneView sceneView)
@@ -435,14 +465,17 @@ internal static class EnvironmentRootBoxSelection
         private readonly SceneView sceneView;
         private readonly Vector2 start;
         private readonly Vector2 current;
+        private readonly int controlId;
 
-        public DragState(SceneView sceneView, Vector2 start)
+        public DragState(SceneView sceneView, Vector2 start, int controlId)
         {
             this.sceneView = sceneView;
             this.start = start;
             current = start;
+            this.controlId = controlId;
         }
 
+        public bool IsActive => sceneView != null;
         public bool IsDragging => Vector2.Distance(start, current) >= DragThreshold;
         public Rect Rectangle => Rect.MinMaxRect(
             Mathf.Min(start.x, current.x),
@@ -450,15 +483,18 @@ internal static class EnvironmentRootBoxSelection
             Mathf.Max(start.x, current.x),
             Mathf.Max(start.y, current.y));
 
+        public SceneView SceneView => sceneView;
+        public int ControlId => controlId;
         public bool IsFor(SceneView candidate) => sceneView == candidate;
 
-        public DragState Update(Vector2 position) => new DragState(sceneView, start, position);
+        public DragState Update(Vector2 position) => new DragState(sceneView, start, position, controlId);
 
-        private DragState(SceneView sceneView, Vector2 start, Vector2 current)
+        private DragState(SceneView sceneView, Vector2 start, Vector2 current, int controlId)
         {
             this.sceneView = sceneView;
             this.start = start;
             this.current = current;
+            this.controlId = controlId;
         }
     }
 }
