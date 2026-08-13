@@ -35,6 +35,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         public bool HadGroundMovementSupportLastFrame;
         public bool IsFollowingSlope;
         public float MaxFallSpeedSinceUngrounded;
+        public float ClimbReattachCooldownRemaining;
     }
 
     [SerializeField] private float moveSpeed = 6.5f;
@@ -53,6 +54,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField, Range(0f, 89f)] private float maxWalkableSlopeAngle = 50f;
     [Header("Climb")]
     [SerializeField] private Collider2D climbBoundsCollider;
+    [SerializeField, Min(0f)] private float climbReattachCooldown = 0.1f;
     [SerializeField] private bool enableClimbDebug;
     [SerializeField] private Color groundedColor = new(0.25f, 0.7f, 1f);
     [SerializeField] private Color airborneColor = new(0.55f, 0.9f, 1f);
@@ -90,7 +92,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private int detachDirection;
     private float defaultGravityScale;
     private ClimbableZone activeClimbZone;
-    private ClimbableZone bottomExitReattachBlockedZone;
+    private float climbReattachCooldownRemaining;
     private ClimbableZone climbAlignmentAssistZone;
     private float climbAlignmentAssistDirection;
     private float climbAlignmentAssistTargetX;
@@ -150,7 +152,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private void OnDisable()
     {
-        bottomExitReattachBlockedZone = null;
+        climbReattachCooldownRemaining = 0f;
         ResetClimbBoundsCenterHistory();
         ResetAirborneFallSpeedCache();
         ClearSlopeFollowState();
@@ -249,6 +251,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             ClearSlopeFollowState();
             return;
         }
+
+        TickClimbReattachCooldown();
 
         if (detachFromClimbQueued)
         {
@@ -444,13 +448,15 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         var hasVerticalClimbIntent = Mathf.Abs(verticalInput) > 0.01f;
         var hasClimbIntent = hasVerticalClimbIntent || Mathf.Abs(horizontalInput) > 0.01f || jumpQueued;
         var climbBounds = GetClimbBounds();
-        ClearBottomExitReattachBlockIfBelowZone(climbBounds);
         var downwardAttachBlockedBySupport = !isClimbing && ShouldBlockDownwardClimbAttach(verticalInput);
-        var candidateZone = !isClimbing && hasVerticalClimbIntent
+        var canAutoAttachToClimbZone = !isClimbing && !IsClimbReattachCoolingDown();
+        var candidateZone = canAutoAttachToClimbZone && hasVerticalClimbIntent
             && !downwardAttachBlockedBySupport
             ? FindBestCurrentClimbZone(horizontalInput, verticalInput)
             : null;
-        UpdateClimbAlignmentAssist(candidateZone, hasVerticalClimbIntent && !downwardAttachBlockedBySupport);
+        UpdateClimbAlignmentAssist(
+            candidateZone,
+            canAutoAttachToClimbZone && hasVerticalClimbIntent && !downwardAttachBlockedBySupport);
         if (hasClimbIntent)
         {
             var shouldAttach = candidateZone != null;
@@ -537,6 +543,28 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         RestoreIgnoredOneWayPlatformCollisions();
     }
 
+    private void StartClimbReattachCooldown()
+    {
+        climbReattachCooldownRemaining = climbReattachCooldown;
+    }
+
+    private void TickClimbReattachCooldown()
+    {
+        if (climbReattachCooldownRemaining <= 0f)
+        {
+            return;
+        }
+
+        climbReattachCooldownRemaining = Mathf.Max(
+            0f,
+            climbReattachCooldownRemaining - Time.fixedDeltaTime);
+    }
+
+    private bool IsClimbReattachCoolingDown()
+    {
+        return climbReattachCooldownRemaining > 0f;
+    }
+
     private void QueueClimbDetach(int direction)
     {
         detachFromClimbQueued = true;
@@ -558,6 +586,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         StopClimbing();
+        StartClimbReattachCooldown();
 
         var velocity = body.linearVelocity;
         velocity.x = detachDirection * zone.DetachHorizontalSpeed;
@@ -594,7 +623,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             }
 
             var zone = overlapCollider.GetComponent<ClimbableZone>();
-            if (zone == null || IsBottomExitReattachBlocked(zone) || !zone.ShouldAutoAttach(horizontalInput, verticalInput))
+            if (zone == null || !zone.ShouldAutoAttach(horizontalInput, verticalInput))
             {
                 continue;
             }
@@ -640,7 +669,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             }
 
             var zone = overlapCollider.GetComponent<ClimbableZone>();
-            if (zone == null || IsBottomExitReattachBlocked(zone) || !zone.ShouldAutoAttach(horizontalInput, verticalInput))
+            if (zone == null || !zone.ShouldAutoAttach(horizontalInput, verticalInput))
             {
                 continue;
             }
@@ -891,11 +920,6 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         LogClimbDebug(
             $"TryDetachFromClimbAtBottom zone={GetZoneName(activeClimbZone)} supportType={supportType} " +
             $"reachesZoneBottom={reachesZoneBottom} climbBounds={climbBounds} zoneBottomY={activeClimbZone.GetBottomY():F3}");
-        if (reachesZoneBottom)
-        {
-            bottomExitReattachBlockedZone = activeClimbZone;
-        }
-
         QueueClimbDetach(0);
         ApplyQueuedClimbDetach();
         return true;
@@ -917,26 +941,6 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         var requestedVerticalVelocity = activeClimbZone.GetClimbVelocity(0f, verticalInput).y;
         var predictedBottomY = climbBounds.min.y + requestedVerticalVelocity * Time.fixedDeltaTime;
         return predictedBottomY <= zoneBottomY + ClimbDetachZoneBottomTolerance;
-    }
-
-    private bool IsBottomExitReattachBlocked(ClimbableZone zone)
-    {
-        return zone != null && zone == bottomExitReattachBlockedZone;
-    }
-
-    private void ClearBottomExitReattachBlockIfBelowZone(Bounds climbBounds)
-    {
-        if (bottomExitReattachBlockedZone == null)
-        {
-            return;
-        }
-
-        var blockedZoneBottomY = bottomExitReattachBlockedZone.GetBottomY();
-        if (float.IsNegativeInfinity(blockedZoneBottomY) ||
-            climbBounds.min.y < blockedZoneBottomY - ClimbDetachZoneBottomTolerance)
-        {
-            bottomExitReattachBlockedZone = null;
-        }
     }
 
     private void UpdateClimbDownOneWayPlatformPassThrough()
@@ -1178,7 +1182,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             HasGroundMovementSupport = hasGroundMovementSupport,
             HadGroundMovementSupportLastFrame = hadGroundMovementSupportLastFrame,
             IsFollowingSlope = isFollowingSlope,
-            MaxFallSpeedSinceUngrounded = maxFallSpeedSinceUngrounded
+            MaxFallSpeedSinceUngrounded = maxFallSpeedSinceUngrounded,
+            ClimbReattachCooldownRemaining = climbReattachCooldownRemaining
         });
     }
 
@@ -1213,9 +1218,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         isFollowingSlope = snapshot.IsFollowingSlope;
         SetLandingGroundStateWithoutSound(snapshot.HasGroundMovementSupport);
         maxFallSpeedSinceUngrounded = snapshot.MaxFallSpeedSinceUngrounded;
+        climbReattachCooldownRemaining = snapshot.ClimbReattachCooldownRemaining;
         detachFromClimbQueued = false;
         detachDirection = 0;
-        bottomExitReattachBlockedZone = null;
         ClearClimbAlignmentAssist();
 
         if (bodyCollider != null)
@@ -1669,7 +1674,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         activeClimbZone = null;
         detachFromClimbQueued = false;
         detachDirection = 0;
-        bottomExitReattachBlockedZone = null;
+        climbReattachCooldownRemaining = 0f;
         ClearClimbAlignmentAssist();
         hasGroundMovementSupport = false;
         hadGroundMovementSupportLastFrame = false;
@@ -1706,6 +1711,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private void OnValidate()
     {
         maxWalkableSlopeAngle = Mathf.Clamp(maxWalkableSlopeAngle, 0f, 89f);
+        climbReattachCooldown = Mathf.Max(0f, climbReattachCooldown);
         climbBoundsCollider = ResolveClimbBoundsCollider();
         ValidateClimbBoundsCollider();
     }
