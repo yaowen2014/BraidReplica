@@ -143,7 +143,7 @@ public static class GroundConnectivity2D
             bodyCollider.bounds.min.y - supportY <= verticalConnectivityTolerance + SurfaceHeightTolerance;
     }
 
-    private static bool HasBottomGroundContact(
+    public static bool HasBottomGroundContact(
         Rigidbody2D body,
         Collider2D bodyCollider,
         float groundCheckDistance,

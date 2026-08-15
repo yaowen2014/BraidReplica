@@ -311,28 +311,28 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         var horizontalSign = GetGroundConnectivityHorizontalSign();
         var minimumWalkableGroundNormalY = GetMinimumWalkableGroundNormalY();
-        var hasDirectGroundSupport = GroundConnectivity2D.HasDirectGroundSupport(
+        var hasBottomGroundContact = GroundConnectivity2D.HasBottomGroundContact(
             body,
             bodyCollider,
             groundCheckDistance,
-            groundHits,
             groundContacts,
             ShouldIgnoreGroundHit,
             minimumWalkableGroundNormalY);
-        var grounded = GroundConnectivity2D.HasContinuousGroundSupport(
-            body,
-            bodyCollider,
-            groundCheckDistance,
-            verticalConnectivityTolerance,
-            verticalConnectivityProbeInset,
-            hadGroundMovementSupportLastFrame,
-            horizontalSign,
-            verticalConnectivityProbeInset,
-            groundHits,
-            supportHits,
-            ShouldIgnoreGroundHit,
-            minimumWalkableGroundNormalY,
-            groundContacts);
+        var grounded = hasBottomGroundContact ||
+            (hadGroundMovementSupportLastFrame && GroundConnectivity2D.HasContinuousGroundSupport(
+                body,
+                bodyCollider,
+                groundCheckDistance,
+                verticalConnectivityTolerance,
+                verticalConnectivityProbeInset,
+                hadGroundMovementSupportLastFrame,
+                horizontalSign,
+                verticalConnectivityProbeInset,
+                groundHits,
+                supportHits,
+                ShouldIgnoreGroundHit,
+                minimumWalkableGroundNormalY,
+                groundContacts));
         UpdateLandingSound(grounded);
 
         if (grounded && horizontalSign != 0)
@@ -403,7 +403,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         // passive downhill motion between FixedUpdate calls, especially with a
         // frictionless capsule. A jump and an actual loss of support restore normal
         // gravity immediately.
-        body.gravityScale = hasDirectGroundSupport && !startedJump ? 0f : defaultGravityScale;
+        body.gravityScale = hasBottomGroundContact && !startedJump ? 0f : defaultGravityScale;
         hasGroundMovementSupport = grounded;
         hadGroundMovementSupportLastFrame = grounded;
         RefreshRewindImmunitySupportSurface();
