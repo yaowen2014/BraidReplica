@@ -4,6 +4,7 @@ using UnityEngine;
 public static class GroundConnectivity2D
 {
     private const float MinGroundNormalY = 0.2f;
+    private const float GroundNormalTolerance = 0.0001f;
     private const float VerticalVelocityTolerance = 0.01f;
     private const float SurfaceHeightTolerance = 0.01f;
     // This helper is for discrete horizontal steps only. Continuous slopes must
@@ -31,13 +32,32 @@ public static class GroundConnectivity2D
                 continue;
             }
 
-            if (hit.normal.y > minimumGroundNormalY)
+            if (IsWalkableGroundNormal(hit.normal.y, minimumGroundNormalY))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    public static bool HasDirectGroundSupport(
+        Rigidbody2D body,
+        Collider2D bodyCollider,
+        float groundCheckDistance,
+        RaycastHit2D[] groundHits,
+        ContactPoint2D[] groundContacts,
+        Predicate<Collider2D> shouldIgnoreCollider = null,
+        float minimumGroundNormalY = MinGroundNormalY)
+    {
+        return IsGrounded(bodyCollider, groundCheckDistance, groundHits, shouldIgnoreCollider, minimumGroundNormalY) ||
+               HasBottomGroundContact(
+                   body,
+                   bodyCollider,
+                   groundCheckDistance,
+                   groundContacts,
+                   shouldIgnoreCollider,
+                   minimumGroundNormalY);
     }
 
     public static bool HasContinuousGroundSupport(
@@ -54,7 +74,45 @@ public static class GroundConnectivity2D
         Predicate<Collider2D> shouldIgnoreCollider = null,
         float minimumGroundNormalY = MinGroundNormalY)
     {
-        if (IsGrounded(bodyCollider, groundCheckDistance, groundHits, shouldIgnoreCollider, minimumGroundNormalY))
+        return HasContinuousGroundSupport(
+            body,
+            bodyCollider,
+            groundCheckDistance,
+            verticalConnectivityTolerance,
+            probeInset,
+            hadGroundSupportLastFrame,
+            horizontalSign,
+            forwardProbeDistance,
+            groundHits,
+            supportHits,
+            shouldIgnoreCollider,
+            minimumGroundNormalY,
+            null);
+    }
+
+    public static bool HasContinuousGroundSupport(
+        Rigidbody2D body,
+        Collider2D bodyCollider,
+        float groundCheckDistance,
+        float verticalConnectivityTolerance,
+        float probeInset,
+        bool hadGroundSupportLastFrame,
+        int horizontalSign,
+        float forwardProbeDistance,
+        RaycastHit2D[] groundHits,
+        RaycastHit2D[] supportHits,
+        Predicate<Collider2D> shouldIgnoreCollider,
+        float minimumGroundNormalY,
+        ContactPoint2D[] groundContacts)
+    {
+        if (HasDirectGroundSupport(
+                body,
+                bodyCollider,
+                groundCheckDistance,
+                groundHits,
+                groundContacts,
+                shouldIgnoreCollider,
+                minimumGroundNormalY))
         {
             return true;
         }
@@ -83,6 +141,39 @@ public static class GroundConnectivity2D
                 shouldIgnoreCollider,
                 minimumGroundNormalY) &&
             bodyCollider.bounds.min.y - supportY <= verticalConnectivityTolerance + SurfaceHeightTolerance;
+    }
+
+    private static bool HasBottomGroundContact(
+        Rigidbody2D body,
+        Collider2D bodyCollider,
+        float groundCheckDistance,
+        ContactPoint2D[] groundContacts,
+        Predicate<Collider2D> shouldIgnoreCollider,
+        float minimumGroundNormalY)
+    {
+        if (body == null || bodyCollider == null || groundContacts == null)
+        {
+            return false;
+        }
+
+        var contactCount = body.GetContacts(CreateContactFilter(), groundContacts);
+        var maxGroundContactY = bodyCollider.bounds.min.y + Mathf.Max(groundCheckDistance, SurfaceHeightTolerance);
+        for (var i = 0; i < contactCount; i++)
+        {
+            var contact = groundContacts[i];
+            var otherCollider = GetOtherContactCollider(contact, bodyCollider);
+            if (otherCollider == null ||
+                (shouldIgnoreCollider != null && shouldIgnoreCollider(otherCollider)) ||
+                !IsWalkableGroundNormal(Mathf.Abs(contact.normal.y), minimumGroundNormalY) ||
+                contact.point.y > maxGroundContactY)
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     public static bool TryTraverseConnectedStepAhead(
@@ -281,7 +372,7 @@ public static class GroundConnectivity2D
                 continue;
             }
 
-            if (hit.normal.y <= minimumGroundNormalY)
+            if (!IsWalkableGroundNormal(hit.normal.y, minimumGroundNormalY))
             {
                 continue;
             }
@@ -367,7 +458,7 @@ public static class GroundConnectivity2D
                 continue;
             }
 
-            if (hit.normal.y <= minimumGroundNormalY)
+            if (!IsWalkableGroundNormal(hit.normal.y, minimumGroundNormalY))
             {
                 continue;
             }
@@ -450,9 +541,29 @@ public static class GroundConnectivity2D
         return Physics2D.Raycast(origin, Vector2.down, CreateContactFilter(), supportHits, rayDistance);
     }
 
+    private static Collider2D GetOtherContactCollider(ContactPoint2D contact, Collider2D bodyCollider)
+    {
+        if (contact.collider == bodyCollider)
+        {
+            return contact.otherCollider;
+        }
+
+        if (contact.otherCollider == bodyCollider)
+        {
+            return contact.collider;
+        }
+
+        return null;
+    }
+
     private static bool IsFlatStepSurface(Vector2 surfaceNormal)
     {
         return surfaceNormal.y >= MinFlatStepSurfaceNormalY;
+    }
+
+    private static bool IsWalkableGroundNormal(float normalY, float minimumGroundNormalY)
+    {
+        return normalY >= minimumGroundNormalY - GroundNormalTolerance;
     }
 
     private static float GetLeadingGroundSampleX(Collider2D bodyCollider, int horizontalSign, float probeInset, float forwardProbeDistance)

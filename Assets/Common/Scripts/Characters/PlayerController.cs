@@ -22,6 +22,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private const float ClimbDetachZoneBottomTolerance = 0.01f;
     private const float RewindImmunitySupportVerticalTolerance = 0.06f;
     private const float SlopeGroundingVerticalVelocityTolerance = 0.01f;
+    private const float GroundNormalTolerance = 0.0001f;
 
     private struct Snapshot
     {
@@ -304,6 +305,14 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
         var horizontalSign = GetGroundConnectivityHorizontalSign();
         var minimumWalkableGroundNormalY = GetMinimumWalkableGroundNormalY();
+        var hasDirectGroundSupport = GroundConnectivity2D.HasDirectGroundSupport(
+            body,
+            bodyCollider,
+            groundCheckDistance,
+            groundHits,
+            groundContacts,
+            ShouldIgnoreGroundHit,
+            minimumWalkableGroundNormalY);
         var grounded = GroundConnectivity2D.HasContinuousGroundSupport(
             body,
             bodyCollider,
@@ -316,7 +325,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             groundHits,
             supportHits,
             ShouldIgnoreGroundHit,
-            minimumWalkableGroundNormalY);
+            minimumWalkableGroundNormalY,
+            groundContacts);
         UpdateLandingSound(grounded);
 
         if (grounded && horizontalSign != 0)
@@ -341,7 +351,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         velocity.x = (grounded ? GetEffectiveGroundHorizontalVelocity() : playerDrivenHorizontalVelocity) +
                      GetPlatformCompensationVelocityX();
 
-        if (jumpQueued && grounded)
+        var startedJump = jumpQueued && grounded;
+        if (startedJump)
         {
             velocity.y = jumpVelocity;
             ClearSlopeFollowState();
@@ -380,7 +391,13 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         UpdateAirborneFallSpeedCache(grounded, velocity.y);
         body.linearVelocity = velocity;
         jumpQueued = false;
-        body.gravityScale = defaultGravityScale;
+        // While a walkable surface supports the player, movement is fully driven by
+        // the controller (including the matching vertical slope-follow velocity).
+        // Leaving gravity enabled here lets its tangential component reintroduce
+        // passive downhill motion between FixedUpdate calls, especially with a
+        // frictionless capsule. A jump and an actual loss of support restore normal
+        // gravity immediately.
+        body.gravityScale = hasDirectGroundSupport && !startedJump ? 0f : defaultGravityScale;
         hasGroundMovementSupport = grounded;
         hadGroundMovementSupportLastFrame = grounded;
         RefreshRewindImmunitySupportSurface();
@@ -1391,6 +1408,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         var bestNormalY = minimumGroundNormalY;
+        var foundGroundNormal = false;
         var hitCount = bodyCollider.Cast(
             Vector2.down,
             CreateSolidContactFilter(),
@@ -1399,16 +1417,19 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         for (var i = 0; i < hitCount; i++)
         {
             var hit = groundHits[i];
-            if (ShouldIgnoreGroundHit(hit.collider) || hit.normal.y <= bestNormalY)
+            if (ShouldIgnoreGroundHit(hit.collider) ||
+                hit.normal.y < minimumGroundNormalY - GroundNormalTolerance ||
+                (foundGroundNormal && hit.normal.y <= bestNormalY))
             {
                 continue;
             }
 
             bestNormalY = hit.normal.y;
             surfaceNormal = hit.normal;
+            foundGroundNormal = true;
         }
 
-        if (bestNormalY > minimumGroundNormalY)
+        if (foundGroundNormal)
         {
             return true;
         }
@@ -1418,16 +1439,19 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         {
             var contact = groundContacts[i];
             var otherCollider = GetOtherContactCollider(contact);
-            if (ShouldIgnoreGroundHit(otherCollider) || contact.normal.y <= bestNormalY)
+            if (ShouldIgnoreGroundHit(otherCollider) ||
+                contact.normal.y < minimumGroundNormalY - GroundNormalTolerance ||
+                (foundGroundNormal && contact.normal.y <= bestNormalY))
             {
                 continue;
             }
 
             bestNormalY = contact.normal.y;
             surfaceNormal = contact.normal;
+            foundGroundNormal = true;
         }
 
-        return bestNormalY > minimumGroundNormalY;
+        return foundGroundNormal;
     }
 
     private bool TryFindRewindImmunitySupportSurfaceBelow(

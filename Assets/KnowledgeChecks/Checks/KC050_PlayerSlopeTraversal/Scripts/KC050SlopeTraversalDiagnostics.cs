@@ -11,9 +11,13 @@ public sealed class KC050SlopeTraversalDiagnostics : MonoBehaviour
     private bool hasPreviousY;
     private float maxFrameVerticalDisplacement;
     private float maxVerticalSpeed;
+    private float stationaryGroundedDuration;
+    private float maxStationaryHorizontalDrift;
     private int groundedSamples;
     private int airborneSamples;
     private int groundStepTraversalCountAtReset;
+    private bool isTrackingStationaryPosition;
+    private float stationaryStartX;
 
     public void Configure(PlayerController controller, Rigidbody2D body)
     {
@@ -27,9 +31,13 @@ public sealed class KC050SlopeTraversalDiagnostics : MonoBehaviour
         hasPreviousY = false;
         maxFrameVerticalDisplacement = 0f;
         maxVerticalSpeed = 0f;
+        stationaryGroundedDuration = 0f;
+        maxStationaryHorizontalDrift = 0f;
         groundedSamples = 0;
         airborneSamples = 0;
         groundStepTraversalCountAtReset = player != null ? player.GroundStepTraversalCount : 0;
+        isTrackingStationaryPosition = false;
+        stationaryStartX = 0f;
     }
 
     public string GetSummary()
@@ -39,7 +47,8 @@ public sealed class KC050SlopeTraversalDiagnostics : MonoBehaviour
         var stepTraversals = player != null
             ? player.GroundStepTraversalCount - groundStepTraversalCountAtReset
             : 0;
-        return $"grounded={groundedRatio:P0}, steps={stepTraversals}, max |ΔY|={maxFrameVerticalDisplacement:F3}, max |Vy|={maxVerticalSpeed:F3}";
+        return $"grounded={groundedRatio:P0}, steps={stepTraversals}, idle={stationaryGroundedDuration:F1}s, " +
+               $"idle |ΔX|={maxStationaryHorizontalDrift:F3}, max |ΔY|={maxFrameVerticalDisplacement:F3}, max |Vy|={maxVerticalSpeed:F3}";
     }
 
     private void FixedUpdate()
@@ -66,14 +75,35 @@ public sealed class KC050SlopeTraversalDiagnostics : MonoBehaviour
             maxVerticalSpeed = Mathf.Max(maxVerticalSpeed, Mathf.Abs(playerBody.linearVelocity.y));
         }
 
+        var isStationaryOnGround = player.HasGroundMovementSupport &&
+                                   Mathf.Abs(playerBody.linearVelocity.x) <= stationarySpeedThreshold &&
+                                   Mathf.Abs(playerBody.linearVelocity.y) <= stationarySpeedThreshold;
+        if (isStationaryOnGround)
+        {
+            if (!isTrackingStationaryPosition)
+            {
+                isTrackingStationaryPosition = true;
+                stationaryStartX = playerBody.position.x;
+            }
+
+            stationaryGroundedDuration += Time.fixedDeltaTime;
+            maxStationaryHorizontalDrift = Mathf.Max(
+                maxStationaryHorizontalDrift,
+                Mathf.Abs(playerBody.position.x - stationaryStartX));
+        }
+        else
+        {
+            isTrackingStationaryPosition = false;
+        }
+
         previousY = playerBody.position.y;
         hasPreviousY = true;
     }
 
     private void OnGUI()
     {
-        GUI.Box(new Rect(16f, 16f, 710f, 82f), "KC050 - Player Slope Traversal");
-        GUI.Label(new Rect(30f, 42f, 680f, 22f), "Hold A/D or ←/→: cross the 10.893° and 25° ramps in both directions.");
+        GUI.Box(new Rect(16f, 16f, 850f, 82f), "KC050 - Player Slope Traversal");
+        GUI.Label(new Rect(30f, 42f, 820f, 22f), "Hold A/D or ←/→ to traverse. Release input on a slope or platform edge to check idle drift.");
         GUI.Label(new Rect(30f, 66f, 580f, 22f), GetSummary());
     }
 }
