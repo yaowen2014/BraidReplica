@@ -54,6 +54,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [Header("Ground")]
     [SerializeField, Range(0f, 89f)] private float maxWalkableSlopeAngle = 50f;
     [Header("Climb")]
+    [SerializeField, Min(0.1f)] private float verticalClimbSpeed = 4f;
+    [SerializeField, Min(0.1f)] private float horizontalClimbSpeed = 4f;
     [SerializeField] private Collider2D climbBoundsCollider;
     [SerializeField, Min(0f)] private float climbReattachCooldown = 0.1f;
     [SerializeField] private bool enableClimbDebug;
@@ -294,7 +296,11 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             UpdateClimbDownOneWayPlatformPassThrough();
             body.gravityScale = 0f;
             body.linearVelocity = ConstrainClimbVelocityToZoneBounds(
-                activeClimbZone.GetClimbVelocity(horizontalInput, verticalInput));
+                activeClimbZone.GetClimbVelocity(
+                    horizontalInput,
+                    verticalInput,
+                    horizontalClimbSpeed,
+                    verticalClimbSpeed));
             jumpQueued = false;
             hasGroundMovementSupport = false;
             hadGroundMovementSupportLastFrame = false;
@@ -955,7 +961,11 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             return false;
         }
 
-        var requestedVerticalVelocity = activeClimbZone.GetClimbVelocity(0f, verticalInput).y;
+        var requestedVerticalVelocity = activeClimbZone.GetClimbVelocity(
+            0f,
+            verticalInput,
+            horizontalClimbSpeed,
+            verticalClimbSpeed).y;
         var predictedBottomY = climbBounds.min.y + requestedVerticalVelocity * Time.fixedDeltaTime;
         return predictedBottomY <= zoneBottomY + ClimbDetachZoneBottomTolerance;
     }

@@ -33,8 +33,7 @@ public sealed class ClimbableZone : MonoBehaviour
     [SerializeField] private ClimbAttachMode attachMode = ClimbAttachMode.OnVerticalInput;
     [SerializeField] private HorizontalAlignmentMode horizontalAlignmentMode = HorizontalAlignmentMode.ClampInsideZone;
     [SerializeField, Min(0f)] private float attachSnapRangeX = 0.25f;
-    [SerializeField, Min(0.1f)] private float verticalClimbSpeed = 4f;
-    [SerializeField, Min(0.1f)] private float horizontalClimbSpeed = 4f;
+    [SerializeField, Min(0f)] private float speedMultiplier = 1f;
     [SerializeField, Min(0f)] private float detachHorizontalSpeed = 3f;
 
     private BoxCollider2D triggerCollider;
@@ -48,6 +47,7 @@ public sealed class ClimbableZone : MonoBehaviour
 
     private void OnValidate()
     {
+        speedMultiplier = Mathf.Max(0f, speedMultiplier);
         EnsureTriggerCollider();
     }
 
@@ -91,12 +91,19 @@ public sealed class ClimbableZone : MonoBehaviour
         return result;
     }
 
-    public Vector2 GetClimbVelocity(float horizontalInput, float verticalInput)
+    public Vector2 GetClimbVelocity(
+        float horizontalInput,
+        float verticalInput,
+        float horizontalBaseSpeed,
+        float verticalBaseSpeed)
     {
+        var multiplier = Mathf.Max(0f, speedMultiplier);
         var xVelocity = movementMode == ClimbMovementMode.HorizontalAndVertical
-            ? horizontalInput * horizontalClimbSpeed
+            ? horizontalInput * Mathf.Max(0f, horizontalBaseSpeed) * multiplier
             : 0f;
-        return new Vector2(xVelocity, verticalInput * verticalClimbSpeed);
+        return new Vector2(
+            xVelocity,
+            verticalInput * Mathf.Max(0f, verticalBaseSpeed) * multiplier);
     }
 
     public float GetBottomY()
