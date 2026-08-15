@@ -43,6 +43,7 @@ GameObject:
   - component: {fileID: 635019751979359875}
   - component: {fileID: 4295859271124375919}
   - component: {fileID: 3201943029672535856}
+  - component: {fileID: 3937821949836373441}
   m_Layer: 0
   m_Name: WideFence
   m_TagString: Untagged
@@ -156,6 +157,19 @@ MonoBehaviour:
   sortingLayerName: Default
   sortingOrder: 0
   autoUpdateCollider: 1
+--- !u!210 &3937821949836373441
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3854727897281342668}
+  m_Enabled: 1
+  m_SortingLayerID: 2
+  m_SortingLayer: 3
+  m_SortingOrder: 0
+  m_SortAtRoot: 0
+  m_Sort3DAs2D: 0
 --- !u!1 &6794611697978261840
 GameObject:
   m_ObjectHideFlags: 0
@@ -207,7 +221,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2189631944745828532, guid: 0ad6d4a477b83e9478449efd7ac3d94e, type: 3}
       propertyPath: m_Size.y
-      value: 1.52875
+      value: 2.22875
       objectReference: {fileID: 0}
     - target: {fileID: 2189631944745828532, guid: 0ad6d4a477b83e9478449efd7ac3d94e, type: 3}
       propertyPath: m_Enabled
@@ -219,7 +233,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2189631944745828532, guid: 0ad6d4a477b83e9478449efd7ac3d94e, type: 3}
       propertyPath: m_Offset.y
-      value: 0.3106246
+      value: 0.6606246
       objectReference: {fileID: 0}
     - target: {fileID: 4266823533084102781, guid: 0ad6d4a477b83e9478449efd7ac3d94e, type: 3}
       propertyPath: widthUnits

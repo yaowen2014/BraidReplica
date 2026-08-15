@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 4908612345678901234}
   - component: {fileID: 1140962428585107139}
   - component: {fileID: 1660986245051073140}
+  - component: {fileID: -8362971359767797812}
   m_Layer: 0
   m_Name: CannonBase
   m_TagString: Untagged
@@ -83,6 +84,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CannonFuseController
   fuseEffectPrefab: {fileID: 70429791129568192, guid: 54b6438e86bd52f43bdd005862ec9029, type: 3}
   fuseAnchor: {fileID: 3204974308023865687}
+--- !u!210 &-8362971359767797812
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 380997880870043319}
+  m_Enabled: 1
+  m_SortingLayerID: 5
+  m_SortingLayer: 6
+  m_SortingOrder: 0
+  m_SortAtRoot: 0
+  m_Sort3DAs2D: 0
 --- !u!1 &676415827558168154
 GameObject:
   m_ObjectHideFlags: 0

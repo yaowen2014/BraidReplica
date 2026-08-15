@@ -285,6 +285,7 @@ GameObject:
   - component: {fileID: 7966466612971951627}
   - component: {fileID: 4976115530063922851}
   - component: {fileID: 6399107291072046257}
+  - component: {fileID: 7066027822050818270}
   m_Layer: 0
   m_Name: CannonProjectile
   m_TagString: Untagged
@@ -390,6 +391,19 @@ MonoBehaviour:
   spriteRenderer: {fileID: 3759597854997329700}
   bodyCollider: {fileID: 4976115530063922851}
   body: {fileID: 7966466612971951627}
+--- !u!210 &7066027822050818270
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3343059845070079953}
+  m_Enabled: 1
+  m_SortingLayerID: 5
+  m_SortingLayer: 6
+  m_SortingOrder: 0
+  m_SortAtRoot: 0
+  m_Sort3DAs2D: 0
 --- !u!1 &3672693746312238464
 GameObject:
   m_ObjectHideFlags: 0

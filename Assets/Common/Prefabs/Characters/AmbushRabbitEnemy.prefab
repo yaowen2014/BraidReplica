@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 5568946536910558841}
   - component: {fileID: 5581592223128957155}
   - component: {fileID: 7464346978112922450}
+  - component: {fileID: 7238722515982660895}
   m_Layer: 0
   m_Name: AmbushRabbitEnemy
   m_TagString: Untagged
@@ -193,6 +194,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AmbushRabbitAnimationDriver
   ambushRabbitEnemy: {fileID: 5581592223128957155}
   animator: {fileID: 6072572682523504350}
+--- !u!210 &7238722515982660895
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1597311024321719804}
+  m_Enabled: 1
+  m_SortingLayerID: 4
+  m_SortingLayer: 5
+  m_SortingOrder: 0
+  m_SortAtRoot: 0
+  m_Sort3DAs2D: 0
 --- !u!1 &4457681473408981726
 GameObject:
   m_ObjectHideFlags: 0

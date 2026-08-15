@@ -53,6 +53,7 @@ GameObject:
   - component: {fileID: 6239021993800155987}
   - component: {fileID: 4173795733170739150}
   - component: {fileID: 4339053557253048651}
+  - component: {fileID: -674509064249137962}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -484,6 +485,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SfxSpatialProfileBinding
   profileOverride: {fileID: 0}
+--- !u!210 &-674509064249137962
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7794869654554752067}
+  m_Enabled: 1
+  m_SortingLayerID: 4
+  m_SortingLayer: 5
+  m_SortingOrder: 0
+  m_SortAtRoot: 0
+  m_Sort3DAs2D: 0
 --- !u!1 &8717292740248694218
 GameObject:
   m_ObjectHideFlags: 0
@@ -510,7 +524,7 @@ Transform:
   m_GameObject: {fileID: 8717292740248694218}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.006, y: -0.006, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

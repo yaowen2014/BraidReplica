@@ -227,6 +227,7 @@ GameObject:
   - component: {fileID: 2189631944745828532}
   - component: {fileID: 1456160859626903300}
   - component: {fileID: 4266823533084102781}
+  - component: {fileID: -5933096942294015851}
   m_Layer: 0
   m_Name: Fence
   m_TagString: Untagged
@@ -284,7 +285,7 @@ BoxCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 2.0870078, y: 2.91625}
+  m_Offset: {x: 2.0870078, y: 3.06625}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0, y: 0}
@@ -294,7 +295,7 @@ BoxCollider2D:
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 4.7140155, y: 6.7125}
+  m_Size: {x: 4.7140155, y: 7.0125}
   m_EdgeRadius: 0
 --- !u!114 &1456160859626903300
 MonoBehaviour:
@@ -342,8 +343,21 @@ MonoBehaviour:
   bodyRenderer: {fileID: 7900717582268632469}
   rightEdgeRenderer: {fileID: 6702219041195087311}
   triggerCollider: {fileID: 2189631944745828532}
-  climbZoneTopOverflow: 0.4
+  climbZoneTopOverflow: 0.7
   sortingLayerName: Default
   sortingOrder: 0
   autoPlaceRightEdge: 1
   autoUpdateColliderWidth: 1
+--- !u!210 &-5933096942294015851
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8867168304258051888}
+  m_Enabled: 1
+  m_SortingLayerID: 2
+  m_SortingLayer: 3
+  m_SortingOrder: 0
+  m_SortAtRoot: 0
+  m_Sort3DAs2D: 0
