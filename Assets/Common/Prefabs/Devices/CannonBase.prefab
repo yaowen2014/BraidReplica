@@ -65,6 +65,10 @@ MonoBehaviour:
   spawnInterval: 2
   windupDuration: 0.75
   initialSpeed: 5
+  ejectionSettings:
+    distance: 0.46
+    duration: 0.18
+    visualClearanceDistance: 0.14
   maxSpawnedEnemyCount: 1
   muzzleTransform: {fileID: 7964012395464963624}
   fuseController: {fileID: 1660986245051073140}
@@ -227,7 +231,7 @@ BoxCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 1.1166667, y: 0.98333335}
+    oldSize: {x: 0.8375, y: 0.7375}
     newSize: {x: 1, y: 1}
     adaptiveTilingThreshold: 0.5
     drawMode: 0
@@ -260,7 +264,7 @@ Transform:
   m_GameObject: {fileID: 3204974308023865686}
   serializedVersion: 2
   m_LocalRotation: {x: 0.000020417721, y: 0.0003649474, z: -0.055860087, w: 0.99843854}
-  m_LocalPosition: {x: -0.963, y: -0.537, z: -0}
+  m_LocalPosition: {x: -0.809, y: -0.516, z: -0}
   m_LocalScale: {x: 0.14, y: 0.14, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -431,7 +435,7 @@ BoxCollider2D:
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0.5, y: 0.5}
-    oldSize: {x: 1.8, y: 1}
+    oldSize: {x: 1.35, y: 0.75}
     newSize: {x: 1, y: 1}
     adaptiveTilingThreshold: 0.5
     drawMode: 0

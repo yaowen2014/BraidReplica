@@ -14,6 +14,12 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
     [SerializeField, Min(0.1f)] private float spawnInterval = 2f;
     [SerializeField, Min(0f)] private float windupDuration = 0.75f;
     [SerializeField, Min(0f)] private float projectileSpeed = 8f;
+    [SerializeField] private CannonEjectionSettings ejectionSettings = new()
+    {
+        distance = 0.42f,
+        duration = 0.14f,
+        visualClearanceDistance = 0.12f
+    };
     [SerializeField, Min(0f)] private float initialDelay;
     [SerializeField] private bool loopFire = true;
     [SerializeField] private Transform muzzleTransform;
@@ -153,6 +159,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
         spawnInterval = Mathf.Max(0.1f, spawnInterval);
         windupDuration = Mathf.Max(0f, windupDuration);
         projectileSpeed = Mathf.Max(0f, projectileSpeed);
+        ejectionSettings.Validate();
         initialDelay = Mathf.Max(0f, initialDelay);
         ResolveReferences();
     }
@@ -164,10 +171,11 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
 
         var direction = GetLaunchDirection();
         var rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg);
-        var instance = Instantiate(projectilePrefab, muzzleTransform.position, rotation);
+        var spawnPosition = CannonEjectionUtility.GetStartPosition(muzzleTransform.position, direction, ejectionSettings);
+        var instance = Instantiate(projectilePrefab, spawnPosition, rotation);
         instance.name = projectilePrefab.name;
         IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
-        instance.Initialize(transform, direction, projectileSpeed);
+        instance.BeginCannonLaunch(transform, muzzleTransform, direction, projectileSpeed, ejectionSettings);
         spawnedProjectiles.Add(instance);
         SpawnMuzzleSmoke();
         PlayFireSound();

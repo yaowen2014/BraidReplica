@@ -13,6 +13,12 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePr
     [SerializeField, Min(0.1f)] private float spawnInterval = 2f;
     [SerializeField, Min(0f)] private float windupDuration = 0.75f;
     [SerializeField] private float initialSpeed = 5f;
+    [SerializeField] private CannonEjectionSettings ejectionSettings = new()
+    {
+        distance = 0.46f,
+        duration = 0.18f,
+        visualClearanceDistance = 0.14f
+    };
     [SerializeField, Min(0)] private int maxSpawnedEnemyCount;
     [SerializeField] private Transform muzzleTransform;
     [SerializeField] private CannonFuseController fuseController;
@@ -141,6 +147,8 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePr
     {
         spawnInterval = Mathf.Max(0.1f, spawnInterval);
         windupDuration = Mathf.Clamp(windupDuration, 0f, spawnInterval);
+        initialSpeed = Mathf.Max(0f, initialSpeed);
+        ejectionSettings.Validate();
         maxSpawnedEnemyCount = Mathf.Max(0, maxSpawnedEnemyCount);
         ResolveReferences();
     }
@@ -155,11 +163,11 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePr
         CleanupSpawnedEnemies();
         DiscardHiddenFutureEnemies();
         var launchDirection = CannonFacingUtility.GetWorldRight(muzzleTransform);
-        var instance = Instantiate(enemyPrefab, muzzleTransform.position, Quaternion.identity);
+        var spawnPosition = CannonEjectionUtility.GetStartPosition(muzzleTransform.position, launchDirection, ejectionSettings);
+        var instance = Instantiate(enemyPrefab, spawnPosition, Quaternion.identity);
         instance.name = enemyPrefab.name;
         IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
-        instance.SetFacingDirection(launchDirection);
-        instance.Launch(launchDirection, initialSpeed);
+        instance.BeginCannonLaunch(muzzleTransform, launchDirection, initialSpeed, ejectionSettings);
         spawnedEnemies.Add(instance);
         spawnedEnemyTotalCount++;
         PlayFireSound();

@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 [RequireComponent(typeof(Collider2D), typeof(Rigidbody2D))]
 public sealed class CannonProjectile : MonoBehaviour, IRewindable
@@ -12,6 +13,14 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         public bool IsSpawnedInTimeline;
         public bool IsLifecyclePresent;
         public bool Simulated;
+        public bool IsCannonEjecting;
+        public bool IsBehindBarrelVisual;
+        public float EjectionElapsedTime;
+        public Vector2 EjectionStartPosition;
+        public Vector2 EjectionDirection;
+        public float EjectionDistance;
+        public float EjectionDuration;
+        public float EjectionVisualClearanceDistance;
     }
 
     [SerializeField] private Vector2 initialDirection = Vector2.right;
@@ -29,6 +38,17 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     private bool referencesInitialized;
     private bool registeredWithManager;
     private bool rewindEndSimulatedState = true;
+    private bool isCannonEjecting;
+    private bool isBehindBarrelVisual;
+    private float ejectionElapsedTime;
+    private Vector2 ejectionStartPosition;
+    private Vector2 ejectionDirection = Vector2.right;
+    private float ejectionDistance;
+    private float ejectionDuration;
+    private float ejectionVisualClearanceDistance;
+    private SpriteRenderer ejectionBarrelRenderer;
+    private SortingGroup ejectionCannonSortingGroup;
+    private readonly CannonEjectionVisualState ejectionVisualState = new();
 
     public bool IsSpawnedInTimeline => isSpawnedInTimeline;
     public bool IsActiveInTimeline => isSpawnedInTimeline && isLifecyclePresent;
@@ -89,6 +109,12 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
             return;
         }
 
+        if (isCannonEjecting)
+        {
+            AdvanceCannonEjection(Time.fixedDeltaTime);
+            return;
+        }
+
         if (!body.simulated)
         {
             ApplyRuntimeState();
@@ -96,11 +122,12 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
 
         body.linearVelocity = CurrentVelocity;
         body.angularVelocity = 0f;
+        UpdateCannonEjectionVisualClearance();
     }
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        if (!IsActiveInTimeline || other == null || other == bodyCollider || ShouldIgnoreCollider(other))
+        if (isCannonEjecting || !IsActiveInTimeline || other == null || other == bodyCollider || ShouldIgnoreCollider(other))
         {
             return;
         }
@@ -161,6 +188,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     public void Initialize(Transform ownerTransform, Vector2 direction, float speed)
     {
         EnsureReferences();
+        ClearCannonEjectionState();
         ownerRoot = ownerTransform;
         moveDirection = NormalizeDirection(direction);
         moveSpeed = Mathf.Max(0f, speed);
@@ -197,7 +225,15 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
             AngularVelocity = body.angularVelocity,
             IsSpawnedInTimeline = isSpawnedInTimeline,
             IsLifecyclePresent = isLifecyclePresent,
-            Simulated = body.simulated
+            Simulated = body.simulated,
+            IsCannonEjecting = isCannonEjecting,
+            IsBehindBarrelVisual = isBehindBarrelVisual,
+            EjectionElapsedTime = ejectionElapsedTime,
+            EjectionStartPosition = ejectionStartPosition,
+            EjectionDirection = ejectionDirection,
+            EjectionDistance = ejectionDistance,
+            EjectionDuration = ejectionDuration,
+            EjectionVisualClearanceDistance = ejectionVisualClearanceDistance
         });
     }
 
@@ -228,6 +264,57 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         ApplyRuntimeState();
     }
 
+    public void BeginCannonLaunch(
+        Transform ownerTransform,
+        Transform muzzleTransform,
+        Vector2 direction,
+        float speed,
+        CannonEjectionSettings settings)
+    {
+        EnsureReferences();
+        settings.Validate();
+        ClearCannonEjectionState();
+
+        ownerRoot = ownerTransform;
+        moveDirection = NormalizeDirection(direction);
+        moveSpeed = Mathf.Max(0f, speed);
+        isSpawnedInTimeline = true;
+        isLifecyclePresent = true;
+        transform.rotation = GetRotationForDirection(moveDirection);
+        IgnoreOwnerCollisions();
+
+        if (!settings.IsEnabled || muzzleTransform == null)
+        {
+            if (muzzleTransform != null)
+            {
+                transform.position = muzzleTransform.position;
+            }
+
+            ApplyRuntimeState();
+            body.linearVelocity = CurrentVelocity;
+            body.angularVelocity = 0f;
+            return;
+        }
+
+        ejectionDirection = moveDirection;
+        ejectionDistance = settings.distance;
+        ejectionDuration = settings.duration;
+        ejectionVisualClearanceDistance = settings.visualClearanceDistance;
+        ejectionStartPosition = CannonEjectionUtility.GetStartPosition(muzzleTransform.position, ejectionDirection, settings);
+        ejectionElapsedTime = 0f;
+        ejectionBarrelRenderer = CannonEjectionUtility.FindBarrelRenderer(muzzleTransform);
+        ejectionCannonSortingGroup = CannonEjectionUtility.FindCannonSortingGroup(muzzleTransform);
+        isCannonEjecting = true;
+        isBehindBarrelVisual = true;
+        transform.position = ejectionStartPosition;
+        body.position = ejectionStartPosition;
+        body.linearVelocity = Vector2.zero;
+        body.angularVelocity = 0f;
+        body.simulated = false;
+        bodyCollider.enabled = false;
+        ejectionVisualState.PlaceBehindBarrel(transform, ejectionCannonSortingGroup, ejectionBarrelRenderer);
+    }
+
     public void OnRewindEnd()
     {
         EnsureReferences();
@@ -242,12 +329,21 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         isSpawnedInTimeline = snapshot.IsSpawnedInTimeline;
         isLifecyclePresent = snapshot.IsLifecyclePresent;
         rewindEndSimulatedState = snapshot.Simulated;
+        isCannonEjecting = snapshot.IsCannonEjecting;
+        isBehindBarrelVisual = snapshot.IsBehindBarrelVisual;
+        ejectionElapsedTime = snapshot.EjectionElapsedTime;
+        ejectionStartPosition = snapshot.EjectionStartPosition;
+        ejectionDirection = NormalizeDirection(snapshot.EjectionDirection);
+        ejectionDistance = snapshot.EjectionDistance;
+        ejectionDuration = snapshot.EjectionDuration;
+        ejectionVisualClearanceDistance = snapshot.EjectionVisualClearanceDistance;
         if (snapshot.LinearVelocity.sqrMagnitude > 0.0001f)
         {
             moveDirection = snapshot.LinearVelocity.normalized;
         }
 
         ApplyRuntimeState();
+        ApplyCannonEjectionVisualState();
     }
 
     private void DeactivateLifecycle()
@@ -282,13 +378,13 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
 
         var shouldBeActive = IsActiveInTimeline;
         var shouldFreezeInRewind = ShouldFreezeInRewind();
-        if (!shouldBeActive || shouldFreezeInRewind)
+        if (!shouldBeActive || shouldFreezeInRewind || isCannonEjecting)
         {
             body.linearVelocity = Vector2.zero;
             body.angularVelocity = 0f;
         }
 
-        bodyCollider.enabled = shouldBeActive;
+        bodyCollider.enabled = shouldBeActive && !isCannonEjecting;
         if (visualRenderers != null)
         {
             for (var i = 0; i < visualRenderers.Length; i++)
@@ -303,6 +399,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
 
         var manager = TimeRewindManager.Instance;
         body.simulated = shouldBeActive &&
+            !isCannonEjecting &&
             rewindEndSimulatedState &&
             (manager == null || !manager.IsDeathFreezeActive) &&
             (shouldFreezeInRewind || manager == null || manager.ShouldAdvanceWorldSimulation(this));
@@ -374,6 +471,75 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
                 Physics2D.IgnoreCollision(bodyCollider, ownerCollider, true);
             }
         }
+    }
+
+    private void AdvanceCannonEjection(float deltaTime)
+    {
+        ejectionElapsedTime = Mathf.Min(ejectionDuration, ejectionElapsedTime + Mathf.Max(0f, deltaTime));
+        var ejectionPosition = CannonEjectionUtility.EvaluatePosition(
+            ejectionStartPosition,
+            ejectionDirection,
+            ejectionDistance,
+            ejectionDuration,
+            ejectionElapsedTime,
+            moveSpeed);
+        transform.position = ejectionPosition;
+        body.position = ejectionPosition;
+
+        if (ejectionElapsedTime + 0.0001f < ejectionDuration)
+        {
+            return;
+        }
+
+        var muzzlePosition = ejectionStartPosition + ejectionDirection * ejectionDistance;
+        transform.position = muzzlePosition;
+        body.position = muzzlePosition;
+        isCannonEjecting = false;
+        rewindEndSimulatedState = true;
+        ApplyRuntimeState();
+        body.linearVelocity = CurrentVelocity;
+        body.angularVelocity = 0f;
+    }
+
+    private void UpdateCannonEjectionVisualClearance()
+    {
+        if (!isBehindBarrelVisual || isCannonEjecting)
+        {
+            return;
+        }
+
+        var muzzlePosition = ejectionStartPosition + ejectionDirection * ejectionDistance;
+        var distanceBeyondMuzzle = Vector2.Dot((Vector2)transform.position - muzzlePosition, ejectionDirection);
+        if (distanceBeyondMuzzle + 0.0001f < ejectionVisualClearanceDistance)
+        {
+            return;
+        }
+
+        isBehindBarrelVisual = false;
+        ejectionVisualState.RestoreOriginalSorting();
+    }
+
+    private void ApplyCannonEjectionVisualState()
+    {
+        if (isBehindBarrelVisual)
+        {
+            ejectionVisualState.PlaceBehindBarrel(transform, ejectionCannonSortingGroup, ejectionBarrelRenderer);
+        }
+        else
+        {
+            ejectionVisualState.RestoreOriginalSorting();
+        }
+    }
+
+    private void ClearCannonEjectionState()
+    {
+        isCannonEjecting = false;
+        isBehindBarrelVisual = false;
+        ejectionElapsedTime = 0f;
+        ejectionDistance = 0f;
+        ejectionDuration = 0f;
+        ejectionVisualClearanceDistance = 0f;
+        ejectionVisualState.RestoreOriginalSorting();
     }
 
     private bool ShouldIgnoreCollider(Collider2D other)

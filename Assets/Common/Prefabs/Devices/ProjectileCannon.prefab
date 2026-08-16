@@ -103,6 +103,18 @@ PrefabInstance:
       propertyPath: m_Name
       value: ProjectileCannon
       objectReference: {fileID: 0}
+    - target: {fileID: 3204974308023865687, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -0.793
+      objectReference: {fileID: 0}
+    - target: {fileID: 3204974308023865687, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.553
+      objectReference: {fileID: 0}
+    - target: {fileID: 3204974308023865687, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0
+      objectReference: {fileID: 0}
     - target: {fileID: 8974130477347218935, guid: 0dfeb16e4bb5b8a4eb1bf669a14663a7, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -182,6 +194,10 @@ MonoBehaviour:
   spawnInterval: 2
   windupDuration: 0.55
   projectileSpeed: 8
+  ejectionSettings:
+    distance: 0.42
+    duration: 0.14
+    visualClearanceDistance: 0.12
   initialDelay: 0.4
   loopFire: 1
   muzzleTransform: {fileID: 8019434831844844407}
