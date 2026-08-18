@@ -1752,7 +1752,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private float GetMinimumWalkableGroundNormalY()
     {
-        return Mathf.Cos(maxWalkableSlopeAngle * Mathf.Deg2Rad);
+        return GroundConnectivity2D.GetMinimumGroundNormalYForSlopeAngle(maxWalkableSlopeAngle);
     }
 
     private Collider2D ResolveClimbBoundsCollider()

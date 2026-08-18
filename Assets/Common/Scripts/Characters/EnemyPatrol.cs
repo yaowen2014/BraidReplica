@@ -43,6 +43,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     [SerializeField] private float moveSpeed = 2.5f;
     [SerializeField] private float groundCheckDistance = 0.12f;
     [SerializeField] private float obstacleCheckDistance = 0.08f;
+    [SerializeField, Range(0f, 89f)] private float maxWalkableSlopeAngle = 50f;
     [SerializeField, Range(0f, 1f)] private float wallBounceSpeedRetention = 0.7f;
     [SerializeField, Min(0f)] private float minimumWallBounceHorizontalSpeed = 2.5f;
     [SerializeField, Range(0f, 1f)] private float groundBounceSpeedRetention = 0.5f;
@@ -177,7 +178,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             return;
         }
 
-        var hasGroundMovementSupport = HasGroundMovementSupport();
+        var minimumWalkableGroundNormalY = GroundConnectivity2D.GetMinimumGroundNormalYForSlopeAngle(maxWalkableSlopeAngle);
+        var hasGroundMovementSupport = HasGroundMovementSupport(minimumWalkableGroundNormalY);
         UpdateLandingSound(hasGroundMovementSupport);
         isGroundedForAnimation = hasGroundMovementSupport;
         var velocity = body.linearVelocity;
@@ -201,7 +203,12 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         if (hasGroundMovementSupport)
         {
             var traversedConnectedStepAhead = false;
-            if (IsBlockedAhead())
+            var shouldTurnForSteepSlope = IsForwardSlopeTooSteep(minimumWalkableGroundNormalY);
+            if (shouldTurnForSteepSlope)
+            {
+                SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
+            }
+            else if (IsBlockedAhead(minimumWalkableGroundNormalY))
             {
                 traversedConnectedStepAhead = TryTraverseConnectedStepAhead();
                 if (!traversedConnectedStepAhead)
@@ -210,9 +217,10 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
                 }
             }
 
-            if (!traversedConnectedStepAhead &&
+            if (!shouldTurnForSteepSlope &&
+                !traversedConnectedStepAhead &&
                 platformEdgeBehavior == PlatformEdgeBehavior.TurnBack &&
-                !HasConnectedGroundAhead())
+                !HasConnectedGroundAhead(minimumWalkableGroundNormalY))
             {
                 SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
             }
@@ -607,6 +615,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
     private void OnValidate()
     {
+        maxWalkableSlopeAngle = Mathf.Clamp(maxWalkableSlopeAngle, 0f, 89f);
         wallBounceSpeedRetention = Mathf.Clamp01(wallBounceSpeedRetention);
         minimumWallBounceHorizontalSpeed = Mathf.Max(0f, minimumWallBounceHorizontalSpeed);
         groundBounceSpeedRetention = Mathf.Clamp01(groundBounceSpeedRetention);
@@ -742,7 +751,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         }
     }
 
-    private bool HasGroundMovementSupport()
+    private bool HasGroundMovementSupport(float minimumGroundNormalY)
     {
         return GroundConnectivity2D.HasContinuousGroundSupport(
             body,
@@ -755,10 +764,11 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             obstacleCheckDistance,
             groundHits,
             supportHits,
-            ShouldIgnoreGroundHit);
+            ShouldIgnoreGroundHit,
+            minimumGroundNormalY);
     }
 
-    private bool HasConnectedGroundAhead()
+    private bool HasConnectedGroundAhead(float minimumGroundNormalY)
     {
         return GroundConnectivity2D.HasConnectedGroundAhead(
             bodyCollider,
@@ -768,7 +778,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             GetFacingSign(),
             obstacleCheckDistance,
             supportHits,
-            ShouldIgnoreGroundHit);
+            ShouldIgnoreGroundHit,
+            minimumGroundNormalY);
     }
 
     private bool TryTraverseConnectedStepAhead()
@@ -793,7 +804,12 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
     private bool IsGrounded()
     {
-        return GroundConnectivity2D.IsGrounded(bodyCollider, groundCheckDistance, groundHits, ShouldIgnoreGroundHit);
+        return GroundConnectivity2D.IsGrounded(
+            bodyCollider,
+            groundCheckDistance,
+            groundHits,
+            ShouldIgnoreGroundHit,
+            GroundConnectivity2D.GetMinimumGroundNormalYForSlopeAngle(maxWalkableSlopeAngle));
     }
 
     private bool CanApplyAirborneWallBounce(Collision2D collision)
@@ -942,7 +958,22 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             hitCollider.GetComponentInParent<KeyPickup>() != null;
     }
 
-    private bool IsBlockedAhead()
+    private bool IsForwardSlopeTooSteep(float minimumWalkableGroundNormalY)
+    {
+        return GroundConnectivity2D.TryGetForwardGroundSurfaceNormal(
+                   bodyCollider,
+                   groundCheckDistance,
+                   verticalConnectivityTolerance,
+                   verticalConnectivityProbeInset,
+                   GetFacingSign(),
+                   obstacleCheckDistance,
+                   supportHits,
+                   out var surfaceNormal,
+                   ShouldIgnoreGroundHit) &&
+            !GroundConnectivity2D.IsWalkableGroundNormal(surfaceNormal, minimumWalkableGroundNormalY);
+    }
+
+    private bool IsBlockedAhead(float minimumWalkableGroundNormalY)
     {
         if (bodyCollider == null)
         {
@@ -984,7 +1015,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
                 continue;
             }
 
-            if (Mathf.Abs(hit.normal.x) > 0.2f)
+            if (Mathf.Abs(hit.normal.x) > 0.2f &&
+                !GroundConnectivity2D.IsWalkableGroundNormal(hit.normal, minimumWalkableGroundNormalY))
             {
                 return true;
             }

@@ -11,6 +11,68 @@ public static class GroundConnectivity2D
     // remain under normal physics and slope-follow velocity control.
     private const float MinFlatStepSurfaceNormalY = 0.999f;
 
+    public static float GetMinimumGroundNormalYForSlopeAngle(float maxSlopeAngle)
+    {
+        return Mathf.Cos(Mathf.Clamp(maxSlopeAngle, 0f, 89f) * Mathf.Deg2Rad);
+    }
+
+    public static bool IsWalkableGroundNormal(Vector2 surfaceNormal, float minimumGroundNormalY)
+    {
+        return IsWalkableGroundNormal(surfaceNormal.y, minimumGroundNormalY);
+    }
+
+    public static bool TryGetForwardGroundSurfaceNormal(
+        Collider2D bodyCollider,
+        float groundCheckDistance,
+        float verticalConnectivityTolerance,
+        float probeInset,
+        int horizontalSign,
+        float forwardProbeDistance,
+        RaycastHit2D[] supportHits,
+        out Vector2 surfaceNormal,
+        Predicate<Collider2D> shouldIgnoreCollider = null)
+    {
+        surfaceNormal = Vector2.up;
+        if (bodyCollider == null || horizontalSign == 0)
+        {
+            return false;
+        }
+
+        var bounds = bodyCollider.bounds;
+        var sampleX = GetLeadingGroundSampleX(bodyCollider, horizontalSign, probeInset, forwardProbeDistance);
+        var hitCount = RaycastSupportHits(
+            bodyCollider,
+            sampleX,
+            groundCheckDistance,
+            verticalConnectivityTolerance,
+            probeInset,
+            supportHits);
+        var closestDistanceToFeet = float.PositiveInfinity;
+        var foundGroundSurface = false;
+
+        for (var i = 0; i < hitCount; i++)
+        {
+            var hit = supportHits[i];
+            if ((shouldIgnoreCollider != null && shouldIgnoreCollider(hit.collider)) ||
+                !IsWalkableGroundNormal(hit.normal.y, MinGroundNormalY))
+            {
+                continue;
+            }
+
+            var distanceToFeet = Mathf.Abs(bounds.min.y - hit.point.y);
+            if (foundGroundSurface && distanceToFeet >= closestDistanceToFeet)
+            {
+                continue;
+            }
+
+            closestDistanceToFeet = distanceToFeet;
+            surfaceNormal = hit.normal;
+            foundGroundSurface = true;
+        }
+
+        return foundGroundSurface;
+    }
+
     public static bool IsGrounded(
         Collider2D bodyCollider,
         float groundCheckDistance,
@@ -244,7 +306,8 @@ public static class GroundConnectivity2D
         int horizontalSign,
         float forwardProbeDistance,
         RaycastHit2D[] supportHits,
-        Predicate<Collider2D> shouldIgnoreCollider = null)
+        Predicate<Collider2D> shouldIgnoreCollider = null,
+        float minimumGroundNormalY = MinGroundNormalY)
     {
         if (bodyCollider == null || verticalConnectivityTolerance < 0f || horizontalSign == 0)
         {
@@ -262,7 +325,7 @@ public static class GroundConnectivity2D
                 out var currentSupportY,
                 out _,
                 shouldIgnoreCollider,
-                MinGroundNormalY) ||
+                minimumGroundNormalY) ||
             !TryGetForwardSupportSurfaceY(
                 bodyCollider,
                 bodyCollider.bounds.min.y,
@@ -275,7 +338,7 @@ public static class GroundConnectivity2D
                 out var targetSupportY,
                 out _,
                 shouldIgnoreCollider,
-                MinGroundNormalY))
+                minimumGroundNormalY))
         {
             return false;
         }
@@ -561,7 +624,7 @@ public static class GroundConnectivity2D
         return surfaceNormal.y >= MinFlatStepSurfaceNormalY;
     }
 
-    private static bool IsWalkableGroundNormal(float normalY, float minimumGroundNormalY)
+    public static bool IsWalkableGroundNormal(float normalY, float minimumGroundNormalY)
     {
         return normalY >= minimumGroundNormalY - GroundNormalTolerance;
     }

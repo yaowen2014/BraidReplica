@@ -301,8 +301,9 @@ MonoBehaviour:
   moveSpeed: 1.5
   groundCheckDistance: 0.12
   obstacleCheckDistance: 0.08
+  maxWalkableSlopeAngle: 50
   wallBounceSpeedRetention: 0.1
-  minimumWallBounceHorizontalSpeed: 1.5
+  minimumWallBounceHorizontalSpeed: 1.8
   groundBounceSpeedRetention: 0.3
   minimumGroundBounceVerticalSpeed: 0.5
   verticalConnectivityTolerance: 0.1
