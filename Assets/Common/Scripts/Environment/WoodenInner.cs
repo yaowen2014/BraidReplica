@@ -15,6 +15,7 @@ public sealed class WoodenInner : MonoBehaviour
 
     [Header("Fragment")]
     [SerializeField, Min(1)] private int fragmentWidthPixels = 80;
+    [SerializeField] private Color fragmentColor = Color.white;
 
     [Header("Horizontal Overlap (Pixels)")]
     [SerializeField, Min(0)] private int minimumHorizontalOverlapPixels = 1;
@@ -27,6 +28,7 @@ public sealed class WoodenInner : MonoBehaviour
     public int WidthPixels => widthPixels;
     public int HeightPixels => heightPixels;
     public int FragmentWidthPixels => fragmentWidthPixels;
+    public Color FragmentColor => fragmentColor;
     public int MinimumHorizontalOverlapPixels => minimumHorizontalOverlapPixels;
     public int MaximumHorizontalOverlapPixels => maximumHorizontalOverlapPixels;
     public Transform GeneratedFragmentsRoot => generatedFragmentsRoot;

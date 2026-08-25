@@ -14,6 +14,7 @@ public sealed class WoodenInnerEditor : Editor
         EditorGUILayout.PropertyField(serializedObject.FindProperty("widthPixels"), new GUIContent("Width (Pixels)"));
         EditorGUILayout.PropertyField(serializedObject.FindProperty("heightPixels"), new GUIContent("Height (Pixels)"));
         EditorGUILayout.PropertyField(serializedObject.FindProperty("fragmentWidthPixels"), new GUIContent("Fragment Width (Pixels)"));
+        EditorGUILayout.PropertyField(serializedObject.FindProperty("fragmentColor"), new GUIContent("Fragment Color"));
         EditorGUILayout.Space();
         EditorGUILayout.PropertyField(serializedObject.FindProperty("minimumHorizontalOverlapPixels"), new GUIContent("Min Horizontal Overlap (Pixels)"));
         EditorGUILayout.PropertyField(serializedObject.FindProperty("maximumHorizontalOverlapPixels"), new GUIContent("Max Horizontal Overlap (Pixels)"));
@@ -106,6 +107,7 @@ public static class WoodenInnerEditorUtility
 
             var renderer = fragment.AddComponent<SpriteRenderer>();
             renderer.sprite = sprite;
+            renderer.color = woodenInner.FragmentColor;
             renderer.sortingLayerName = "Back";
             renderer.sortingOrder = fragmentIndex;
 
