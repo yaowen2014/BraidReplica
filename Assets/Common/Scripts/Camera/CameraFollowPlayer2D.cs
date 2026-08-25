@@ -10,6 +10,12 @@ public sealed class CameraVerticalBoundaryKeyframe
 
     public float PlayerX => playerX;
     public float BottomY => bottomY;
+
+    internal void SetPosition(float newPlayerX, float newBottomY)
+    {
+        playerX = newPlayerX;
+        bottomY = newBottomY;
+    }
 }
 
 [DisallowMultipleComponent]
@@ -28,6 +34,37 @@ public sealed class CameraFollowPlayer2D : MonoBehaviour
     private PlayerController targetPlayer;
 
     public bool HasVerticalBoundaryKeyframes => verticalBoundaryKeyframes != null && verticalBoundaryKeyframes.Count > 0;
+    public int VerticalBoundaryKeyframeCount => verticalBoundaryKeyframes?.Count ?? 0;
+
+    public Vector2 GetVerticalBoundaryKeyframePosition(int index)
+    {
+        var keyframe = GetVerticalBoundaryKeyframe(index);
+        return new Vector2(keyframe.PlayerX, keyframe.BottomY);
+    }
+
+    public void SetVerticalBoundaryKeyframePosition(int index, Vector2 position)
+    {
+        var keyframe = GetVerticalBoundaryKeyframe(index);
+        keyframe.SetPosition(position.x, position.y);
+    }
+
+    public void InsertVerticalBoundaryKeyframe(int index, Vector2 position)
+    {
+        verticalBoundaryKeyframes ??= new List<CameraVerticalBoundaryKeyframe>();
+        if (index < 0 || index > verticalBoundaryKeyframes.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+
+        var keyframe = new CameraVerticalBoundaryKeyframe();
+        keyframe.SetPosition(position.x, position.y);
+        verticalBoundaryKeyframes.Insert(index, keyframe);
+    }
+
+    public void RemoveVerticalBoundaryKeyframe(int index)
+    {
+        verticalBoundaryKeyframes.RemoveAt(index);
+    }
 
     private void Awake()
     {
@@ -166,6 +203,22 @@ public sealed class CameraFollowPlayer2D : MonoBehaviour
         {
             target = player.transform;
         }
+    }
+
+    private CameraVerticalBoundaryKeyframe GetVerticalBoundaryKeyframe(int index)
+    {
+        if (verticalBoundaryKeyframes == null || index < 0 || index >= verticalBoundaryKeyframes.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+
+        var keyframe = verticalBoundaryKeyframes[index];
+        if (keyframe == null)
+        {
+            throw new InvalidOperationException($"Vertical boundary keyframe at index {index} is null.");
+        }
+
+        return keyframe;
     }
 
     private float GetHalfViewWidth()

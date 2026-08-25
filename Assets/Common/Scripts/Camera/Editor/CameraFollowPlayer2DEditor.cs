@@ -57,29 +57,27 @@ public sealed class CameraFollowPlayer2DEditor : Editor
 
     private void OnSceneGUI()
     {
-        if (targets.Length != 1)
+        if (target is not CameraFollowPlayer2D follow)
         {
             return;
         }
 
-        serializedObject.Update();
-        var keyframesProperty = serializedObject.FindProperty(KeyframesPropertyName);
-        if (keyframesProperty.arraySize == 0)
+        if (follow.VerticalBoundaryKeyframeCount == 0)
         {
             DrawEmptyState();
-            HandleInsertEvent(keyframesProperty);
+            HandleInsertEvent(follow);
             return;
         }
 
-        HandleInsertEvent(keyframesProperty);
+        HandleInsertEvent(follow);
         if (Event.current.type == EventType.Used)
         {
             return;
         }
 
-        DrawKeyframeCurve(keyframesProperty);
-        DrawKeyframeHandles(keyframesProperty);
-        HandleDeleteEvent(keyframesProperty);
+        DrawKeyframeCurve(follow);
+        DrawKeyframeHandles(follow);
+        HandleDeleteEvent(follow);
     }
 
     private int DrawKeyframeList(SerializedProperty keyframesProperty)
@@ -115,29 +113,28 @@ public sealed class CameraFollowPlayer2DEditor : Editor
         Handles.EndGUI();
     }
 
-    private void DrawKeyframeCurve(SerializedProperty keyframesProperty)
+    private void DrawKeyframeCurve(CameraFollowPlayer2D follow)
     {
-        if (keyframesProperty.arraySize < 2)
+        if (follow.VerticalBoundaryKeyframeCount < 2)
         {
             return;
         }
 
-        var points = new Vector3[keyframesProperty.arraySize];
-        for (var i = 0; i < keyframesProperty.arraySize; i++)
+        var points = new Vector3[follow.VerticalBoundaryKeyframeCount];
+        for (var i = 0; i < follow.VerticalBoundaryKeyframeCount; i++)
         {
-            points[i] = GetKeyframePosition(keyframesProperty.GetArrayElementAtIndex(i));
+            points[i] = GetKeyframePosition(follow, i);
         }
 
         Handles.color = new Color(0.2f, 0.9f, 1f, 0.9f);
         Handles.DrawAAPolyLine(4f, points);
     }
 
-    private void DrawKeyframeHandles(SerializedProperty keyframesProperty)
+    private void DrawKeyframeHandles(CameraFollowPlayer2D follow)
     {
-        for (var i = 0; i < keyframesProperty.arraySize; i++)
+        for (var i = 0; i < follow.VerticalBoundaryKeyframeCount; i++)
         {
-            var keyframeProperty = keyframesProperty.GetArrayElementAtIndex(i);
-            var position = GetKeyframePosition(keyframeProperty);
+            var position = GetKeyframePosition(follow, i);
             var handleSize = HandleUtility.GetHandleSize(position) * HandleSizeMultiplier;
             var isSelected = selectedKeyframeIndex == i;
 
@@ -158,14 +155,14 @@ public sealed class CameraFollowPlayer2DEditor : Editor
             var movedPosition = Handles.FreeMoveHandle(position, handleSize, Vector3.zero, Handles.RectangleHandleCap);
             if (EditorGUI.EndChangeCheck())
             {
-                MoveKeyframe(keyframesProperty, i, movedPosition);
+                MoveKeyframe(follow, i, movedPosition);
             }
 
             Handles.Label(position + Vector3.up * (handleSize * 1.5f), $"#{i + 1} ({position.x:F2}, {position.y:F2})  [Delete]");
         }
     }
 
-    private void HandleInsertEvent(SerializedProperty keyframesProperty)
+    private void HandleInsertEvent(CameraFollowPlayer2D follow)
     {
         var currentEvent = Event.current;
         if (currentEvent.type != EventType.MouseDown || currentEvent.button != 0 || !currentEvent.shift || currentEvent.alt)
@@ -180,13 +177,13 @@ public sealed class CameraFollowPlayer2DEditor : Editor
             return;
         }
 
-        InsertKeyframe(keyframesProperty, ray.GetPoint(distance));
+        InsertKeyframe(follow, ray.GetPoint(distance));
         currentEvent.Use();
     }
 
-    private void HandleDeleteEvent(SerializedProperty keyframesProperty)
+    private void HandleDeleteEvent(CameraFollowPlayer2D follow)
     {
-        if (selectedKeyframeIndex < 0 || selectedKeyframeIndex >= keyframesProperty.arraySize)
+        if (selectedKeyframeIndex < 0 || selectedKeyframeIndex >= follow.VerticalBoundaryKeyframeCount)
         {
             return;
         }
@@ -198,52 +195,51 @@ public sealed class CameraFollowPlayer2DEditor : Editor
             return;
         }
 
-        DeleteKeyframe(selectedKeyframeIndex);
+        DeleteKeyframe(follow, selectedKeyframeIndex);
         currentEvent.Use();
     }
 
-    private void MoveKeyframe(SerializedProperty keyframesProperty, int index, Vector3 newPosition)
+    private void MoveKeyframe(CameraFollowPlayer2D follow, int index, Vector3 newPosition)
     {
         var minimumX = index > 0
-            ? GetKeyframePosition(keyframesProperty.GetArrayElementAtIndex(index - 1)).x + MinimumKeyframeSpacing
+            ? GetKeyframePosition(follow, index - 1).x + MinimumKeyframeSpacing
             : float.NegativeInfinity;
-        var maximumX = index < keyframesProperty.arraySize - 1
-            ? GetKeyframePosition(keyframesProperty.GetArrayElementAtIndex(index + 1)).x - MinimumKeyframeSpacing
+        var maximumX = index < follow.VerticalBoundaryKeyframeCount - 1
+            ? GetKeyframePosition(follow, index + 1).x - MinimumKeyframeSpacing
             : float.PositiveInfinity;
         newPosition.x = Mathf.Clamp(newPosition.x, minimumX, maximumX);
         newPosition.z = 0f;
 
-        RecordUndo("Move Camera Vertical Boundary Keyframe");
-        SetKeyframePosition(keyframesProperty.GetArrayElementAtIndex(index), newPosition);
-        ApplyAndRecordPrefabOverrides();
+        Undo.RecordObject(follow, "Move Camera Vertical Boundary Keyframe");
+        follow.SetVerticalBoundaryKeyframePosition(index, new Vector2(newPosition.x, newPosition.y));
+        ApplyAndRecordPrefabOverride(follow);
         SceneView.RepaintAll();
     }
 
-    private void InsertKeyframe(SerializedProperty keyframesProperty, Vector3 position)
+    private void InsertKeyframe(CameraFollowPlayer2D follow, Vector3 position)
     {
         var insertIndex = 0;
-        while (insertIndex < keyframesProperty.arraySize &&
-               GetKeyframePosition(keyframesProperty.GetArrayElementAtIndex(insertIndex)).x < position.x)
+        while (insertIndex < follow.VerticalBoundaryKeyframeCount &&
+               GetKeyframePosition(follow, insertIndex).x < position.x)
         {
             insertIndex++;
         }
 
         var previousX = insertIndex > 0
-            ? GetKeyframePosition(keyframesProperty.GetArrayElementAtIndex(insertIndex - 1)).x
+            ? GetKeyframePosition(follow, insertIndex - 1).x
             : float.NegativeInfinity;
-        var nextX = insertIndex < keyframesProperty.arraySize
-            ? GetKeyframePosition(keyframesProperty.GetArrayElementAtIndex(insertIndex)).x
+        var nextX = insertIndex < follow.VerticalBoundaryKeyframeCount
+            ? GetKeyframePosition(follow, insertIndex).x
             : float.PositiveInfinity;
         if (position.x <= previousX + MinimumKeyframeSpacing || position.x >= nextX - MinimumKeyframeSpacing)
         {
             return;
         }
 
-        RecordUndo("Add Camera Vertical Boundary Keyframe");
-        keyframesProperty.InsertArrayElementAtIndex(insertIndex);
-        SetKeyframePosition(keyframesProperty.GetArrayElementAtIndex(insertIndex), position);
+        Undo.RecordObject(follow, "Add Camera Vertical Boundary Keyframe");
+        follow.InsertVerticalBoundaryKeyframe(insertIndex, new Vector2(position.x, position.y));
         selectedKeyframeIndex = insertIndex;
-        ApplyAndRecordPrefabOverrides();
+        ApplyAndRecordPrefabOverride(follow);
         SceneView.RepaintAll();
     }
 
@@ -278,6 +274,22 @@ public sealed class CameraFollowPlayer2DEditor : Editor
             ? -1
             : Mathf.Clamp(index, 0, keyframesProperty.arraySize - 1);
         ApplyAndRecordPrefabOverrides();
+        SceneView.RepaintAll();
+    }
+
+    private void DeleteKeyframe(CameraFollowPlayer2D follow, int index)
+    {
+        if (index < 0 || index >= follow.VerticalBoundaryKeyframeCount)
+        {
+            return;
+        }
+
+        Undo.RecordObject(follow, "Delete Camera Vertical Boundary Keyframe");
+        follow.RemoveVerticalBoundaryKeyframe(index);
+        selectedKeyframeIndex = follow.VerticalBoundaryKeyframeCount == 0
+            ? -1
+            : Mathf.Clamp(index, 0, follow.VerticalBoundaryKeyframeCount - 1);
+        ApplyAndRecordPrefabOverride(follow);
         SceneView.RepaintAll();
     }
 
@@ -325,6 +337,18 @@ public sealed class CameraFollowPlayer2DEditor : Editor
             PrefabUtility.RecordPrefabInstancePropertyModifications(follow);
             EditorUtility.SetDirty(follow);
         }
+    }
+
+    private static void ApplyAndRecordPrefabOverride(CameraFollowPlayer2D follow)
+    {
+        PrefabUtility.RecordPrefabInstancePropertyModifications(follow);
+        EditorUtility.SetDirty(follow);
+    }
+
+    private static Vector3 GetKeyframePosition(CameraFollowPlayer2D follow, int index)
+    {
+        var position = follow.GetVerticalBoundaryKeyframePosition(index);
+        return new Vector3(position.x, position.y, 0f);
     }
 
     private static Vector3 GetKeyframePosition(SerializedProperty keyframeProperty)

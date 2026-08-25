@@ -51,6 +51,33 @@ public sealed class CameraFollowPlayer2DVerticalBoundaryTests
         }
     }
 
+    [Test]
+    public void SceneEditingKeyframeApiInsertsMovesAndRemovesKeyframes()
+    {
+        var cameraObject = new GameObject("Camera Follow Test");
+        try
+        {
+            var follow = cameraObject.AddComponent<CameraFollowPlayer2D>();
+
+            follow.InsertVerticalBoundaryKeyframe(0, new Vector2(10f, -2f));
+            follow.InsertVerticalBoundaryKeyframe(0, new Vector2(0f, 1f));
+            follow.SetVerticalBoundaryKeyframePosition(1, new Vector2(12f, -4f));
+
+            Assert.That(follow.VerticalBoundaryKeyframeCount, Is.EqualTo(2));
+            Assert.That(follow.GetVerticalBoundaryKeyframePosition(0), Is.EqualTo(new Vector2(0f, 1f)));
+            Assert.That(follow.GetVerticalBoundaryKeyframePosition(1), Is.EqualTo(new Vector2(12f, -4f)));
+
+            follow.RemoveVerticalBoundaryKeyframe(0);
+
+            Assert.That(follow.VerticalBoundaryKeyframeCount, Is.EqualTo(1));
+            Assert.That(follow.GetVerticalBoundaryKeyframePosition(0), Is.EqualTo(new Vector2(12f, -4f)));
+        }
+        finally
+        {
+            Object.DestroyImmediate(cameraObject);
+        }
+    }
+
     private static void ConfigureKeyframes(CameraFollowPlayer2D follow)
     {
         var serializedFollow = new SerializedObject(follow);
