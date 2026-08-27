@@ -136,7 +136,14 @@ public static class KC038AmbushRabbitEnemyBuilder
 
     private static GameObject BuildOrRebuildPrefab(RuntimeAnimatorController controller)
     {
+        var enemyLayer = LayerMask.NameToLayer("Enemy");
+        if (enemyLayer < 0)
+        {
+            throw new System.InvalidOperationException("The Enemy layer is required to build AmbushRabbitEnemy.");
+        }
+
         var root = new GameObject("AmbushRabbitEnemy");
+        root.layer = enemyLayer;
         var rootTransform = root.transform;
 
         var body = root.AddComponent<Rigidbody2D>();
@@ -158,6 +165,7 @@ public static class KC038AmbushRabbitEnemyBuilder
         var animationDriver = root.AddComponent<AmbushRabbitAnimationDriver>();
 
         var visual = new GameObject("Visual");
+        visual.layer = root.layer;
         visual.transform.SetParent(rootTransform, false);
         visual.transform.localPosition = new Vector3(0f, 0f, 0f);
         var visualRenderer = visual.AddComponent<SpriteRenderer>();
@@ -165,6 +173,7 @@ public static class KC038AmbushRabbitEnemyBuilder
         visualRenderer.sortingOrder = 2;
 
         var detectionZone = new GameObject("DetectionZone");
+        detectionZone.layer = root.layer;
         detectionZone.transform.SetParent(rootTransform, false);
         detectionZone.transform.localPosition = Vector3.zero;
         var detectionCollider = detectionZone.AddComponent<CircleCollider2D>();
