@@ -627,8 +627,8 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
             return;
         }
 
-        body.linearVelocity = Vector2.zero;
-        body.angularVelocity = 0f;
+        // The rewind step has just restored the historical velocities. Keep them while
+        // physics is paused so releasing rewind resumes from the selected frame.
         body.simulated = false;
     }
 
