@@ -259,6 +259,8 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
                 }
                 break;
         }
+
+        ApplyGroundedStationaryGravityState();
     }
 
     public override void Die()
@@ -618,6 +620,31 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
         }
 
         ApplyFacingVisual();
+    }
+
+    private void ApplyGroundedStationaryGravityState()
+    {
+        if (body == null || currentState == State.Hidden || currentState == State.Activating)
+        {
+            return;
+        }
+
+        var shouldPreventSlopeSlide = IsGroundedStationaryState() && HasGroundSupport();
+        body.gravityScale = shouldPreventSlopeSlide ? 0f : activeGravityScale;
+        if (!shouldPreventSlopeSlide)
+        {
+            return;
+        }
+
+        body.linearVelocity = Vector2.zero;
+        body.angularVelocity = 0f;
+    }
+
+    private bool IsGroundedStationaryState()
+    {
+        return currentState == State.ActiveIdle ||
+               currentState == State.AttackWindup ||
+               currentState == State.AttackRecovery;
     }
 
     private void ApplyTimeControlPauseState()

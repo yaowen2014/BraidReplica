@@ -20,6 +20,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     {
         public Vector2 LinearVelocity;
         public float AngularVelocity;
+        public float GravityScale;
         public bool Simulated;
         public HorizontalDirection FacingDirection;
         public bool IsPresentInTimeline;
@@ -226,6 +227,20 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             }
 
             velocity.x = moveSpeed * GetFacingSign() + GetPlatformCompensationVelocityX();
+            if (TryGetGroundSurfaceNormal(minimumWalkableGroundNormalY, out var groundNormal))
+            {
+                velocity.y = velocity.x * -groundNormal.x / groundNormal.y;
+            }
+            else
+            {
+                velocity.y = 0f;
+            }
+
+            body.gravityScale = 0f;
+        }
+        else
+        {
+            body.gravityScale = defaultGravityScale;
         }
 
         body.linearVelocity = velocity;
@@ -478,6 +493,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         {
             LinearVelocity = body.linearVelocity,
             AngularVelocity = body.angularVelocity,
+            GravityScale = body.gravityScale,
             Simulated = body.simulated,
             FacingDirection = facingDirection,
             IsPresentInTimeline = isPresentInTimeline,
@@ -525,6 +541,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     {
         body.linearVelocity = snapshot.LinearVelocity;
         body.angularVelocity = snapshot.AngularVelocity;
+        body.gravityScale = snapshot.GravityScale;
         rewindEndSimulatedState = snapshot.Simulated;
         rewindEndLinearVelocity = snapshot.LinearVelocity;
         rewindEndAngularVelocity = snapshot.AngularVelocity;
@@ -544,7 +561,6 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         ejectionDuration = snapshot.EjectionDuration;
         ejectionVisualClearanceDistance = snapshot.EjectionVisualClearanceDistance;
         ejectionInitialSpeed = snapshot.EjectionInitialSpeed;
-        body.gravityScale = defaultGravityScale;
         hadGroundMovementSupportLastFrame = snapshot.IsGroundedForAnimation;
         SetLandingGroundStateWithoutSound(snapshot.IsGroundedForAnimation);
         ApplyFacingVisual();
@@ -749,6 +765,39 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         {
             buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
         }
+    }
+
+    private bool TryGetGroundSurfaceNormal(float minimumGroundNormalY, out Vector2 surfaceNormal)
+    {
+        surfaceNormal = Vector2.up;
+        if (bodyCollider == null || !bodyCollider.enabled)
+        {
+            return false;
+        }
+
+        var hitCount = bodyCollider.Cast(
+            Vector2.down,
+            new ContactFilter2D { useTriggers = false },
+            groundHits,
+            groundCheckDistance);
+        var bestNormalY = minimumGroundNormalY;
+        var foundGroundNormal = false;
+        for (var i = 0; i < hitCount; i++)
+        {
+            var hit = groundHits[i];
+            if (ShouldIgnoreGroundHit(hit.collider) ||
+                !GroundConnectivity2D.IsWalkableGroundNormal(hit.normal, minimumGroundNormalY) ||
+                (foundGroundNormal && hit.normal.y <= bestNormalY))
+            {
+                continue;
+            }
+
+            bestNormalY = hit.normal.y;
+            surfaceNormal = hit.normal;
+            foundGroundNormal = true;
+        }
+
+        return foundGroundNormal;
     }
 
     private bool HasGroundMovementSupport(float minimumGroundNormalY)
