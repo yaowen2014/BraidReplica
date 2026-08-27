@@ -48,6 +48,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
         public State CurrentState;
         public float StateElapsed;
         public float AttackCooldownRemaining;
+        public float GroundedDecisionLockRemaining;
         public FacingDirection FacingDirection;
         public bool HasLeftGroundSinceJumpStart;
         public int GroundJumpAnimationReplayVersion;
@@ -74,7 +75,8 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     [SerializeField, Min(0f)] private float attackCooldown = 0.55f;
     [SerializeField, Min(0f)] private float groundCheckDistance = 0.12f;
     [SerializeField, Min(0f)] private float groundedContactBottomTolerance = 0.05f;
-    [SerializeField] private float landingMinVerticalSpeed = -0.1f;
+    [SerializeField, Min(0f)] private float groundedJumpExitGraceTime = 0.05f;
+    [SerializeField, Min(0f)] private float groundedDecisionLockDuration = 0.1f;
     [SerializeField] private bool enableGroundingDebugLogs;
     [SerializeField, Min(0f)] private float deathLaunchHorizontalSpeed = 2f;
     [SerializeField, Min(0f)] private float deathLaunchVerticalSpeed = 4.5f;
@@ -94,6 +96,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     private State currentState = State.Hidden;
     private float stateElapsed;
     private float attackCooldownRemaining;
+    private float groundedDecisionLockRemaining;
     private FacingDirection facingDirection = FacingDirection.Right;
     private bool hasLeftGroundSinceJumpStart;
     private int groundJumpAnimationReplayVersion;
@@ -106,6 +109,12 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     public VisualState CurrentVisualState => MapVisualState(currentState);
     public FacingDirection CurrentFacingDirection => facingDirection;
     public int GroundJumpAnimationReplayVersion => groundJumpAnimationReplayVersion;
+    public bool IsGroundedForDebug => IsGrounded();
+    public bool HasGroundSupportForDebug => HasGroundSupport();
+    public bool HasLeftGroundSinceJumpStartForDebug => hasLeftGroundSinceJumpStart;
+    public float HorizontalVelocityForDebug => body != null ? body.linearVelocity.x : 0f;
+    public float VerticalVelocityForDebug => body != null ? body.linearVelocity.y : 0f;
+    public float GroundedDecisionLockRemainingForDebug => groundedDecisionLockRemaining;
 
     public override bool MatchesInteractionCollider(Collider2D collider)
     {
@@ -116,6 +125,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     private void Awake()
     {
         EnsureReferences();
+        EnsureDebugDisplay();
         EnsureBuffer();
         ApplyDetectionRadius();
         ApplyFacingVisual();
@@ -152,6 +162,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
         currentState = State.Hidden;
         stateElapsed = 0f;
         attackCooldownRemaining = 0f;
+        groundedDecisionLockRemaining = 0f;
         facingDirection = FacingDirection.Right;
         ConfigureRuntimeState(resetVelocity: true);
     }
@@ -190,6 +201,11 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
             attackCooldownRemaining = Mathf.Max(0f, attackCooldownRemaining - Time.fixedDeltaTime);
         }
 
+        if (groundedDecisionLockRemaining > 0f)
+        {
+            groundedDecisionLockRemaining = Mathf.Max(0f, groundedDecisionLockRemaining - Time.fixedDeltaTime);
+        }
+
         if (IsDead)
         {
             return;
@@ -220,7 +236,10 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
                 if (HasGroundSupport())
                 {
                     StopHorizontalMotion();
-                    EvaluateActiveGroundedDecision();
+                    if (groundedDecisionLockRemaining <= 0f)
+                    {
+                        EvaluateActiveGroundedDecision();
+                    }
                 }
                 break;
 
@@ -229,8 +248,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
                 UpdateJumpAirborneState();
                 if (CanExitJumpStateOnLanding())
                 {
-                    StopHorizontalMotion();
-                    ResolveGroundedBehaviour();
+                    LandNormalJump();
                 }
                 break;
 
@@ -303,6 +321,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
             CurrentState = currentState,
             StateElapsed = stateElapsed,
             AttackCooldownRemaining = attackCooldownRemaining,
+            GroundedDecisionLockRemaining = groundedDecisionLockRemaining,
             FacingDirection = facingDirection,
             HasLeftGroundSinceJumpStart = hasLeftGroundSinceJumpStart,
             GroundJumpAnimationReplayVersion = groundJumpAnimationReplayVersion,
@@ -355,6 +374,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
         currentState = snapshot.CurrentState;
         stateElapsed = snapshot.StateElapsed;
         attackCooldownRemaining = snapshot.AttackCooldownRemaining;
+        groundedDecisionLockRemaining = snapshot.GroundedDecisionLockRemaining;
         facingDirection = snapshot.FacingDirection;
         hasLeftGroundSinceJumpStart = snapshot.HasLeftGroundSinceJumpStart;
         groundJumpAnimationReplayVersion = snapshot.GroundJumpAnimationReplayVersion;
@@ -422,6 +442,16 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
                                 bodyCollider != null &&
                                 spriteRenderer != null &&
                                 detectionZone != null;
+    }
+
+    private void EnsureDebugDisplay()
+    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (Application.isPlaying && GetComponent<AmbushRabbitDebugDisplay>() == null)
+        {
+            gameObject.AddComponent<AmbushRabbitDebugDisplay>();
+        }
+#endif
     }
 
     private void EnsureBuffer()
@@ -530,6 +560,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
         currentState = nextState;
         stateElapsed = 0f;
         hasLeftGroundSinceJumpStart = false;
+        groundedDecisionLockRemaining = 0f;
         ConfigureRuntimeState(resetVelocity);
     }
 
@@ -540,7 +571,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
             return;
         }
 
-        if (!HasGroundSupport())
+        if (!IsGrounded())
         {
             hasLeftGroundSinceJumpStart = true;
         }
@@ -548,19 +579,27 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
 
     private bool CanExitJumpStateOnLanding()
     {
-        if (!hasLeftGroundSinceJumpStart || body == null)
+        if (body == null || !TryGetGroundContact(out var groundContact))
         {
             return false;
         }
 
-        var isGrounded = IsGrounded();
-        var canExit = isGrounded && body.linearVelocity.y >= landingMinVerticalSpeed;
+        var canExit = hasLeftGroundSinceJumpStart ||
+                      (stateElapsed >= groundedJumpExitGraceTime &&
+                       Vector2.Dot(body.linearVelocity, GetGroundNormal(groundContact)) <= 0.01f);
         if (canExit)
         {
             LogLandingDecision();
         }
 
         return canExit;
+    }
+
+    private void LandNormalJump()
+    {
+        StopHorizontalMotion();
+        EnterState(State.ActiveIdle, resetVelocity: true);
+        groundedDecisionLockRemaining = groundedDecisionLockDuration;
     }
 
     private void ConfigureRuntimeState(bool resetVelocity)
@@ -629,7 +668,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
             return;
         }
 
-        var shouldPreventSlopeSlide = IsGroundedStationaryState() && HasGroundSupport();
+        var shouldPreventSlopeSlide = IsGroundedStationaryState() && IsGrounded();
         body.gravityScale = shouldPreventSlopeSlide ? 0f : activeGravityScale;
         if (!shouldPreventSlopeSlide)
         {
@@ -705,6 +744,12 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
 
     private bool IsGrounded()
     {
+        return TryGetGroundContact(out _);
+    }
+
+    private bool TryGetGroundContact(out ContactPoint2D groundContact)
+    {
+        groundContact = default;
         if (body == null || bodyCollider == null)
         {
             return false;
@@ -737,10 +782,17 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
                 continue;
             }
 
+            groundContact = contact;
             return true;
         }
 
         return false;
+    }
+
+    private static Vector2 GetGroundNormal(ContactPoint2D contact)
+    {
+        var groundNormal = contact.normal;
+        return groundNormal.y >= 0f ? groundNormal : -groundNormal;
     }
 
     private bool TryGetClosestGroundSupportDistance(out float closestDistance)

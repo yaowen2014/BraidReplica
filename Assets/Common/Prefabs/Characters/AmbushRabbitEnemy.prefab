@@ -101,8 +101,8 @@ CircleCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: 0.008741081, y: -0.08293596}
-  m_Radius: 0.183848
+  m_Offset: {x: 0.09229502, y: -0.08293596}
+  m_Radius: 0.1773873
 --- !u!95 &6072572682523504350
 Animator:
   serializedVersion: 7
@@ -155,22 +155,23 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AmbushRabbitEnemy
   detectionRadius: 2.4
   activateAnimationDuration: 0.65
-  verticalDistanceThreshold: 1.5
+  verticalDistanceThreshold: 4
   horizontalAlignThreshold: 0.55
   attackVerticalThreshold: 1.25
-  attackHorizontalThreshold: 1.35
+  attackHorizontalThreshold: 2.5
   horizontalJumpVelocityX: 2
   horizontalJumpVelocityY: 2
   smallJumpVelocityX: 0.6
   smallJumpVelocityY: 2
-  attackJumpVelocityX: 5.1
-  attackJumpVelocityY: 4.6
+  attackJumpVelocityX: 3.5
+  attackJumpVelocityY: 4.5
   attackPreDelay: 0.35
   attackRecoveryTime: 0.45
   attackCooldown: 0.55
   groundCheckDistance: 0.12
   groundedContactBottomTolerance: 0.05
-  landingMinVerticalSpeed: -0.1
+  groundedJumpExitGraceTime: 0.05
+  groundedDecisionLockDuration: 0.1
   enableGroundingDebugLogs: 0
   deathLaunchHorizontalSpeed: 2
   deathLaunchVerticalSpeed: 4.5

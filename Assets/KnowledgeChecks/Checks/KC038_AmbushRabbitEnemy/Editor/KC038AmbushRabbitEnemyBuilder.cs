@@ -189,7 +189,8 @@ public static class KC038AmbushRabbitEnemyBuilder
         rabbitSerialized.FindProperty("attackCooldown").floatValue = 0.55f;
         rabbitSerialized.FindProperty("groundCheckDistance").floatValue = 0.12f;
         rabbitSerialized.FindProperty("groundedContactBottomTolerance").floatValue = 0.05f;
-        rabbitSerialized.FindProperty("landingMinVerticalSpeed").floatValue = -0.1f;
+        rabbitSerialized.FindProperty("groundedJumpExitGraceTime").floatValue = 0.05f;
+        rabbitSerialized.FindProperty("groundedDecisionLockDuration").floatValue = 0.1f;
         rabbitSerialized.FindProperty("enableGroundingDebugLogs").boolValue = false;
         rabbitSerialized.FindProperty("deathLaunchHorizontalSpeed").floatValue = 2f;
         rabbitSerialized.FindProperty("deathLaunchVerticalSpeed").floatValue = 4.5f;
