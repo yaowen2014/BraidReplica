@@ -29,6 +29,10 @@ public sealed class CloudBackdropAnimator : MonoBehaviour
         public Vector2 spawnMax;
         public FloatRange lifetimeRange = new FloatRange(4f, 6f);
         public FloatRange eventScaleRange = new FloatRange(1f, 1.4f);
+        [Tooltip("Multiplier applied to the whole cloud event at the start of its lifetime.")]
+        [Min(0f)] public float startScaleMultiplier = 0.72f;
+        [Tooltip("Multiplier applied to the whole cloud event at the end of its lifetime.")]
+        [Min(0f)] public float endScaleMultiplier = 1.18f;
         public FloatRange peakAlphaRange = new FloatRange(0.3f, 0.5f);
         [Min(0f)] public float driftDistance = 0.25f;
         [Min(0f)] public float wobbleAmplitude = 0.06f;
@@ -174,15 +178,18 @@ public sealed class CloudBackdropAnimator : MonoBehaviour
         var fadeIn = Smooth01(normalizedAge / 0.17f);
         var fadeOut = 1f - Smooth01((normalizedAge - 0.74f) / 0.26f);
         var envelope = fadeIn * Mathf.Clamp01(fadeOut);
-        var expansion = Mathf.Lerp(0.7f, 1.18f, Smooth01(normalizedAge / 0.72f));
         var time = Time.time;
         var band = cloudEvent.band;
+        var growthMultiplier = Mathf.Lerp(
+            Mathf.Max(0f, band.startScaleMultiplier),
+            Mathf.Max(0f, band.endScaleMultiplier),
+            normalizedAge);
         var rootWobble = new Vector2(
             (Mathf.PerlinNoise(cloudEvent.phase, time * 0.12f) - 0.5f) * 2f,
             (Mathf.PerlinNoise(cloudEvent.phase + 17f, time * 0.12f) - 0.5f) * 2f) * band.wobbleAmplitude;
 
         cloudEvent.root.localPosition = cloudEvent.startPosition + (cloudEvent.drift * normalizedAge) + rootWobble;
-        cloudEvent.root.localScale = Vector3.one * (cloudEvent.eventScale * expansion);
+        cloudEvent.root.localScale = Vector3.one * (cloudEvent.eventScale * growthMultiplier);
 
         for (var pieceIndex = 0; pieceIndex < cloudEvent.pieces.Length; pieceIndex++)
         {
