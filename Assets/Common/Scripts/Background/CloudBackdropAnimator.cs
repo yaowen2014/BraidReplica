@@ -22,7 +22,7 @@ public sealed class CloudBackdropAnimator : MonoBehaviour
     public sealed class CloudBand
     {
         public string bandName = "CloudBand";
-        public Sprite[] sprites = Array.Empty<Sprite>();
+        public CloudSkin skin;
         [Min(1)] public int eventCount = 1;
         [Min(1)] public int piecesPerEvent = 3;
         public Vector2 spawnMin;
@@ -39,6 +39,8 @@ public sealed class CloudBackdropAnimator : MonoBehaviour
         [Min(0f)] public float pieceSpreadX = 0.9f;
         [Min(0f)] public float pieceSpreadY = 0.45f;
         public int sortingOrder = -86;
+
+        public Sprite[] Sprites => skin == null ? Array.Empty<Sprite>() : skin.Sprites;
     }
 
     private sealed class CloudEvent
@@ -63,6 +65,13 @@ public sealed class CloudBackdropAnimator : MonoBehaviour
 
     private readonly List<CloudEvent> events = new List<CloudEvent>();
     private System.Random random;
+
+    public int BandCount => bands == null ? 0 : bands.Length;
+
+    public CloudBand GetBand(int index)
+    {
+        return index >= 0 && index < BandCount ? bands[index] : null;
+    }
 
     private void Awake()
     {
@@ -98,8 +107,13 @@ public sealed class CloudBackdropAnimator : MonoBehaviour
         for (var bandIndex = 0; bandIndex < bands.Length; bandIndex++)
         {
             var band = bands[bandIndex];
-            if (band == null || band.sprites == null || band.sprites.Length == 0)
+            if (band == null || band.Sprites.Length == 0)
             {
+                if (band != null)
+                {
+                    Debug.LogWarning($"[{nameof(CloudBackdropAnimator)}] Cloud Band '{band.bandName}' has no valid Cloud Skin and will be skipped.", this);
+                }
+
                 continue;
             }
 
@@ -138,6 +152,7 @@ public sealed class CloudBackdropAnimator : MonoBehaviour
     private void ResetEvent(CloudEvent cloudEvent, float initialNormalizedAge)
     {
         var band = cloudEvent.band;
+        var sprites = band.Sprites;
         cloudEvent.lifetime = NextRange(band.lifetimeRange, 4f);
         cloudEvent.age = Mathf.Clamp01(initialNormalizedAge) * cloudEvent.lifetime;
         cloudEvent.peakAlpha = Mathf.Clamp01(NextRange(band.peakAlphaRange, 0.4f));
@@ -153,7 +168,7 @@ public sealed class CloudBackdropAnimator : MonoBehaviour
         for (var pieceIndex = 0; pieceIndex < cloudEvent.pieces.Length; pieceIndex++)
         {
             var renderer = cloudEvent.pieces[pieceIndex];
-            renderer.sprite = band.sprites[random.Next(band.sprites.Length)];
+            renderer.sprite = sprites[random.Next(sprites.Length)];
             renderer.flipX = random.Next(0, 2) == 0;
             renderer.sortingOrder = band.sortingOrder;
 
