@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &8665562819238754454
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5877264015293772587}
+  - component: {fileID: 8139898471207970376}
+  m_Layer: 0
+  m_Name: CloudBand_EdgeBankLeft
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5877264015293772587
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8665562819238754454}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &8139898471207970376
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8665562819238754454}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 70507d0f4afe5cf4abb8068bae9795d6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CloudBand
+  bandName: EdgeBankLeft
+  skin: {fileID: 11400000, guid: c8c9f105fd32e914cbdaa34854698599, type: 2}
+  baseRandomSeed: 32031
+  deriveSeedFromInstance: 1
+  eventCount: 230
+  piecesPerEvent: 4
+  spawnMin: {x: -8.564812, y: -4.096902}
+  spawnMax: {x: -7.546792, y: 2.3665555}
+  lifetimeRange:
+    min: 15
+    max: 16
+  eventScaleRange:
+    min: 0.4
+    max: 0.6
+  startScaleMultiplier: 0.72
+  endScaleMultiplier: 1.18
+  peakAlphaRange:
+    min: 1
+    max: 1
+  driftDistance: 0.2
+  wobbleAmplitude: 0.07
+  pieceSpreadX: 0.7
+  pieceSpreadY: 0.38
+  sortingOrder: -85
