@@ -357,6 +357,8 @@ public static class SceneFlowCatalogValidator
         IReadOnlyDictionary<string, Scene> scenesByMapId,
         List<SceneFlowValidationMessage> messages)
     {
+        ValidateGeneratedSourceDoorId(messages, catalog, sourceMap, door);
+
         if (string.IsNullOrWhiteSpace(door.TargetMapId))
         {
             AddError(messages, $"LevelDoor '{door.name}' in map '{sourceMap.MapId}' still uses legacy targetLevel '{door.TargetLevel}'. Migrate it to targetMapId.");
@@ -368,6 +370,8 @@ public static class SceneFlowCatalogValidator
             AddError(messages, $"LevelDoor '{door.name}' in map '{sourceMap.MapId}' references unknown targetMapId '{door.TargetMapId}'.");
             return;
         }
+
+        ValidateGeneratedDoorId(messages, door, targetMap.MapId, door.TargetDoorRole, door.TargetDoorId, "targetDoorId");
 
         if (!SceneFlowNavigation.TryValidateTransition(sourceMap, targetMap, SceneFlowEntryReason.Door, out var error))
         {
@@ -387,6 +391,68 @@ public static class SceneFlowCatalogValidator
             AddError(messages,
                 $"LevelDoor '{door.name}' in map '{sourceMap.MapId}' targets doorId '{door.TargetDoorId}', " +
                 $"but that door does not exist in target map '{targetMap.MapId}'.");
+        }
+    }
+
+    private static void ValidateGeneratedDoorId(
+        List<SceneFlowValidationMessage> messages,
+        LevelDoor door,
+        string mapId,
+        DoorEndpointRole role,
+        string configuredId,
+        string fieldName)
+    {
+        if (role == DoorEndpointRole.Custom)
+        {
+            return;
+        }
+
+        if (!LevelDoor.TryGetGeneratedDoorId(mapId, role, out var expectedId))
+        {
+            AddError(messages,
+                $"LevelDoor '{door.name}' has unsupported {fieldName} role '{role}'. Use Custom, Entry, or Exit.");
+            return;
+        }
+
+        if (!string.Equals(configuredId?.Trim(), expectedId, StringComparison.Ordinal))
+        {
+            AddError(messages,
+                $"LevelDoor '{door.name}' has {fieldName} '{configuredId}', but role '{role}' in map '{mapId}' requires '{expectedId}'.");
+        }
+    }
+
+    private static void ValidateGeneratedSourceDoorId(
+        List<SceneFlowValidationMessage> messages,
+        SceneFlowCatalog catalog,
+        MapDefinition sourceMap,
+        LevelDoor door)
+    {
+        var kind = DoorIdGenerationPolicy.GetKind(door);
+        if (kind == DoorIdGenerationKind.Custom)
+        {
+            return;
+        }
+
+        if (kind == DoorIdGenerationKind.LevelEntryDoor && door.DoorRole != DoorEndpointRole.Entry)
+        {
+            AddError(messages,
+                $"LevelEntryDoor '{door.name}' must use Door Purpose Entry, but is configured as '{door.DoorRole}'.");
+        }
+
+        if (!DoorIdGenerationPolicy.TryGetGeneratedDoorId(door, catalog, sourceMap, out var expectedId, out var error))
+        {
+            if (!string.IsNullOrWhiteSpace(error))
+            {
+                AddError(messages, $"LevelDoor '{door.name}' cannot generate its Door ID: {error}");
+            }
+
+            return;
+        }
+
+        if (!string.Equals(door.DoorId?.Trim(), expectedId, StringComparison.Ordinal))
+        {
+            AddError(messages,
+                $"LevelDoor '{door.name}' has doorId '{door.DoorId}', but its {DoorIdGenerationPolicy.GetDisplayName(kind)} rule requires '{expectedId}'.");
         }
     }
 

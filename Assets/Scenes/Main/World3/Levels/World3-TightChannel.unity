@@ -6297,6 +6297,10 @@ PrefabInstance:
       propertyPath: isDefaultEntry
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: targetDoorRole
+      value: 2
+      objectReference: {fileID: 0}
     - target: {fileID: 8105842382496925896, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: m_LocalPosition.x
       value: -3.53
@@ -42550,12 +42554,20 @@ PrefabInstance:
       value: world3_tight_channel_exit
       objectReference: {fileID: 0}
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: doorRole
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: targetMapId
       value: world3_ireservable
       objectReference: {fileID: 0}
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: targetDoorId
       value: world3_ireservable_entry
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: targetDoorRole
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8105842382496925896, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: m_LocalPosition.x

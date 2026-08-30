@@ -2260,6 +2260,7 @@ MonoBehaviour:
   target: {fileID: 1826605761}
   leftBoundaryX: -16
   rightBoundaryX: 35
+  verticalBoundaryKeyframes: []
 --- !u!81 &451610426
 AudioListener:
   m_ObjectHideFlags: 0
@@ -6664,6 +6665,10 @@ PrefabInstance:
       value: world2_the_cloud_bridge_entry
       objectReference: {fileID: 0}
     - target: {fileID: 7994222115721945866, guid: a6d3086f9ad13854cbd7e4019e2fb3c4, type: 3}
+      propertyPath: doorRole
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7994222115721945866, guid: a6d3086f9ad13854cbd7e4019e2fb3c4, type: 3}
       propertyPath: targetMapId
       value: world2_entry
       objectReference: {fileID: 0}
@@ -9876,6 +9881,10 @@ PrefabInstance:
       value: world2_the_cloud_bridge_exit
       objectReference: {fileID: 0}
     - target: {fileID: 7994222115721945866, guid: a6d3086f9ad13854cbd7e4019e2fb3c4, type: 3}
+      propertyPath: doorRole
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 7994222115721945866, guid: a6d3086f9ad13854cbd7e4019e2fb3c4, type: 3}
       propertyPath: targetMapId
       value: world2_hunt
       objectReference: {fileID: 0}
@@ -9886,6 +9895,10 @@ PrefabInstance:
     - target: {fileID: 7994222115721945866, guid: a6d3086f9ad13854cbd7e4019e2fb3c4, type: 3}
       propertyPath: isDefaultEntry
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7994222115721945866, guid: a6d3086f9ad13854cbd7e4019e2fb3c4, type: 3}
+      propertyPath: targetDoorRole
+      value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -10713,8 +10726,7 @@ MonoBehaviour:
   attachMode: 1
   horizontalAlignmentMode: 0
   attachSnapRangeX: 0.25
-  verticalClimbSpeed: 4
-  horizontalClimbSpeed: 4
+  speedMultiplier: 1
   detachHorizontalSpeed: 3
 --- !u!61 &1484091995
 BoxCollider2D:

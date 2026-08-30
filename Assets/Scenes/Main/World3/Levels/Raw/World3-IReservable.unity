@@ -1891,7 +1891,7 @@ PrefabInstance:
       value: 0.01
       objectReference: {fileID: 0}
     - target: {fileID: 6052955989525543012, guid: 2df92d8c2a7153d428076950d06e822a, type: 3}
-      propertyPath: verticalHeightPreset
+      propertyPath: verticalMiddleHeight
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7312963987834620782, guid: 2df92d8c2a7153d428076950d06e822a, type: 3}
@@ -1900,11 +1900,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7312963987834620782, guid: 2df92d8c2a7153d428076950d06e822a, type: 3}
       propertyPath: m_Size.y
-      value: 0.697
+      value: 0.92
       objectReference: {fileID: 0}
     - target: {fileID: 7312963987834620782, guid: 2df92d8c2a7153d428076950d06e822a, type: 3}
       propertyPath: m_Offset.y
-      value: 0.111500025
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 9206525349483003541, guid: 2df92d8c2a7153d428076950d06e822a, type: 3}
       propertyPath: m_Name
@@ -2700,6 +2700,10 @@ PrefabInstance:
       value: world3_ireservable_entry
       objectReference: {fileID: 0}
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: doorRole
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: targetMapId
       value: world3_tight_channel
       objectReference: {fileID: 0}
@@ -2710,6 +2714,10 @@ PrefabInstance:
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: isDefaultEntry
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: targetDoorRole
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 8105842382496925896, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: m_LocalPosition.x
@@ -13386,12 +13394,20 @@ PrefabInstance:
       value: world3_ireservable_exit
       objectReference: {fileID: 0}
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: doorRole
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: targetMapId
       value: world3_tingling
       objectReference: {fileID: 0}
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: targetDoorId
       value: world3_tingling_entry
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: targetDoorRole
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8105842382496925896, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: m_LocalPosition.x

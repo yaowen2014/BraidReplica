@@ -438,6 +438,10 @@ PrefabInstance:
       value: world3_there_and_back_again_entry
       objectReference: {fileID: 0}
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: doorRole
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: targetMapId
       value: world3_the_pit
       objectReference: {fileID: 0}
@@ -448,6 +452,10 @@ PrefabInstance:
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: isDefaultEntry
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: targetDoorRole
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 8105842382496925896, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: m_LocalPosition.x
@@ -583,6 +591,7 @@ MonoBehaviour:
   target: {fileID: 1826605761}
   leftBoundaryX: -16
   rightBoundaryX: 1
+  verticalBoundaryKeyframes: []
 --- !u!81 &451610426
 AudioListener:
   m_ObjectHideFlags: 0
@@ -1849,7 +1858,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7312963987834620782, guid: 2df92d8c2a7153d428076950d06e822a, type: 3}
       propertyPath: m_Size.y
-      value: 2.3190002
+      value: 2.72
       objectReference: {fileID: 0}
     - target: {fileID: 9206525349483003541, guid: 2df92d8c2a7153d428076950d06e822a, type: 3}
       propertyPath: m_Name
@@ -2856,12 +2865,20 @@ PrefabInstance:
       value: world3_there_and_back_again_exit
       objectReference: {fileID: 0}
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: doorRole
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: targetMapId
       value: world3_phase
       objectReference: {fileID: 0}
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: targetDoorId
       value: world3_phase_entry
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: targetDoorRole
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8105842382496925896, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: m_LocalPosition.x

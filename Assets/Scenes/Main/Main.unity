@@ -154,6 +154,7 @@ MonoBehaviour:
   target: {fileID: 1826605761}
   leftBoundaryX: -16
   rightBoundaryX: 5.7
+  verticalBoundaryKeyframes: []
 --- !u!81 &451610426
 AudioListener:
   m_ObjectHideFlags: 0
@@ -344,7 +345,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4933152713138003698, guid: a4bb5f7797e888b45ac2907067971218, type: 3}
       propertyPath: doorId
-      value: main_entry_to_world2
+      value: world2_entry
+      objectReference: {fileID: 0}
+    - target: {fileID: 4933152713138003698, guid: a4bb5f7797e888b45ac2907067971218, type: 3}
+      propertyPath: doorRole
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 4933152713138003698, guid: a4bb5f7797e888b45ac2907067971218, type: 3}
       propertyPath: targetMapId

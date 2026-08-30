@@ -2,6 +2,15 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
+public enum DoorEndpointRole
+{
+    // Keep Custom at zero so existing serialized LevelDoor components retain their
+    // hand-authored IDs until the explicit editor migration classifies them.
+    Custom = 0,
+    Entry = 1,
+    Exit = 2
+}
+
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Collider2D))]
 public sealed class LevelDoor : MonoBehaviour
@@ -12,6 +21,8 @@ public sealed class LevelDoor : MonoBehaviour
     [SerializeField] private string targetMapId;
     [SerializeField] private string targetLevel;
     [SerializeField] private string targetDoorId;
+    [SerializeField] private DoorEndpointRole doorRole;
+    [SerializeField] private DoorEndpointRole targetDoorRole;
     [SerializeField] private bool isDefaultEntry;
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private AudioClip[] doorOpenClips;
@@ -24,8 +35,30 @@ public sealed class LevelDoor : MonoBehaviour
     public string TargetMapId => targetMapId;
     public string TargetLevel => targetLevel;
     public string TargetDoorId => targetDoorId;
+    public DoorEndpointRole DoorRole => doorRole;
+    public DoorEndpointRole TargetDoorRole => targetDoorRole;
     public bool IsDefaultEntry => isDefaultEntry;
     public Vector3 EntryPosition => transform.position;
+
+    public static bool TryGetGeneratedDoorId(string mapId, DoorEndpointRole role, out string generatedDoorId)
+    {
+        var normalizedMapId = mapId?.Trim();
+        var suffix = role switch
+        {
+            DoorEndpointRole.Entry => "entry",
+            DoorEndpointRole.Exit => "exit",
+            _ => string.Empty
+        };
+
+        if (string.IsNullOrWhiteSpace(normalizedMapId) || string.IsNullOrEmpty(suffix))
+        {
+            generatedDoorId = string.Empty;
+            return false;
+        }
+
+        generatedDoorId = $"{normalizedMapId}_{suffix}";
+        return true;
+    }
 
     public bool TryGetEntryBottomY(out float bottomY)
     {

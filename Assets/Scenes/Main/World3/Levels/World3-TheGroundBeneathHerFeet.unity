@@ -4784,6 +4784,10 @@ PrefabInstance:
       value: world3_the_ground_beneath_her_feet_entry
       objectReference: {fileID: 0}
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: doorRole
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: targetMapId
       value: world3_phase
       objectReference: {fileID: 0}
@@ -4794,6 +4798,10 @@ PrefabInstance:
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: isDefaultEntry
       value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: targetDoorRole
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 8105842382496925896, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: m_LocalPosition.x
@@ -6004,6 +6012,7 @@ MonoBehaviour:
   target: {fileID: 1826605761}
   leftBoundaryX: -15.3
   rightBoundaryX: 32
+  verticalBoundaryKeyframes: []
 --- !u!81 &451610426
 AudioListener:
   m_ObjectHideFlags: 0
@@ -28304,6 +28313,10 @@ PrefabInstance:
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: doorId
       value: world3_the_ground_beneath_her_feet_exit
+      objectReference: {fileID: 0}
+    - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
+      propertyPath: doorRole
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 4696876223965323809, guid: 4db1b232bdcaa674bbbb2b7b9466727e, type: 3}
       propertyPath: targetMapId
