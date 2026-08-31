@@ -200,6 +200,7 @@ public static class GroundConnectivity2D
                 supportHits,
                 out var supportY,
                 out _,
+                out _,
                 shouldIgnoreCollider,
                 minimumGroundNormalY) &&
             bodyCollider.bounds.min.y - supportY <= verticalConnectivityTolerance + SurfaceHeightTolerance;
@@ -264,6 +265,7 @@ public static class GroundConnectivity2D
                 supportHits,
                 out var currentSupportY,
                 out var currentSupportNormal,
+                out _,
                 shouldIgnoreCollider,
                 MinGroundNormalY) ||
             !TryGetForwardSupportSurfaceY(
@@ -277,6 +279,7 @@ public static class GroundConnectivity2D
                 supportHits,
                 out var targetSupportY,
                 out var targetSupportNormal,
+                out _,
                 shouldIgnoreCollider,
                 MinGroundNormalY))
         {
@@ -323,7 +326,8 @@ public static class GroundConnectivity2D
                 forwardProbeDistance,
                 supportHits,
                 out var currentSupportY,
-                out _,
+                out var currentSupportNormal,
+                out var currentSupportCollider,
                 shouldIgnoreCollider,
                 minimumGroundNormalY) ||
             !TryGetForwardSupportSurfaceY(
@@ -336,7 +340,8 @@ public static class GroundConnectivity2D
                 probeInset,
                 supportHits,
                 out var targetSupportY,
-                out _,
+                out var targetSupportNormal,
+                out var targetSupportCollider,
                 shouldIgnoreCollider,
                 minimumGroundNormalY))
         {
@@ -344,8 +349,65 @@ public static class GroundConnectivity2D
         }
 
         var supportDelta = targetSupportY - currentSupportY;
-        return supportDelta >= -verticalConnectivityTolerance - SurfaceHeightTolerance &&
-            supportDelta <= verticalConnectivityTolerance + SurfaceHeightTolerance;
+        if (supportDelta >= -verticalConnectivityTolerance - SurfaceHeightTolerance &&
+            supportDelta <= verticalConnectivityTolerance + SurfaceHeightTolerance)
+        {
+            return true;
+        }
+
+        // A leading probe on a continuous slope is naturally higher or lower
+        // than the probe below the body. Do not mistake that expected height
+        // change for a platform edge when both samples resolve to the same
+        // walkable terrain collider.
+        return currentSupportCollider != null &&
+            currentSupportCollider == targetSupportCollider &&
+            IsWalkableGroundNormal(currentSupportNormal.y, minimumGroundNormalY) &&
+            IsWalkableGroundNormal(targetSupportNormal.y, minimumGroundNormalY) &&
+            (Mathf.Abs(currentSupportNormal.x) > GroundNormalTolerance ||
+             Mathf.Abs(targetSupportNormal.x) > GroundNormalTolerance);
+    }
+
+    public static bool HasWalkableSlopeAhead(
+        Collider2D bodyCollider,
+        float groundCheckDistance,
+        float probeInset,
+        int horizontalSign,
+        float forwardProbeDistance,
+        float maximumSlopeAngle,
+        RaycastHit2D[] supportHits,
+        Predicate<Collider2D> shouldIgnoreCollider = null,
+        float minimumGroundNormalY = MinGroundNormalY)
+    {
+        if (bodyCollider == null || horizontalSign == 0 || supportHits == null)
+        {
+            return false;
+        }
+
+        var bounds = bodyCollider.bounds;
+        var leadingProbeDistance = bounds.extents.x + Mathf.Max(probeInset, forwardProbeDistance);
+        var maximumSlopeHeightDelta = leadingProbeDistance * Mathf.Tan(
+            Mathf.Clamp(maximumSlopeAngle, 0f, 89f) * Mathf.Deg2Rad);
+        var origin = new Vector2(
+            GetLeadingGroundSampleX(bodyCollider, horizontalSign, probeInset, forwardProbeDistance),
+            bounds.max.y + probeInset);
+        var rayDistance = bounds.size.y + groundCheckDistance + maximumSlopeHeightDelta + probeInset;
+        var hitCount = Physics2D.Raycast(origin, Vector2.down, CreateContactFilter(), supportHits, rayDistance);
+
+        for (var i = 0; i < hitCount; i++)
+        {
+            var hit = supportHits[i];
+            if ((shouldIgnoreCollider != null && shouldIgnoreCollider(hit.collider)) ||
+                !IsWalkableGroundNormal(hit.normal.y, minimumGroundNormalY) ||
+                Mathf.Abs(hit.normal.x) <= GroundNormalTolerance ||
+                Mathf.Abs(bounds.min.y - hit.point.y) > maximumSlopeHeightDelta + SurfaceHeightTolerance)
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     private static bool TryGetCurrentSupportSurfaceY(
@@ -358,11 +420,13 @@ public static class GroundConnectivity2D
         RaycastHit2D[] supportHits,
         out float supportY,
         out Vector2 supportNormal,
+        out Collider2D supportCollider,
         Predicate<Collider2D> shouldIgnoreCollider,
         float minimumGroundNormalY)
     {
         supportY = 0f;
         supportNormal = Vector2.up;
+        supportCollider = null;
         if (bodyCollider == null)
         {
             return false;
@@ -379,6 +443,7 @@ public static class GroundConnectivity2D
                 supportHits,
                 out supportY,
                 out supportNormal,
+                out supportCollider,
                 shouldIgnoreCollider,
                 minimumGroundNormalY))
         {
@@ -395,6 +460,7 @@ public static class GroundConnectivity2D
             supportHits,
             out supportY,
             out supportNormal,
+            out supportCollider,
             shouldIgnoreCollider,
             minimumGroundNormalY);
     }
@@ -409,11 +475,13 @@ public static class GroundConnectivity2D
         RaycastHit2D[] supportHits,
         out float supportY,
         out Vector2 supportNormal,
+        out Collider2D supportCollider,
         Predicate<Collider2D> shouldIgnoreCollider,
         float minimumGroundNormalY)
     {
         supportY = 0f;
         supportNormal = Vector2.up;
+        supportCollider = null;
         if (bodyCollider == null)
         {
             return false;
@@ -423,9 +491,11 @@ public static class GroundConnectivity2D
         var foundSupportBelowFeet = false;
         var bestBelowFeetY = float.NegativeInfinity;
         var bestBelowFeetNormal = Vector2.up;
+        Collider2D bestBelowFeetCollider = null;
         var fallbackClosestDelta = float.PositiveInfinity;
         var fallbackSupportY = 0f;
         var fallbackSupportNormal = Vector2.up;
+        Collider2D fallbackSupportCollider = null;
 
         for (var i = 0; i < hitCount; i++)
         {
@@ -448,6 +518,7 @@ public static class GroundConnectivity2D
                 {
                     bestBelowFeetY = candidateY;
                     bestBelowFeetNormal = hit.normal;
+                    bestBelowFeetCollider = hit.collider;
                     foundSupportBelowFeet = true;
                 }
             }
@@ -458,6 +529,7 @@ public static class GroundConnectivity2D
                 fallbackClosestDelta = absDeltaToFeet;
                 fallbackSupportY = candidateY;
                 fallbackSupportNormal = hit.normal;
+                fallbackSupportCollider = hit.collider;
             }
         }
 
@@ -465,6 +537,7 @@ public static class GroundConnectivity2D
         {
             supportY = bestBelowFeetY;
             supportNormal = bestBelowFeetNormal;
+            supportCollider = bestBelowFeetCollider;
             return true;
         }
 
@@ -472,6 +545,7 @@ public static class GroundConnectivity2D
         {
             supportY = fallbackSupportY;
             supportNormal = fallbackSupportNormal;
+            supportCollider = fallbackSupportCollider;
             return true;
         }
 
@@ -489,11 +563,13 @@ public static class GroundConnectivity2D
         RaycastHit2D[] supportHits,
         out float supportY,
         out Vector2 supportNormal,
+        out Collider2D supportCollider,
         Predicate<Collider2D> shouldIgnoreCollider,
         float minimumGroundNormalY)
     {
         supportY = 0f;
         supportNormal = Vector2.up;
+        supportCollider = null;
         if (bodyCollider == null)
         {
             return false;
@@ -504,14 +580,17 @@ public static class GroundConnectivity2D
         var bestHigherDelta = float.PositiveInfinity;
         var bestHigherY = 0f;
         var bestHigherNormal = Vector2.up;
+        Collider2D bestHigherCollider = null;
         var foundLowerOrEqualSupport = false;
         var bestLowerDelta = float.PositiveInfinity;
         var bestLowerY = 0f;
         var bestLowerNormal = Vector2.up;
+        Collider2D bestLowerCollider = null;
         var foundClosestToFeet = false;
         var closestToFeetDelta = float.PositiveInfinity;
         var closestToFeetY = 0f;
         var closestToFeetNormal = Vector2.up;
+        Collider2D closestToFeetCollider = null;
 
         for (var i = 0; i < hitCount; i++)
         {
@@ -536,6 +615,7 @@ public static class GroundConnectivity2D
                     bestHigherDelta = supportDelta;
                     bestHigherY = candidateY;
                     bestHigherNormal = hit.normal;
+                    bestHigherCollider = hit.collider;
                 }
             }
             else if (supportDelta >= -verticalConnectivityTolerance - SurfaceHeightTolerance &&
@@ -548,6 +628,7 @@ public static class GroundConnectivity2D
                     bestLowerDelta = lowerDelta;
                     bestLowerY = candidateY;
                     bestLowerNormal = hit.normal;
+                    bestLowerCollider = hit.collider;
                 }
             }
 
@@ -558,6 +639,7 @@ public static class GroundConnectivity2D
                 closestToFeetDelta = deltaToFeet;
                 closestToFeetY = candidateY;
                 closestToFeetNormal = hit.normal;
+                closestToFeetCollider = hit.collider;
             }
         }
 
@@ -565,6 +647,7 @@ public static class GroundConnectivity2D
         {
             supportY = bestHigherY;
             supportNormal = bestHigherNormal;
+            supportCollider = bestHigherCollider;
             return true;
         }
 
@@ -572,6 +655,7 @@ public static class GroundConnectivity2D
         {
             supportY = bestLowerY;
             supportNormal = bestLowerNormal;
+            supportCollider = bestLowerCollider;
             return true;
         }
 
@@ -579,6 +663,7 @@ public static class GroundConnectivity2D
         {
             supportY = closestToFeetY;
             supportNormal = closestToFeetNormal;
+            supportCollider = closestToFeetCollider;
             return true;
         }
 

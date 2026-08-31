@@ -203,27 +203,38 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
         if (hasGroundMovementSupport)
         {
+            // Resolve every patrol decision against the direction at the start of
+            // this physics tick. Changing facing during one probe must not make a
+            // later probe inspect the opposite side and immediately undo it.
+            var facingSignAtFrameStart = GetFacingSign();
             var traversedConnectedStepAhead = false;
-            var shouldTurnForSteepSlope = IsForwardSlopeTooSteep(minimumWalkableGroundNormalY);
-            if (shouldTurnForSteepSlope)
+            var shouldTurnForSteepSlope = IsForwardSlopeTooSteep(
+                minimumWalkableGroundNormalY,
+                facingSignAtFrameStart);
+            var isBlockedAhead = !shouldTurnForSteepSlope && IsBlockedAhead(
+                minimumWalkableGroundNormalY,
+                facingSignAtFrameStart);
+            var shouldTurn = shouldTurnForSteepSlope;
+            if (isBlockedAhead)
             {
-                SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
-            }
-            else if (IsBlockedAhead(minimumWalkableGroundNormalY))
-            {
-                traversedConnectedStepAhead = TryTraverseConnectedStepAhead();
+                traversedConnectedStepAhead = TryTraverseConnectedStepAhead(facingSignAtFrameStart);
                 if (!traversedConnectedStepAhead)
                 {
-                    SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
+                    shouldTurn = true;
                 }
             }
 
             if (!shouldTurnForSteepSlope &&
                 !traversedConnectedStepAhead &&
                 platformEdgeBehavior == PlatformEdgeBehavior.TurnBack &&
-                !HasConnectedGroundAhead(minimumWalkableGroundNormalY))
+                !HasConnectedGroundAhead(minimumWalkableGroundNormalY, facingSignAtFrameStart))
             {
-                SetFacingDirection(new Vector2(-GetFacingSign(), 0f));
+                shouldTurn = true;
+            }
+
+            if (shouldTurn)
+            {
+                SetFacingDirection(new Vector2(-facingSignAtFrameStart, 0f));
             }
 
             velocity.x = moveSpeed * GetFacingSign() + GetPlatformCompensationVelocityX();
@@ -817,21 +828,31 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             minimumGroundNormalY);
     }
 
-    private bool HasConnectedGroundAhead(float minimumGroundNormalY)
+    private bool HasConnectedGroundAhead(float minimumGroundNormalY, int horizontalSign)
     {
         return GroundConnectivity2D.HasConnectedGroundAhead(
-            bodyCollider,
-            groundCheckDistance,
-            verticalConnectivityTolerance,
-            verticalConnectivityProbeInset,
-            GetFacingSign(),
-            obstacleCheckDistance,
-            supportHits,
-            ShouldIgnoreGroundHit,
-            minimumGroundNormalY);
+                   bodyCollider,
+                   groundCheckDistance,
+                   verticalConnectivityTolerance,
+                   verticalConnectivityProbeInset,
+                   horizontalSign,
+                   obstacleCheckDistance,
+                   supportHits,
+                   ShouldIgnoreGroundHit,
+                   minimumGroundNormalY) ||
+               GroundConnectivity2D.HasWalkableSlopeAhead(
+                   bodyCollider,
+                   groundCheckDistance,
+                   verticalConnectivityProbeInset,
+                   horizontalSign,
+                   obstacleCheckDistance,
+                   maxWalkableSlopeAngle,
+                   supportHits,
+                   ShouldIgnoreGroundHit,
+                   minimumGroundNormalY);
     }
 
-    private bool TryTraverseConnectedStepAhead()
+    private bool TryTraverseConnectedStepAhead(int horizontalSign)
     {
         var traversed = GroundConnectivity2D.TryTraverseConnectedStepAhead(
             body,
@@ -839,7 +860,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             groundCheckDistance,
             verticalConnectivityTolerance,
             verticalConnectivityProbeInset,
-            GetFacingSign(),
+            horizontalSign,
             obstacleCheckDistance,
             supportHits,
             ShouldIgnoreGroundHit);
@@ -1007,22 +1028,22 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             hitCollider.GetComponentInParent<KeyPickup>() != null;
     }
 
-    private bool IsForwardSlopeTooSteep(float minimumWalkableGroundNormalY)
+    private bool IsForwardSlopeTooSteep(float minimumWalkableGroundNormalY, int horizontalSign)
     {
         return GroundConnectivity2D.TryGetForwardGroundSurfaceNormal(
-                   bodyCollider,
-                   groundCheckDistance,
-                   verticalConnectivityTolerance,
-                   verticalConnectivityProbeInset,
-                   GetFacingSign(),
-                   obstacleCheckDistance,
-                   supportHits,
-                   out var surfaceNormal,
-                   ShouldIgnoreGroundHit) &&
+            bodyCollider,
+            groundCheckDistance,
+            verticalConnectivityTolerance,
+            verticalConnectivityProbeInset,
+            horizontalSign,
+            obstacleCheckDistance,
+            supportHits,
+            out var surfaceNormal,
+            ShouldIgnoreGroundHit) &&
             !GroundConnectivity2D.IsWalkableGroundNormal(surfaceNormal, minimumWalkableGroundNormalY);
     }
 
-    private bool IsBlockedAhead(float minimumWalkableGroundNormalY)
+    private bool IsBlockedAhead(float minimumWalkableGroundNormalY, int horizontalSign)
     {
         if (bodyCollider == null)
         {
@@ -1034,7 +1055,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
             useTriggers = false
         };
 
-        var hitCount = bodyCollider.Cast(new Vector2(GetFacingSign(), 0f), filter, obstacleHits, obstacleCheckDistance);
+        var hitCount = bodyCollider.Cast(new Vector2(horizontalSign, 0f), filter, obstacleHits, obstacleCheckDistance);
         for (var i = 0; i < hitCount; i++)
         {
             var hit = obstacleHits[i];
