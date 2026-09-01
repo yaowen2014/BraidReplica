@@ -7,6 +7,9 @@ public static class GroundConnectivity2D
     private const float GroundNormalTolerance = 0.0001f;
     private const float VerticalVelocityTolerance = 0.01f;
     private const float SurfaceHeightTolerance = 0.01f;
+    // Physics contacts can vary by a tiny amount between frames, but a contact
+    // above the collider's feet is an overlap, not movement support.
+    private const float BottomContactVerticalTolerance = 0.01f;
     // This helper is for discrete horizontal steps only. Continuous slopes must
     // remain under normal physics and slope-follow velocity control.
     private const float MinFlatStepSurfaceNormalY = 0.999f;
@@ -94,7 +97,8 @@ public static class GroundConnectivity2D
                 continue;
             }
 
-            if (IsWalkableGroundNormal(hit.normal.y, minimumGroundNormalY))
+            if (IsWalkableGroundNormal(hit.normal.y, minimumGroundNormalY) &&
+                hit.point.y <= bodyCollider.bounds.min.y + BottomContactVerticalTolerance)
             {
                 return true;
             }
@@ -220,14 +224,18 @@ public static class GroundConnectivity2D
         }
 
         var contactCount = body.GetContacts(CreateContactFilter(), groundContacts);
-        var maxGroundContactY = bodyCollider.bounds.min.y + Mathf.Max(groundCheckDistance, SurfaceHeightTolerance);
+        var maxGroundContactY = bodyCollider.bounds.min.y + BottomContactVerticalTolerance;
         for (var i = 0; i < contactCount; i++)
         {
             var contact = groundContacts[i];
             var otherCollider = GetOtherContactCollider(contact, bodyCollider);
+            var normalTowardsBody = GetContactNormalTowardsBody(contact, bodyCollider);
             if (otherCollider == null ||
                 (shouldIgnoreCollider != null && shouldIgnoreCollider(otherCollider)) ||
-                !IsWalkableGroundNormal(Mathf.Abs(contact.normal.y), minimumGroundNormalY) ||
+                // A one-way platform can still report an underside contact while the
+                // body is travelling upward through it. Only a normal pointing up
+                // toward the body represents a surface that can support movement.
+                !IsWalkableGroundNormal(normalTowardsBody.y, minimumGroundNormalY) ||
                 contact.point.y > maxGroundContactY)
             {
                 continue;
@@ -702,6 +710,21 @@ public static class GroundConnectivity2D
         }
 
         return null;
+    }
+
+    private static Vector2 GetContactNormalTowardsBody(ContactPoint2D contact, Collider2D bodyCollider)
+    {
+        if (contact.collider == bodyCollider)
+        {
+            return -contact.normal;
+        }
+
+        if (contact.otherCollider == bodyCollider)
+        {
+            return contact.normal;
+        }
+
+        return Vector2.zero;
     }
 
     private static bool IsFlatStepSurface(Vector2 surfaceNormal)

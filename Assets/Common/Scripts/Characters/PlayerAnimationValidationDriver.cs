@@ -175,10 +175,12 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
             return false;
         }
 
-        var connectivityGrounded = playerController != null && playerController.HasGroundMovementSupport;
-        if (connectivityGrounded)
+        if (playerController != null)
         {
-            return true;
+            // PlayerController owns the gameplay grounding decision. A second
+            // Collider.Cast here can see a one-way edge inside the player's body
+            // before the feet have reached it, causing Walking during a jump.
+            return playerController.IsGrounded;
         }
 
         if (bodyCollider == null)

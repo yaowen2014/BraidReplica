@@ -58,7 +58,7 @@ public sealed class KC050SlopeTraversalDiagnostics : MonoBehaviour
             return;
         }
 
-        if (player.HasGroundMovementSupport)
+        if (player.IsGrounded)
         {
             groundedSamples++;
         }
@@ -75,7 +75,7 @@ public sealed class KC050SlopeTraversalDiagnostics : MonoBehaviour
             maxVerticalSpeed = Mathf.Max(maxVerticalSpeed, Mathf.Abs(playerBody.linearVelocity.y));
         }
 
-        var isStationaryOnGround = player.HasGroundMovementSupport &&
+        var isStationaryOnGround = player.IsGrounded &&
                                    Mathf.Abs(playerBody.linearVelocity.x) <= stationarySpeedThreshold &&
                                    Mathf.Abs(playerBody.linearVelocity.y) <= stationarySpeedThreshold;
         if (isStationaryOnGround)
