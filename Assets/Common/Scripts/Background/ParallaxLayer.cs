@@ -1,8 +1,17 @@
 using UnityEngine;
 
 [DisallowMultipleComponent]
-public sealed class ParallaxLayer : MonoBehaviour
+public sealed class ParallaxLayer : MonoBehaviour, IRewindable
 {
+    private struct Snapshot
+    {
+        public Vector3 LocalPosition;
+        public Vector3[] TileLocalPositions;
+        public bool HasCapturedState;
+        public bool HasActivatedParallax;
+        public float ActivationCameraDeltaX;
+    }
+
     private enum ParallaxActivationMode
     {
         Immediate,
@@ -28,10 +37,37 @@ public sealed class ParallaxLayer : MonoBehaviour
     private bool loggedInvalidLoopConfiguration;
     private bool hasActivatedParallax;
     private float activationCameraDeltaX;
+    private RewindBuffer<Snapshot> rewindBuffer;
+
+    public bool IsActivated => hasActivatedParallax;
+    public float ActivationCameraDeltaX => activationCameraDeltaX;
 
     private void Reset()
     {
         RefreshTilesFromChildren();
+    }
+
+    private void Awake()
+    {
+        EnsureRewindBuffer();
+    }
+
+    private void OnEnable()
+    {
+        var manager = TimeRewindManager.Instance;
+        if (manager != null)
+        {
+            manager.Register(this);
+            EnsureRewindBuffer();
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (TimeRewindManager.Instance != null)
+        {
+            TimeRewindManager.Instance.Unregister(this);
+        }
     }
 
     private void OnValidate()
@@ -85,6 +121,47 @@ public sealed class ParallaxLayer : MonoBehaviour
         loggedInvalidLoopConfiguration = false;
         hasActivatedParallax = activationMode == ParallaxActivationMode.Immediate;
         activationCameraDeltaX = 0f;
+    }
+
+    public void CaptureSnapshot()
+    {
+        if (!hasCapturedState)
+        {
+            CaptureInitialState();
+        }
+
+        EnsureRewindBuffer();
+        if (rewindBuffer == null)
+        {
+            return;
+        }
+
+        rewindBuffer.Push(new Snapshot
+        {
+            LocalPosition = transform.localPosition,
+            TileLocalPositions = CaptureTileLocalPositions(),
+            HasCapturedState = hasCapturedState,
+            HasActivatedParallax = hasActivatedParallax,
+            ActivationCameraDeltaX = activationCameraDeltaX
+        });
+    }
+
+    public void StepBackward()
+    {
+        RestoreSnapshot(stepBackward: true);
+    }
+
+    public void StepForward()
+    {
+        RestoreSnapshot(stepBackward: false);
+    }
+
+    public void OnRewindStart()
+    {
+    }
+
+    public void OnRewindEnd()
+    {
     }
 
     public void Apply(float cameraDeltaX, Camera targetCamera)
@@ -145,6 +222,61 @@ public sealed class ParallaxLayer : MonoBehaviour
             }
 
             tiles[i].localPosition = initialTileLocalPositions[i];
+        }
+    }
+
+    private Vector3[] CaptureTileLocalPositions()
+    {
+        var positions = new Vector3[tiles.Length];
+        for (var i = 0; i < tiles.Length; i++)
+        {
+            positions[i] = tiles[i] != null ? tiles[i].localPosition : Vector3.zero;
+        }
+
+        return positions;
+    }
+
+    private void RestoreSnapshot(bool stepBackward)
+    {
+        if (rewindBuffer == null)
+        {
+            return;
+        }
+
+        Snapshot snapshot;
+        var restored = stepBackward
+            ? rewindBuffer.TryStepBackward(out snapshot)
+            : rewindBuffer.TryStepForward(out snapshot);
+        if (!restored)
+        {
+            return;
+        }
+
+        transform.localPosition = snapshot.LocalPosition;
+        hasCapturedState = snapshot.HasCapturedState;
+        hasActivatedParallax = snapshot.HasActivatedParallax;
+        activationCameraDeltaX = snapshot.ActivationCameraDeltaX;
+
+        for (var i = 0; i < tiles.Length && i < snapshot.TileLocalPositions.Length; i++)
+        {
+            if (tiles[i] != null)
+            {
+                tiles[i].localPosition = snapshot.TileLocalPositions[i];
+            }
+        }
+    }
+
+    private void EnsureRewindBuffer()
+    {
+        if (rewindBuffer != null)
+        {
+            return;
+        }
+
+        var manager = TimeRewindManager.Instance;
+        if (manager != null)
+        {
+            rewindBuffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
         }
     }
 

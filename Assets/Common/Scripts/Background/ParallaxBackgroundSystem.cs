@@ -31,6 +31,13 @@ public sealed class ParallaxBackgroundSystem : MonoBehaviour
 
     private void LateUpdate()
     {
+        // During a rewind, ParallaxLayer restores its exact historical state through
+        // IRewindable. Re-applying viewport logic here would overwrite that snapshot.
+        if (TimeRewindManager.Instance != null && TimeRewindManager.Instance.IsRewinding)
+        {
+            return;
+        }
+
         if (!TryResolveCamera())
         {
             return;

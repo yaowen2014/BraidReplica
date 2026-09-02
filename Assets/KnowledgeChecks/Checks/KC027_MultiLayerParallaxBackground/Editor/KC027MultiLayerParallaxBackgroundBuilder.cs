@@ -37,12 +37,13 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
         CreateMainCamera(-18f, 44f);
         PrefabUtility.InstantiatePrefab(LoadPrefab(TimeRewindManagerPrefabPath));
 
-        CreateParallaxBackground();
+        var delayedFiniteAccent = CreateParallaxBackground();
 
         var player = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(PlayerPrefabPath));
         player.name = "Player";
         player.transform.position = new Vector3(-12f, -1.55f, 0f);
         ConfigureCameraTarget(player);
+        CreateRewindDiagnostics(delayedFiniteAccent);
 
         CreateGround("Ground_Main", new Vector3(13f, -3f, 0f), new Vector3(64f, 1f, 1f));
         CreateGround("Ground_StartRise", new Vector3(-9f, -2f, 0f), new Vector3(5f, 0.75f, 1f));
@@ -60,7 +61,7 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
         EditorSceneManager.SaveScene(scene, ScenePath);
     }
 
-    private static void CreateParallaxBackground()
+    private static ParallaxLayer CreateParallaxBackground()
     {
         var root = new GameObject("ParallaxBackground");
         var system = root.AddComponent<ParallaxBackgroundSystem>();
@@ -145,7 +146,7 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
             accentColor: new Color(0.9f, 0.82f, 0.58f, 1f),
             pillarHeightMultiplier: 0.95f);
 
-        CreateLayer(
+        var delayedFiniteAccent = CreateLayer(
             root.transform,
             "DelayedFiniteAccent",
             parallaxFactor: 0.62f,
@@ -164,9 +165,10 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
             activationBuffer: 3f);
 
         system.RefreshLayersFromChildren();
+        return delayedFiniteAccent;
     }
 
-    private static void CreateLayer(
+    private static ParallaxLayer CreateLayer(
         Transform parent,
         string layerName,
         float parallaxFactor,
@@ -213,6 +215,16 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
         }
 
         layer.RefreshTilesFromChildren();
+        return layer;
+    }
+
+    private static void CreateRewindDiagnostics(ParallaxLayer delayedFiniteAccent)
+    {
+        var diagnosticsObject = new GameObject("KC027 Parallax Rewind Diagnostics");
+        var diagnostics = diagnosticsObject.AddComponent<KC027ParallaxRewindDiagnostics>();
+        var serializedDiagnostics = new SerializedObject(diagnostics);
+        serializedDiagnostics.FindProperty("targetLayer").objectReferenceValue = delayedFiniteAccent;
+        serializedDiagnostics.ApplyModifiedPropertiesWithoutUndo();
     }
 
     private static void CreateScenicTile(
