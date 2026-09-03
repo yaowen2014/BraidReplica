@@ -13,23 +13,34 @@ public sealed class PlayerDebugDisplay : MonoBehaviour
     private const float TextHeightOffset = 0.16f;
     private const float CharacterSize = 0.065f;
     private const int FontSize = 40;
+    private const float ContactMarkerSize = 0.08f;
 
     private static readonly int GroundedHash = Animator.StringToHash("Grounded");
 
     private PlayerController playerController;
     private Rigidbody2D body;
     private Collider2D bodyCollider;
+    private SpriteRenderer playerSpriteRenderer;
     private Animator animator;
     private TextMesh textMesh;
     private GameObject textObject;
+    private GameObject contactMarkerObject;
+    private SpriteRenderer contactMarkerRenderer;
+    private readonly ContactPoint2D[] groundContacts = new ContactPoint2D[8];
+
+    private static Sprite contactMarkerSprite;
 
     private void Awake()
     {
         playerController = GetComponent<PlayerController>();
         body = GetComponent<Rigidbody2D>();
         bodyCollider = GetComponent<Collider2D>();
+        playerSpriteRenderer = GetComponent<SpriteRenderer>();
         animator = GetComponent<Animator>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
         CreateTextMesh();
+        CreateContactMarker();
+#endif
         SetVisible(RuntimeDebugDisplayToggle.IsVisible);
     }
 
@@ -54,11 +65,18 @@ public sealed class PlayerDebugDisplay : MonoBehaviour
         var velocity = body.linearVelocity;
         var controllerGrounded = playerController != null && playerController.IsGrounded;
         var animatorGrounded = animator != null && animator.GetBool(GroundedHash);
+        var hasGroundContact = TryGetGroundContact(out var groundContact);
+        var contactOffsetLabel = hasGroundContact
+            ? (groundContact.point.y - bodyCollider.bounds.min.y).ToString("F3")
+            : "N/A";
         textMesh.text =
             $"Anim: {GetCurrentAnimationLabel()}\n" +
             $"Animator Grounded: {animatorGrounded}\n" +
             $"Controller IsGrounded: {controllerGrounded}\n" +
-            $"Velocity: X {velocity.x:F2} / Y {velocity.y:F2}";
+            $"Velocity: X {velocity.x:F2} / Y {velocity.y:F2}\n" +
+            $"Ground Contact Y Offset: {contactOffsetLabel}";
+
+        UpdateContactMarker(hasGroundContact, groundContact.point);
 
         var bounds = bodyCollider.bounds;
         textObject.transform.position = new Vector3(
@@ -84,6 +102,24 @@ public sealed class PlayerDebugDisplay : MonoBehaviour
         return $"State #{animator.GetCurrentAnimatorStateInfo(0).fullPathHash}";
     }
 
+    private bool TryGetGroundContact(out ContactPoint2D groundContact)
+    {
+        return GroundConnectivity2D.TryGetWalkableGroundContact(
+            body,
+            bodyCollider,
+            groundContacts,
+            ShouldIgnoreGroundHit,
+            playerController != null
+                ? playerController.MinimumWalkableGroundNormalY
+                : GroundConnectivity2D.GetMinimumGroundNormalYForSlopeAngle(50f),
+            out groundContact);
+    }
+
+    private static bool ShouldIgnoreGroundHit(Collider2D collider)
+    {
+        return collider != null && CommonEnemyResolver.TryResolve(collider, out _);
+    }
+
     private void CreateTextMesh()
     {
         if (textMesh != null)
@@ -107,11 +143,63 @@ public sealed class PlayerDebugDisplay : MonoBehaviour
         renderer.sortingOrder = 100;
     }
 
+    private void CreateContactMarker()
+    {
+        if (contactMarkerObject != null)
+        {
+            return;
+        }
+
+        if (contactMarkerSprite == null)
+        {
+            contactMarkerSprite = Sprite.Create(
+                Texture2D.whiteTexture,
+                new Rect(0f, 0f, 1f, 1f),
+                new Vector2(0.5f, 0.5f),
+                1f);
+            contactMarkerSprite.name = "PlayerDebugGroundContactMarker";
+            contactMarkerSprite.hideFlags = HideFlags.DontSave;
+        }
+
+        contactMarkerObject = new GameObject("GroundContactMarker");
+        contactMarkerObject.transform.SetParent(transform, false);
+        contactMarkerObject.transform.localScale = Vector3.one * ContactMarkerSize;
+        contactMarkerRenderer = contactMarkerObject.AddComponent<SpriteRenderer>();
+        contactMarkerRenderer.sprite = contactMarkerSprite;
+        contactMarkerRenderer.color = Color.red;
+        contactMarkerRenderer.sortingLayerID = playerSpriteRenderer != null
+            ? playerSpriteRenderer.sortingLayerID
+            : 0;
+        contactMarkerRenderer.sortingOrder = playerSpriteRenderer != null
+            ? playerSpriteRenderer.sortingOrder + 101
+            : 101;
+        contactMarkerObject.SetActive(false);
+    }
+
+    private void UpdateContactMarker(bool hasGroundContact, Vector2 contactPoint)
+    {
+        if (contactMarkerObject == null)
+        {
+            return;
+        }
+
+        contactMarkerObject.SetActive(hasGroundContact);
+        if (hasGroundContact)
+        {
+            contactMarkerObject.transform.position = new Vector3(contactPoint.x, contactPoint.y, transform.position.z);
+        }
+    }
+
     private void SetVisible(bool isVisible)
     {
         if (textObject != null)
         {
             textObject.SetActive(isVisible);
+        }
+
+        if (!isVisible && contactMarkerObject != null)
+        {
+            contactMarkerObject.SetActive(false);
         }
     }
 }

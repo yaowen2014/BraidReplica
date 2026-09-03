@@ -98,7 +98,7 @@ public static class GroundConnectivity2D
             }
 
             if (IsWalkableGroundNormal(hit.normal.y, minimumGroundNormalY) &&
-                hit.point.y <= bodyCollider.bounds.min.y + BottomContactVerticalTolerance)
+                IsContactAtOrBelowFeet(bodyCollider, hit.point.y, hit.normal))
             {
                 return true;
             }
@@ -218,13 +218,41 @@ public static class GroundConnectivity2D
         Predicate<Collider2D> shouldIgnoreCollider,
         float minimumGroundNormalY)
     {
+        return TryGetWalkableGroundContact(
+                   body,
+                   bodyCollider,
+                   groundContacts,
+                   shouldIgnoreCollider,
+                   minimumGroundNormalY,
+                   out var groundContact) &&
+               IsContactAtOrBelowFeet(
+                   bodyCollider,
+                   groundContact.point.y,
+                   GetContactNormalTowardsBody(groundContact, bodyCollider));
+    }
+
+    /// <summary>
+    /// Returns the lowest physical contact that passes the same collider and normal
+    /// filters as ground support. The contact can still be rejected by the separate
+    /// feet-position tolerance used by <see cref="HasBottomGroundContact"/>.
+    /// </summary>
+    public static bool TryGetWalkableGroundContact(
+        Rigidbody2D body,
+        Collider2D bodyCollider,
+        ContactPoint2D[] groundContacts,
+        Predicate<Collider2D> shouldIgnoreCollider,
+        float minimumGroundNormalY,
+        out ContactPoint2D groundContact)
+    {
+        groundContact = default;
         if (body == null || bodyCollider == null || groundContacts == null)
         {
             return false;
         }
 
         var contactCount = body.GetContacts(CreateContactFilter(), groundContacts);
-        var maxGroundContactY = bodyCollider.bounds.min.y + BottomContactVerticalTolerance;
+        var foundContact = false;
+        var lowestPointY = float.PositiveInfinity;
         for (var i = 0; i < contactCount; i++)
         {
             var contact = groundContacts[i];
@@ -236,15 +264,17 @@ public static class GroundConnectivity2D
                 // body is travelling upward through it. Only a normal pointing up
                 // toward the body represents a surface that can support movement.
                 !IsWalkableGroundNormal(normalTowardsBody.y, minimumGroundNormalY) ||
-                contact.point.y > maxGroundContactY)
+                contact.point.y >= lowestPointY)
             {
                 continue;
             }
 
-            return true;
+            groundContact = contact;
+            lowestPointY = contact.point.y;
+            foundContact = true;
         }
 
-        return false;
+        return foundContact;
     }
 
     public static bool TryTraverseConnectedStepAhead(
@@ -725,6 +755,23 @@ public static class GroundConnectivity2D
         }
 
         return Vector2.zero;
+    }
+
+    private static bool IsContactAtOrBelowFeet(Collider2D bodyCollider, float contactPointY, Vector2 normalTowardsBody)
+    {
+        if (bodyCollider == null)
+        {
+            return false;
+        }
+
+        var normalY = Mathf.Clamp01(normalTowardsBody.y);
+        // A capsule touching a slope makes contact above its global lowest point.
+        // Its horizontal extent is the world-space radius, and r * (1 - normal.y)
+        // is the corresponding geometric Y offset. The base tolerance absorbs the
+        // small separation variation reported by Physics2D on flat ground.
+        var slopeContactOffset = bodyCollider.bounds.extents.x * (1f - normalY);
+        var maximumContactY = bodyCollider.bounds.min.y + BottomContactVerticalTolerance + slopeContactOffset;
+        return contactPointY <= maximumContactY;
     }
 
     private static bool IsFlatStepSurface(Vector2 surfaceNormal)

@@ -37,8 +37,8 @@ public static class KC057PlayerOneWayPlatformGroundingBuilder
 
         var ground = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(SolidObstaclePrefabPath));
         ground.name = "SafetyGround";
-        ground.transform.position = new Vector3(-0.26f, -1.43f, 0f);
-        ground.transform.rotation = Quaternion.Euler(0f, 0f, 4.9f);
+        ground.transform.position = new Vector3(-1.12f, -3.58f, 0f);
+        ground.transform.rotation = Quaternion.Euler(0f, 0f, -21.763f);
         ground.transform.localScale = new Vector3(12f, 1f, 1f);
 
         var player = (GameObject)PrefabUtility.InstantiatePrefab(LoadPrefab(PlayerPrefabPath));

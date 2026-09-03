@@ -411,6 +411,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     public float PlayerDrivenHorizontalSpeed => playerDrivenHorizontalVelocity;
     public float AnimationHorizontalSpeed => GetAnimationHorizontalSpeed();
     public float PlatformCompensationSpeed => GetPlatformCompensationVelocityX();
+    public float MinimumWalkableGroundNormalY => GetMinimumWalkableGroundNormalY();
     public int GroundStepTraversalCount => groundStepTraversalCount;
     public float MaxFallSpeedSinceUngrounded => maxFallSpeedSinceUngrounded;
     public bool IsStandingOnRewindImmunitySupportSurface => isStandingOnRewindImmunitySupportSurface;
