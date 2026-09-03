@@ -165,6 +165,7 @@ Transform:
   - {fileID: 640892326}
   - {fileID: 1458788862}
   - {fileID: 1930940910}
+  - {fileID: 1824327018}
   - {fileID: 2089701380}
   - {fileID: 2111376250}
   - {fileID: 810100007}
@@ -186,6 +187,7 @@ Transform:
   - {fileID: 34100637}
   - {fileID: 526652214}
   - {fileID: 434351882}
+  - {fileID: 1758993740}
   - {fileID: 1136177411}
   - {fileID: 2103758700}
   - {fileID: 1210838699}
@@ -1921,13 +1923,13 @@ MonoBehaviour:
   glowTintColor: {r: 0.65, g: 1, b: 0.7, a: 1}
   glowEmissionColor: {r: 0.35, g: 0.85, b: 0.45, a: 1}
   glowMaskPower: 1
-  greenParticleDensity: 2.5
-  greenParticleMinSpeed: 0
-  greenParticleMaxSpeed: 0
+  greenParticleDensity: 5
+  greenParticleMinSpeed: 0.2
+  greenParticleMaxSpeed: 0.4
   greenParticleFadeInDuration: 0.2
   greenParticleHoldDuration: 0.5
   greenParticleFadeOutDuration: 0.2
-  greenParticleSizeRange: {x: 0.045, y: 0.085}
+  greenParticleSizeRange: {x: 0.04, y: 0.04}
   greenParticleColor: {r: 0.35, g: 1, b: 0.5, a: 1}
   greenParticleSortingOrderOffset: 1
   particleVisualRoot: {fileID: 0}
@@ -6731,9 +6733,9 @@ SpriteRenderer:
   m_AutoUVMaxAngle: 89
   m_LightmapParameters: {fileID: 0}
   m_GlobalIlluminationMeshLod: 0
-  m_SortingLayerID: -843158329
-  m_SortingLayer: -1
-  m_SortingOrder: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 1
   m_MaskInteraction: 0
   m_Sprite: {fileID: 4446821194301422246, guid: f8adf5bea946cca4a911ce232840bc77, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
@@ -7205,6 +7207,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: PatrolEnemy
       objectReference: {fileID: 0}
+    - target: {fileID: 8594308037301718854, guid: 776d32fc55b33f0419e2ff429d496096, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 9100768608175974082, guid: 776d32fc55b33f0419e2ff429d496096, type: 3}
       propertyPath: facingDirection
       value: 1
@@ -7396,7 +7402,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 4603709}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1816381474
+--- !u!1 &1758993739
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -7404,29 +7410,180 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1816381475}
+  - component: {fileID: 1758993740}
+  - component: {fileID: 1758993741}
   m_Layer: 0
-  m_Name: GameObject
+  m_Name: World3DecorationSprite_3 (8)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &1816381475
+--- !u!4 &1758993740
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1816381474}
+  m_GameObject: {fileID: 1758993739}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -16.32, y: -2.4, z: 0}
+  m_LocalRotation: {x: -0.00007985442, y: -0.002803449, z: -0.028472679, w: 0.9995907}
+  m_LocalPosition: {x: 6.58, y: 1.05, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_Father: {fileID: 4603709}
+  m_LocalEulerAnglesHint: {x: -0.018, y: -0.321, z: -3.263}
+--- !u!212 &1758993741
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1758993739}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: -843158329
+  m_SortingLayer: -1
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: -2053373298967197870, guid: f8adf5bea946cca4a911ce232840bc77, type: 3}
+  m_Color: {r: 0.5283019, g: 0.5283019, b: 0.5283019, a: 1}
+  m_FlipX: 1
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 2.55, y: 1.8125}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
+--- !u!1 &1824327017
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1824327018}
+  - component: {fileID: 1824327019}
+  m_Layer: 0
+  m_Name: World3DecorationSprite_43 (3)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1824327018
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1824327017}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: 0.7121671, w: 0.7020101}
+  m_LocalPosition: {x: 6.27, y: 1.62, z: 0}
+  m_LocalScale: {x: 1.2000002, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4603709}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 90.823}
+--- !u!212 &1824327019
+SpriteRenderer:
+  serializedVersion: 2
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1824327017}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 0
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 0
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: a97c105638bdf8b4a8650670310a4cd3, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 0
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: -843158329
+  m_SortingLayer: -1
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_Sprite: {fileID: -2741419915588020440, guid: f8adf5bea946cca4a911ce232840bc77, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 0
+  m_FlipY: 0
+  m_DrawMode: 0
+  m_Size: {x: 1.05, y: 0.69}
+  m_AdaptiveModeThreshold: 0.5
+  m_SpriteTileMode: 0
+  m_WasSpriteAssigned: 1
+  m_SpriteSortPoint: 0
 --- !u!1001 &1826605760
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -8937,4 +9094,3 @@ SceneRoots:
   - {fileID: 240757922}
   - {fileID: 122454312}
   - {fileID: 1300660420}
-  - {fileID: 1816381475}
