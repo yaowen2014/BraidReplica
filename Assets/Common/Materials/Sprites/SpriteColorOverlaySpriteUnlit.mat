@@ -7,8 +7,8 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: World2CyanHazeForRock
-  m_Shader: {fileID: 4800000, guid: c4b1a82f5863c6c4d9368a29aaf96540, type: 3}
+  m_Name: SpriteColorOverlaySpriteUnlit
+  m_Shader: {fileID: 4800000, guid: 9ab31fda6be2d2846810a5d0b1d6ba8e, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -33,17 +33,11 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Contrast: -0.682
     - _EnableExternalAlpha: 0
-    - _Exposure: 1.53
-    - _Highlights: -0.32
-    - _Saturation: -0.09
-    - _Shadows: -1
-    - _Temperature: -0.45
-    - _TemperatureStrength: 0.5
-    - _Tint: -0.55
+    - _ZWrite: 0
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _OverlayColor: {r: 1, g: 1, b: 1, a: 0}
     - _RendererColor: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
