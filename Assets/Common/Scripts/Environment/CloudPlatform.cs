@@ -26,9 +26,15 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
     [SerializeField] private bool destroyOnSolidObstacle = true;
     [SerializeField, Min(0f)] private float solidObstacleFadeOutDurationSeconds = 0.2f;
     [SerializeField, Min(0.01f)] private float obstacleCheckDistance = 0.05f;
+    [SerializeField] private bool useExternalVisual;
+    [SerializeField] private Vector2 externalVisualBoundsOffset = new Vector2(0f, -0.2f);
+    [SerializeField, Min(0.01f)] private Vector2 externalVisualBoundsSize = new Vector2(1.75f, 0.65f);
     [SerializeField] private Sprite fullSprite;
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private EdgeCollider2D edgeCollider;
+    [Header("碰撞体")]
+    [Tooltip("EdgeCollider2D 碰撞面相对平台根节点的本地 Y 坐标。")]
+    [SerializeField] private float edgeColliderSurfaceLocalY = 0.5f;
 
     private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[8];
     private readonly Collider2D[] obstacleOverlapHits = new Collider2D[8];
@@ -58,6 +64,9 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
     public float CurrentVisibleLength => !IsActiveInTimeline
         ? 0f
         : Mathf.Lerp(initialVisibleLength, GetTargetFullVisibleLength(), GetGenerationProgress());
+    public float FullVisibleLength => GetTargetFullVisibleLength();
+    public float CurrentVisualAlpha => GetFadeOutAlphaMultiplier();
+    public int CurrentDirectionSign => GetHorizontalSign();
     public Vector2 CurrentVelocity => IsActiveSupportSurface
         ? new Vector2(GetHorizontalSign() * moveSpeed, 0f)
         : Vector2.zero;
@@ -282,7 +291,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         }
 
         bodyCollider.enabled = shouldSupport;
-        if (spriteRenderer != null)
+        if (!useExternalVisual && spriteRenderer != null)
         {
             spriteRenderer.enabled = shouldBePresent;
         }
@@ -347,6 +356,37 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
 
     private bool IsVisuallyOverlappingSolidObstacle(ContactFilter2D filter)
     {
+        if (useExternalVisual)
+        {
+            var visibleLength = CurrentVisibleLength;
+            if (visibleLength <= Mathf.Epsilon)
+            {
+                return false;
+            }
+
+            var localCenter = externalVisualBoundsOffset;
+            localCenter.x += GetVisualCenterX(visibleLength);
+            var worldCenter = transform.TransformPoint(localCenter);
+            var worldSize = Vector2.Scale(
+                new Vector2(visibleLength, externalVisualBoundsSize.y),
+                new Vector2(Mathf.Abs(transform.lossyScale.x), Mathf.Abs(transform.lossyScale.y)));
+            var visualOverlapCount = Physics2D.OverlapBox(
+                worldCenter,
+                worldSize,
+                transform.eulerAngles.z,
+                filter,
+                obstacleOverlapHits);
+            for (var i = 0; i < visualOverlapCount; i++)
+            {
+                if (IsSolidObstacle(obstacleOverlapHits[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         if (spriteRenderer == null || !spriteRenderer.enabled || spriteRenderer.sprite == null)
         {
             return false;
@@ -416,7 +456,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         SyncSourceSpriteConfiguration();
         var visibleLength = Application.isPlaying ? CurrentVisibleLength : GetTargetFullVisibleLength();
         var clampedVisibleLength = Mathf.Clamp(visibleLength, 0f, GetTargetFullVisibleLength());
-        if (spriteRenderer != null)
+        if (!useExternalVisual && spriteRenderer != null)
         {
             ApplyVisibleSprite(clampedVisibleLength);
             var visualPosition = spriteRenderer.transform.localPosition;
@@ -429,8 +469,8 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         {
             edgeCollider.points = new[]
             {
-                new Vector2(GetVisibleStartX(clampedVisibleLength), 0.5f),
-                new Vector2(GetVisibleEndX(clampedVisibleLength), 0.5f)
+                new Vector2(GetVisibleStartX(clampedVisibleLength), edgeColliderSurfaceLocalY),
+                new Vector2(GetVisibleEndX(clampedVisibleLength), edgeColliderSurfaceLocalY)
             };
         }
     }
@@ -604,7 +644,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
             edgeCollider = GetComponent<EdgeCollider2D>();
         }
 
-        if (spriteRenderer == null)
+        if (!useExternalVisual && spriteRenderer == null)
         {
             spriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
         }
@@ -630,6 +670,12 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
 
     private void SyncSourceSpriteConfiguration()
     {
+        if (useExternalVisual)
+        {
+            initialVisibleLength = Mathf.Clamp(initialVisibleLength, 0f, GetTargetFullVisibleLength());
+            return;
+        }
+
         if (spriteRenderer != null && fullSprite == null)
         {
             fullSprite = spriteRenderer.sprite;

@@ -41,3 +41,16 @@ Before merging movement-related code, verify:
 3. Does mode switching disable the old writer before the new writer starts?
 4. Does rewind, replay, or cutscene logic keep physics disabled for the full duration of takeover?
 5. Does the object return to gameplay with a single clear owner?
+
+## Unity Builder Preservation Rule
+
+This rule applies to every Editor builder, generator, migration, and validation-scene setup tool that creates or updates Unity assets.
+
+1. The normal Builder command is non-destructive: it may create a missing asset, node, or component, but it must not recreate an existing Prefab or Scene from a blank root.
+2. When a Prefab already exists, load its contents, find the explicitly managed nodes and components, and only add missing items or change the exact nodes required by an approved migration.
+3. Existing `Transform` values and serialized Inspector values are artist-authored data. Do not write defaults back to existing objects, including position, rotation, scale, sprite assignment, material, sorting, or component fields.
+4. Apply defaults only to newly created assets, nodes, or components. A reference repair may update only the missing reference it repairs.
+5. A migration may add, remove, or alter only its explicitly named target. It must preserve sibling nodes, child nodes, components, Prefab overrides, and unrelated serialized values.
+6. Full reconstruction is exceptional. It requires a separately named destructive command, a clear list of affected assets, and explicit user confirmation before it runs.
+7. Validation scenes follow the same rule: create a missing scene, but leave an existing scene and its manually tuned instances unchanged unless the user explicitly requests a scoped migration.
+8. Before running a Builder against an existing asset, verify that the update path preserves existing authored values. Do not use a production Prefab as the first preservation test.
