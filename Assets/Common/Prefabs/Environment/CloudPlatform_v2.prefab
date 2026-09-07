@@ -283,18 +283,18 @@ MonoBehaviour:
     - {fileID: -1582387692014249424, guid: 3c833d5ac2b95ee44bc2d2dbec758a36, type: 3}
     - {fileID: -6018752655800615335, guid: 3c833d5ac2b95ee44bc2d2dbec758a36, type: 3}
     - {fileID: 5728526896960352669, guid: 3c833d5ac2b95ee44bc2d2dbec758a36, type: 3}
-    spawnRegionCenter: {x: 0.7749566, y: -0.028184228}
-    spawnRegionSize: {x: 0.5025792, y: 0.10347737}
-    spawnIntervalMin: 0.2
-    spawnIntervalMax: 0.34
+    spawnRegionCenter: {x: -0.035127163, y: -0.059346355}
+    spawnRegionSize: {x: 2.0999942, y: 0.124080345}
+    spawnIntervalMin: 0.1
+    spawnIntervalMax: 0.1
     relativeOpposingSpeedMin: 0.01
     relativeOpposingSpeedMax: 0.01
-    lifetimeMin: 10
-    lifetimeMax: 10
+    lifetimeMin: 3
+    lifetimeMax: 3
     scaleRange: {x: 0.78, y: 1.08}
     maxAlpha: 0.84
-    maxAliveCount: 15
-    sortingOrderOffset: 1
+    maxAliveCount: 10
+    sortingOrderOffset: 2
   bottomEmitter:
     displayName: "\u5E95\u90E8\u4E91\u56E2\uFF08Sprite 22~25\uFF09"
     gizmoColor: {r: 0.22, g: 0.9, b: 1, a: 0.9}
@@ -303,18 +303,18 @@ MonoBehaviour:
     - {fileID: -7650743816816781901, guid: 3c833d5ac2b95ee44bc2d2dbec758a36, type: 3}
     - {fileID: 1702383652238660774, guid: 3c833d5ac2b95ee44bc2d2dbec758a36, type: 3}
     - {fileID: 640583098799511149, guid: 3c833d5ac2b95ee44bc2d2dbec758a36, type: 3}
-    spawnRegionCenter: {x: 0.78538775, y: -0.17028981}
+    spawnRegionCenter: {x: 0.55967844, y: -0.16088524}
     spawnRegionSize: {x: 0.47596842, y: 0.12227689}
     spawnIntervalMin: 1
     spawnIntervalMax: 1
-    relativeOpposingSpeedMin: 0.2
-    relativeOpposingSpeedMax: 0.2
-    lifetimeMin: 10
-    lifetimeMax: 10
+    relativeOpposingSpeedMin: 0.1
+    relativeOpposingSpeedMax: 0.1
+    lifetimeMin: 15
+    lifetimeMax: 15
     scaleRange: {x: 1, y: 1}
     maxAlpha: 0.68
     maxAliveCount: 30
-    sortingOrderOffset: 2
+    sortingOrderOffset: 1
   ambientEmitter:
     displayName: "\u73AF\u7ED5\u4E91\u6C14\uFF08Sprite 6~21\uFF09"
     gizmoColor: {r: 0.62, g: 1, b: 0.42, a: 0.9}
@@ -348,6 +348,7 @@ MonoBehaviour:
     maxAliveCount: 15
     sortingOrderOffset: 3
   deterministicSeed: 19261
+  startupPrewarmSeconds: 20
 --- !u!1 &913406889758336061
 GameObject:
   m_ObjectHideFlags: 0

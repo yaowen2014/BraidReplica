@@ -146,9 +146,13 @@ MonoBehaviour:
   destroyOnSolidObstacle: 1
   solidObstacleFadeOutDurationSeconds: 0.2
   obstacleCheckDistance: 0.08
+  useExternalVisual: 0
+  externalVisualBoundsOffset: {x: 0, y: -0.2}
+  externalVisualBoundsSize: {x: 1.75, y: 0.65}
   fullSprite: {fileID: 3349391187094723686, guid: bb1033317b130d243a9d4f38c23d6d16, type: 3}
   spriteRenderer: {fileID: 1897057553319184837}
   edgeCollider: {fileID: 9190846189407769439}
+  edgeColliderSurfaceLocalY: 0.5
 --- !u!210 &-4917488591268577906
 SortingGroup:
   m_ObjectHideFlags: 0
