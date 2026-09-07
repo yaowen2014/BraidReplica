@@ -108,6 +108,10 @@ public static class KC061CloudPlatformVisualAnimationBuilder
                     CreateMiddleConfig(sprites),
                     CreateBottomConfig(sprites),
                     CreateAmbientConfig(sprites));
+
+                var serializedVisual = new SerializedObject(visual);
+                serializedVisual.FindProperty("startupPrewarmSeconds").floatValue = 1f;
+                serializedVisual.ApplyModifiedPropertiesWithoutUndo();
             }
             else
             {

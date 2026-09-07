@@ -5,6 +5,8 @@ using UnityEngine.Serialization;
 [DisallowMultipleComponent]
 public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
 {
+    private const float PrewarmStepSeconds = 1f / 60f;
+
     public enum Facing
     {
         Right,
@@ -110,11 +112,16 @@ public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
     };
     [SerializeField] private int deterministicSeed = 19261;
 
+    [Header("启动预热")]
+    [Tooltip("启动时在同一帧内快速模拟 Emitter 已运行的秒数。设为 0 时保持从空白开始。")]
+    [SerializeField, Min(0f)] private float startupPrewarmSeconds = 1f;
+
     private EmitterRuntime middleRuntime;
     private EmitterRuntime bottomRuntime;
     private EmitterRuntime ambientRuntime;
     private RewindBuffer<Snapshot> buffer;
     private bool registeredWithManager;
+    private bool startupPrewarmApplied;
 
     public EmitterConfig MiddleEmitter => middleEmitter;
     public EmitterConfig BottomEmitter => bottomEmitter;
@@ -136,6 +143,11 @@ public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
         ApplyVisualState();
     }
 
+    private void Start()
+    {
+        ApplyStartupPrewarm();
+    }
+
     private void OnDisable()
     {
         if (registeredWithManager && TimeRewindManager.Instance != null)
@@ -151,6 +163,7 @@ public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
         NormalizeConfig(middleEmitter);
         NormalizeConfig(bottomEmitter);
         NormalizeConfig(ambientEmitter);
+        startupPrewarmSeconds = Mathf.Max(0f, startupPrewarmSeconds);
     }
 
     private void Update()
@@ -409,6 +422,30 @@ public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
 
             piece.State = state;
         }
+    }
+
+    private void ApplyStartupPrewarm()
+    {
+        if (startupPrewarmApplied || !Application.isPlaying)
+        {
+            return;
+        }
+
+        startupPrewarmApplied = true;
+        EnsureReferences();
+        EnsureRuntimes();
+
+        var remainingSeconds = startupPrewarmSeconds;
+        while (remainingSeconds > 0f)
+        {
+            var stepSeconds = Mathf.Min(PrewarmStepSeconds, remainingSeconds);
+            AdvanceEmitter(middleRuntime, stepSeconds);
+            AdvanceEmitter(bottomRuntime, stepSeconds);
+            AdvanceEmitter(ambientRuntime, stepSeconds);
+            remainingSeconds -= stepSeconds;
+        }
+
+        ApplyVisualState();
     }
 
     private void SpawnPiece(EmitterRuntime runtime)
