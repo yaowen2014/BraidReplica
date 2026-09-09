@@ -12,6 +12,7 @@ public static class FragmentCollectionEditorUtility
     private const string ResourcesDirectory = "Assets/Common/Resources/Fragments";
     private const string CollectionAssetPath = ResourcesDirectory + "/FragmentCollection.asset";
     private const string MigrationMapAssetPath = ResourcesDirectory + "/FragmentMigrationMap.asset";
+    private const string SceneFlowCatalogAssetPath = "Assets/Common/Resources/SceneFlow/SceneFlowCatalog.asset";
     private const string World2PuzzlesAssetPath = "Assets/Images/Environment/Collectibles/World2-Puzzles.png";
     private const string World3PuzzlesAssetPath = "Assets/Images/Environment/Collectibles/World3-Puzzles.png";
 
@@ -67,6 +68,12 @@ public static class FragmentCollectionEditorUtility
             .OfType<Sprite>()
             .ToDictionary(sprite => sprite.name, sprite => sprite, System.StringComparer.Ordinal);
 
+        if (!TryCollectCatalogSceneAssignments(out var assignments, out var assignmentErrors))
+        {
+            LogAssignmentErrors(assignmentErrors);
+            return;
+        }
+
         var definitions = new List<FragmentDefinition>();
         for (var index = 1; index <= 12; index++)
         {
@@ -79,10 +86,17 @@ public static class FragmentCollectionEditorUtility
                 return;
             }
 
+            var fragmentId = $"fragment_world3_{index:D3}";
+            if (!assignments.TryGetValue(fragmentId, out var map))
+            {
+                Debug.LogError($"[Fragments] Cannot create '{fragmentId}': no Collectible with this FragmentId was found in a SceneFlowCatalog scene.");
+                return;
+            }
+
             definitions.Add(new FragmentDefinition(
-                $"fragment_world3_{index:D3}",
-                3,
-                "world3_entry",
+                fragmentId,
+                map.WorldId,
+                map.MapId,
                 index,
                 uncollectedSprite,
                 collectedSprite));
@@ -94,8 +108,74 @@ public static class FragmentCollectionEditorUtility
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
+        ValidateFragmentConfiguration();
         Selection.activeObject = collection;
-        Debug.Log("[Fragments] Created or updated 12 fragment definitions for World 3 / Map world3_entry.");
+        Debug.Log("[Fragments] Created or updated 12 World 3 fragment definitions using SceneFlowCatalog map assignments.");
+    }
+
+    [MenuItem("Tools/Fragments/Repair Fragment Map Assignments From Scene Flow Catalog")]
+    public static void RepairFragmentMapAssignmentsFromSceneFlowCatalog()
+    {
+        var collection = AssetDatabase.LoadAssetAtPath<FragmentCollection>(CollectionAssetPath);
+        if (collection == null)
+        {
+            Debug.LogError($"[Fragments] Missing FragmentCollection at '{CollectionAssetPath}'.");
+            return;
+        }
+
+        if (!TryCollectCatalogSceneAssignments(out var assignments, out var assignmentErrors))
+        {
+            LogAssignmentErrors(assignmentErrors);
+            return;
+        }
+
+        var serializedCollection = new SerializedObject(collection);
+        var fragments = serializedCollection.FindProperty("fragments");
+        var changedCount = 0;
+        var missingAssignments = new List<string>();
+        for (var index = 0; index < fragments.arraySize; index++)
+        {
+            var definition = fragments.GetArrayElementAtIndex(index);
+            var fragmentIdProperty = definition.FindPropertyRelative("fragmentId");
+            var fragmentId = fragmentIdProperty.stringValue?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(fragmentId))
+            {
+                continue;
+            }
+
+            if (!assignments.TryGetValue(fragmentId, out var map))
+            {
+                missingAssignments.Add(fragmentId);
+                continue;
+            }
+
+            var worldIdProperty = definition.FindPropertyRelative("worldId");
+            var mapIdProperty = definition.FindPropertyRelative("mapId");
+            if (worldIdProperty.intValue == map.WorldId && string.Equals(mapIdProperty.stringValue?.Trim(), map.MapId, System.StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            worldIdProperty.intValue = map.WorldId;
+            mapIdProperty.stringValue = map.MapId;
+            changedCount++;
+        }
+
+        if (changedCount > 0)
+        {
+            serializedCollection.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(collection);
+            AssetDatabase.SaveAssets();
+        }
+
+        foreach (var fragmentId in missingAssignments.OrderBy(id => id, System.StringComparer.Ordinal))
+        {
+            Debug.LogWarning($"[Fragments] '{fragmentId}' was not changed because it does not appear in a SceneFlowCatalog scene.", collection);
+        }
+
+        ValidateFragmentConfiguration();
+        Selection.activeObject = collection;
+        Debug.Log($"[Fragments] Repaired {changedCount} fragment map assignment(s) from SceneFlowCatalog.", collection);
     }
 
     [MenuItem("Tools/Fragments/Validate Fragment Configuration")]
@@ -109,7 +189,14 @@ public static class FragmentCollectionEditorUtility
             return;
         }
 
-        var definitionErrors = collection.ValidateDefinitions();
+        var catalog = AssetDatabase.LoadAssetAtPath<SceneFlowCatalog>(SceneFlowCatalogAssetPath);
+        if (catalog == null)
+        {
+            Debug.LogError($"[Fragments] Missing SceneFlowCatalog at '{SceneFlowCatalogAssetPath}'.");
+            errorCount++;
+        }
+
+        var definitionErrors = collection.ValidateDefinitions(catalog);
         for (var i = 0; i < definitionErrors.Count; i++)
         {
             Debug.LogError($"[Fragments] {definitionErrors[i]}", collection);
@@ -132,7 +219,10 @@ public static class FragmentCollectionEditorUtility
             }
         }
 
-        errorCount += ValidateSceneCollectibles(collection);
+        if (catalog != null)
+        {
+            errorCount += ValidateSceneCollectibles(collection, catalog);
+        }
         if (errorCount == 0)
         {
             Debug.Log($"[Fragments] Validation passed for {collection.Fragments.Count} fragment definitions.", collection);
@@ -156,6 +246,15 @@ public static class FragmentCollectionEditorUtility
             FragmentStateRepository.DeleteSlotData(verificationSlotName);
             CollectibleSaveSlotContext.RefreshCurrentSlot();
 
+            if (!FragmentStateRepository.TryGetDefinition(verificationFragmentId, out var verificationDefinition))
+            {
+                throw new System.InvalidOperationException($"Missing verification FragmentId '{verificationFragmentId}'.");
+            }
+
+            var expectedLevelTotal = FragmentStateRepository.GetDefinitions(
+                verificationDefinition.WorldId,
+                verificationDefinition.MapId).Count;
+
             if (FragmentStateRepository.IsCollected(verificationFragmentId))
             {
                 throw new System.InvalidOperationException("A new verification slot unexpectedly contains a collected fragment.");
@@ -176,11 +275,13 @@ public static class FragmentCollectionEditorUtility
                 throw new System.InvalidOperationException("Fragment collection is not idempotent.");
             }
 
-            var progress = FragmentStateRepository.GetProgress(2, "world2_leap_of_faith");
-            if (progress.TotalCount != 12 || progress.CollectedCount != 1)
+            var progress = FragmentStateRepository.GetProgress(
+                verificationDefinition.WorldId,
+                verificationDefinition.MapId);
+            if (progress.TotalCount != expectedLevelTotal || progress.CollectedCount != 1)
             {
                 throw new System.InvalidOperationException(
-                    $"Unexpected verification progress '{progress.CollectedCount}/{progress.TotalCount}'.");
+                    $"Unexpected verification progress '{progress.CollectedCount}/{progress.TotalCount}' for '{verificationDefinition.MapId}'.");
             }
 
             if (!FragmentStateRepository.TryGetCurrentSprite(verificationFragmentId, out var collectedSprite) ||
@@ -236,20 +337,32 @@ public static class FragmentCollectionEditorUtility
         collection.ReplaceDefinitions(definitions);
     }
 
-    private static int ValidateSceneCollectibles(FragmentCollection collection)
+    private static int ValidateSceneCollectibles(FragmentCollection collection, SceneFlowCatalog catalog)
     {
         var errorCount = 0;
         var sceneSetup = EditorSceneManager.GetSceneManagerSetup();
         var shouldRestoreSceneSetup = sceneSetup != null && sceneSetup.Length > 0;
-        var scenePaths = AssetDatabase.FindAssets("t:Scene", new[] { "Assets/Scenes" })
-            .Select(AssetDatabase.GUIDToAssetPath)
-            .ToArray();
+        var maps = GetCollectibleMaps(catalog);
+        var seenFragmentMaps = new Dictionary<string, string>(System.StringComparer.Ordinal);
 
         try
         {
-            for (var sceneIndex = 0; sceneIndex < scenePaths.Length; sceneIndex++)
+            for (var mapIndex = 0; mapIndex < maps.Count; mapIndex++)
             {
-                var scene = EditorSceneManager.OpenScene(scenePaths[sceneIndex], OpenSceneMode.Additive);
+                var map = maps[mapIndex];
+                if (AssetDatabase.LoadAssetAtPath<SceneAsset>(map.ScenePath) == null)
+                {
+                    Debug.LogError($"[Fragments] SceneFlowCatalog map '{map.MapId}' references missing scene '{map.ScenePath}'.");
+                    errorCount++;
+                    continue;
+                }
+
+                var scene = SceneManager.GetSceneByPath(map.ScenePath);
+                var wasAlreadyLoaded = scene.isLoaded;
+                if (!wasAlreadyLoaded)
+                {
+                    scene = EditorSceneManager.OpenScene(map.ScenePath, OpenSceneMode.Additive);
+                }
                 var collectibles = Object.FindObjectsByType<Collectible>(FindObjectsInactive.Include, FindObjectsSortMode.None)
                     .Where(collectible => collectible.gameObject.scene == scene)
                     .ToArray();
@@ -265,18 +378,40 @@ public static class FragmentCollectionEditorUtility
                         continue;
                     }
 
-                    if (collection.TryGet(collectible.FragmentId, out _))
+                    if (seenFragmentMaps.TryGetValue(collectible.FragmentId, out var firstMapId))
                     {
+                        Debug.LogError(
+                            $"[Fragments] FragmentId '{collectible.FragmentId}' is used by Catalog maps '{firstMapId}' and '{map.MapId}'. Each FragmentId must be assigned to exactly one Collectible.",
+                            collectible);
+                        errorCount++;
+                    }
+                    else
+                    {
+                        seenFragmentMaps.Add(collectible.FragmentId, map.MapId);
+                    }
+
+                    if (!collection.TryGet(collectible.FragmentId, out var definition))
+                    {
+                        Debug.LogError(
+                            $"[Fragments] Scene collectible '{collectible.name}' in '{scene.path}' references unknown FragmentId '{collectible.FragmentId}'.",
+                            collectible);
+                        errorCount++;
                         continue;
                     }
 
-                    Debug.LogError(
-                        $"[Fragments] Scene collectible '{collectible.name}' in '{scene.path}' references unknown FragmentId '{collectible.FragmentId}'.",
-                        collectible);
-                    errorCount++;
+                    if (definition.WorldId != map.WorldId || !string.Equals(definition.MapId, map.MapId, System.StringComparison.Ordinal))
+                    {
+                        Debug.LogError(
+                            $"[Fragments] Scene collectible '{collectible.name}' in '{scene.path}' uses FragmentId '{collectible.FragmentId}', but its definition is assigned to WorldId/MapId '{definition.WorldId}/{definition.MapId}' instead of '{map.WorldId}/{map.MapId}'.",
+                            collectible);
+                        errorCount++;
+                    }
                 }
 
-                EditorSceneManager.CloseScene(scene, true);
+                if (!wasAlreadyLoaded)
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                }
             }
         }
         finally
@@ -288,6 +423,100 @@ public static class FragmentCollectionEditorUtility
         }
 
         return errorCount;
+    }
+
+    private static bool TryCollectCatalogSceneAssignments(
+        out Dictionary<string, MapDefinition> assignments,
+        out List<string> errors)
+    {
+        assignments = new Dictionary<string, MapDefinition>(System.StringComparer.Ordinal);
+        errors = new List<string>();
+        var assignmentSources = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        var catalog = AssetDatabase.LoadAssetAtPath<SceneFlowCatalog>(SceneFlowCatalogAssetPath);
+        if (catalog == null)
+        {
+            errors.Add($"Missing SceneFlowCatalog at '{SceneFlowCatalogAssetPath}'.");
+            return false;
+        }
+
+        var sceneSetup = EditorSceneManager.GetSceneManagerSetup();
+        var shouldRestoreSceneSetup = sceneSetup != null && sceneSetup.Length > 0;
+        try
+        {
+            var maps = GetCollectibleMaps(catalog);
+            for (var mapIndex = 0; mapIndex < maps.Count; mapIndex++)
+            {
+                var map = maps[mapIndex];
+                if (AssetDatabase.LoadAssetAtPath<SceneAsset>(map.ScenePath) == null)
+                {
+                    errors.Add($"Catalog map '{map.MapId}' references missing scene '{map.ScenePath}'.");
+                    continue;
+                }
+
+                var scene = SceneManager.GetSceneByPath(map.ScenePath);
+                var wasAlreadyLoaded = scene.isLoaded;
+                if (!wasAlreadyLoaded)
+                {
+                    scene = EditorSceneManager.OpenScene(map.ScenePath, OpenSceneMode.Additive);
+                }
+
+                var collectibles = Object.FindObjectsByType<Collectible>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+                    .Where(collectible => collectible.gameObject.scene == scene)
+                    .ToArray();
+                for (var collectibleIndex = 0; collectibleIndex < collectibles.Length; collectibleIndex++)
+                {
+                    var fragmentId = collectibles[collectibleIndex].FragmentId;
+                    if (string.IsNullOrWhiteSpace(fragmentId))
+                    {
+                        continue;
+                    }
+
+                    if (assignments.ContainsKey(fragmentId))
+                    {
+                        errors.Add(
+                            $"FragmentId '{fragmentId}' is used by multiple Collectibles: '{assignmentSources[fragmentId]}' " +
+                            $"and '{map.MapId}/{collectibles[collectibleIndex].name}'. Each FragmentId must be unique.");
+                        continue;
+                    }
+
+                    assignments[fragmentId] = map;
+                    assignmentSources[fragmentId] = $"{map.MapId}/{collectibles[collectibleIndex].name}";
+                }
+
+                if (!wasAlreadyLoaded)
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+        }
+        finally
+        {
+            if (shouldRestoreSceneSetup)
+            {
+                EditorSceneManager.RestoreSceneManagerSetup(sceneSetup);
+            }
+        }
+
+        return errors.Count == 0;
+    }
+
+    private static List<MapDefinition> GetCollectibleMaps(SceneFlowCatalog catalog)
+    {
+        return catalog.Maps
+            .Where(map => map != null && map.WorldId > 0 && !string.IsNullOrWhiteSpace(map.ScenePath))
+            .GroupBy(map => map.ScenePath, System.StringComparer.Ordinal)
+            .Select(group => group.First())
+            .OrderBy(map => map.WorldId)
+            .ThenBy(map => map.MapId, System.StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static void LogAssignmentErrors(IEnumerable<string> errors)
+    {
+        foreach (var error in errors)
+        {
+            Debug.LogError($"[Fragments] {error}");
+        }
     }
 }
 #endif

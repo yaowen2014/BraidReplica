@@ -39,11 +39,17 @@ public sealed class FragmentCollection : ScriptableObject
             .ToList();
     }
 
-    public List<string> ValidateDefinitions()
+    public List<string> ValidateDefinitions(SceneFlowCatalog catalog = null)
     {
         var errors = new List<string>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var orderKeys = new HashSet<string>(StringComparer.Ordinal);
+        catalog ??= SceneFlowCatalog.LoadDefault();
+
+        if (catalog == null)
+        {
+            errors.Add("Missing default SceneFlowCatalog. Fragment MapId values cannot be validated.");
+        }
 
         for (var i = 0; i < fragments.Count; i++)
         {
@@ -72,6 +78,18 @@ public sealed class FragmentCollection : ScriptableObject
             if (string.IsNullOrWhiteSpace(definition.MapId))
             {
                 errors.Add($"Fragment '{fragmentId}' has an empty MapId.");
+            }
+            else if (catalog != null)
+            {
+                if (!catalog.TryGetMap(definition.MapId, out var map))
+                {
+                    errors.Add($"Fragment '{fragmentId}' references unknown MapId '{definition.MapId}'.");
+                }
+                else if (definition.WorldId != map.WorldId)
+                {
+                    errors.Add(
+                        $"Fragment '{fragmentId}' has WorldId '{definition.WorldId}', but MapId '{definition.MapId}' belongs to WorldId '{map.WorldId}'.");
+                }
             }
 
             if (definition.OrderInMap < 0)
