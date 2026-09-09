@@ -15,6 +15,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     }
 
     private const string ClimbBoundsObjectName = "ClimbBounds";
+    private const string PlayerClimbBoundsLayerName = "PlayerClimbBounds";
     private const int MaxClimbZoneOverlapResults = 8;
     private const float ClimbDownOneWayPlatformPassThroughCheckDistance = 0.08f;
     private const float MinGroundContactNormalY = 0.2f;
@@ -115,6 +116,16 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private static readonly int EnterDoorTrigger = Animator.StringToHash("EnterDoor");
 
     public bool IsDead => isDead;
+
+    /// <summary>
+    /// Returns whether <paramref name="collider"/> is the player's gameplay body collider.
+    /// Auxiliary child colliders, including ClimbBounds, are intentionally excluded.
+    /// </summary>
+    public bool IsBodyCollider(Collider2D collider)
+    {
+        bodyCollider ??= GetComponent<Collider2D>();
+        return collider != null && collider == bodyCollider;
+    }
 
     private void Awake()
     {
@@ -1773,6 +1784,15 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         climbBoundsCollider.isTrigger = true;
+
+        var climbBoundsLayer = LayerMask.NameToLayer(PlayerClimbBoundsLayerName);
+        if (climbBoundsLayer < 0)
+        {
+            Debug.LogError($"Missing required layer '{PlayerClimbBoundsLayerName}'.", this);
+            return;
+        }
+
+        climbBoundsCollider.gameObject.layer = climbBoundsLayer;
     }
 
     private bool IsSelfCollider(Collider2D collider)

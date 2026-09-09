@@ -567,7 +567,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     private static bool TryGetPlayer(Collider2D other, out PlayerController player)
     {
         player = other.GetComponent<PlayerController>() ?? other.GetComponentInParent<PlayerController>();
-        return player != null;
+        return player != null && player.IsBodyCollider(other);
     }
 
     private static bool TryGetProjectile(Collider2D other, out CannonProjectile projectile)
