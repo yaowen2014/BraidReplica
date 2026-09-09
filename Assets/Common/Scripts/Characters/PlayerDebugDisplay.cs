@@ -65,6 +65,10 @@ public sealed class PlayerDebugDisplay : MonoBehaviour
         var velocity = body.linearVelocity;
         var controllerGrounded = playerController != null && playerController.IsGrounded;
         var animatorGrounded = animator != null && animator.GetBool(GroundedHash);
+        var hasBottomGroundContact = playerController != null && playerController.LastHasBottomGroundContact;
+        var isContactAtOrBelowFeet = playerController != null
+            ? FormatNullableBoolean(playerController.LastIsContactAtOrBelowFeet)
+            : "N/A";
         var hasGroundContact = TryGetGroundContact(out var groundContact);
         var contactOffsetLabel = hasGroundContact
             ? (groundContact.point.y - bodyCollider.bounds.min.y).ToString("F3")
@@ -73,6 +77,8 @@ public sealed class PlayerDebugDisplay : MonoBehaviour
             $"Anim: {GetCurrentAnimationLabel()}\n" +
             $"Animator Grounded: {animatorGrounded}\n" +
             $"Controller IsGrounded: {controllerGrounded}\n" +
+            $"HasBottomGroundContact: {hasBottomGroundContact}\n" +
+            $"IsContactAtOrBelowFeet: {isContactAtOrBelowFeet}\n" +
             $"Velocity: X {velocity.x:F2} / Y {velocity.y:F2}\n" +
             $"Ground Contact Y Offset: {contactOffsetLabel}";
 
@@ -100,6 +106,11 @@ public sealed class PlayerDebugDisplay : MonoBehaviour
         }
 
         return $"State #{animator.GetCurrentAnimatorStateInfo(0).fullPathHash}";
+    }
+
+    private static string FormatNullableBoolean(bool? value)
+    {
+        return value.HasValue ? value.Value.ToString() : "N/A";
     }
 
     private bool TryGetGroundContact(out ContactPoint2D groundContact)

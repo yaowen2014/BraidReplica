@@ -9,7 +9,7 @@ public static class GroundConnectivity2D
     private const float SurfaceHeightTolerance = 0.01f;
     // Physics contacts can vary by a tiny amount between frames, but a contact
     // above the collider's feet is an overlap, not movement support.
-    private const float BottomContactVerticalTolerance = 0.01f;
+    private const float BottomContactVerticalTolerance = 0.03f;
     // This helper is for discrete horizontal steps only. Continuous slopes must
     // remain under normal physics and slope-follow velocity control.
     private const float MinFlatStepSurfaceNormalY = 0.999f;
@@ -218,17 +218,48 @@ public static class GroundConnectivity2D
         Predicate<Collider2D> shouldIgnoreCollider,
         float minimumGroundNormalY)
     {
-        return TryGetWalkableGroundContact(
-                   body,
-                   bodyCollider,
-                   groundContacts,
-                   shouldIgnoreCollider,
-                   minimumGroundNormalY,
-                   out var groundContact) &&
-               IsContactAtOrBelowFeet(
-                   bodyCollider,
-                   groundContact.point.y,
-                   GetContactNormalTowardsBody(groundContact, bodyCollider));
+        return HasBottomGroundContact(
+            body,
+            bodyCollider,
+            groundCheckDistance,
+            groundContacts,
+            shouldIgnoreCollider,
+            minimumGroundNormalY,
+            out _);
+    }
+
+    /// <summary>
+    /// Returns whether there is a physical walkable contact at the collider's feet.
+    /// <paramref name="isContactAtOrBelowFeet"/> is null when no walkable contact
+    /// candidate exists, so callers can distinguish that case from a candidate that
+    /// fails the feet-position check.
+    /// </summary>
+    public static bool HasBottomGroundContact(
+        Rigidbody2D body,
+        Collider2D bodyCollider,
+        float groundCheckDistance,
+        ContactPoint2D[] groundContacts,
+        Predicate<Collider2D> shouldIgnoreCollider,
+        float minimumGroundNormalY,
+        out bool? isContactAtOrBelowFeet)
+    {
+        isContactAtOrBelowFeet = null;
+        if (!TryGetWalkableGroundContact(
+                body,
+                bodyCollider,
+                groundContacts,
+                shouldIgnoreCollider,
+                minimumGroundNormalY,
+                out var groundContact))
+        {
+            return false;
+        }
+
+        isContactAtOrBelowFeet = IsContactAtOrBelowFeet(
+            bodyCollider,
+            groundContact.point.y,
+            GetContactNormalTowardsBody(groundContact, bodyCollider));
+        return isContactAtOrBelowFeet.Value;
     }
 
     /// <summary>

@@ -48,6 +48,50 @@ public sealed class GroundConnectivity2DContactTests
     }
 
     [Test]
+    public void BottomGroundContactDiagnosticsReturnFeetCheckForWalkableContact()
+    {
+        var ground = new GameObject("Ground");
+        var player = new GameObject("Player");
+        var originalSimulationMode = Physics2D.simulationMode;
+
+        try
+        {
+            Physics2D.simulationMode = SimulationMode2D.Script;
+
+            var groundCollider = ground.AddComponent<BoxCollider2D>();
+            groundCollider.size = new Vector2(4f, 1f);
+            ground.transform.position = new Vector2(0f, -0.5f);
+
+            var body = player.AddComponent<Rigidbody2D>();
+            body.gravityScale = 0f;
+            var playerCollider = player.AddComponent<BoxCollider2D>();
+            playerCollider.size = Vector2.one;
+            player.transform.position = new Vector2(0f, 0.49f);
+
+            Physics2D.SyncTransforms();
+            Physics2D.Simulate(Time.fixedDeltaTime);
+
+            var hasBottomGroundContact = GroundConnectivity2D.HasBottomGroundContact(
+                body,
+                playerCollider,
+                0.12f,
+                new ContactPoint2D[4],
+                null,
+                GroundConnectivity2D.GetMinimumGroundNormalYForSlopeAngle(50f),
+                out var isContactAtOrBelowFeet);
+
+            Assert.That(hasBottomGroundContact, Is.True);
+            Assert.That(isContactAtOrBelowFeet, Is.True);
+        }
+        finally
+        {
+            Physics2D.simulationMode = originalSimulationMode;
+            Object.DestroyImmediate(player);
+            Object.DestroyImmediate(ground);
+        }
+    }
+
+    [Test]
     public void GroundedCastAcceptsCapsuleContactOnWalkableSlope()
     {
         var ground = new GameObject("Walkable Slope");

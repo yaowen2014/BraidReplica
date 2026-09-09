@@ -101,6 +101,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private float climbAlignmentAssistTargetX;
     private bool isGrounded;
     private bool hasObservedAirborneDescent;
+    private bool lastHasBottomGroundContact;
+    private bool? lastIsContactAtOrBelowFeet;
     private int groundStepTraversalCount;
     private bool hasObservedLandingGroundState;
     private bool wasGroundedForLanding;
@@ -154,6 +156,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     {
         RememberCurrentClimbBoundsCenterX();
         hasObservedAirborneDescent = false;
+        ClearGroundConnectivityDebugState();
         hasObservedLandingGroundState = false;
         var manager = TimeRewindManager.Instance;
         if (manager != null)
@@ -169,6 +172,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ResetClimbBoundsCenterHistory();
         ResetAirborneFallSpeedCache();
         hasObservedAirborneDescent = false;
+        ClearGroundConnectivityDebugState();
         ClearRewindImmunitySupportSurface();
         RestoreIgnoredOneWayPlatformCollisions();
 
@@ -237,6 +241,10 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private void FixedUpdate()
     {
+        // Values are refreshed only by the normal ground-state decision below.
+        // Clear first so special paths cannot display stale physics data.
+        ClearGroundConnectivityDebugState();
+
         if (isEnterDoorLocked)
         {
             horizontalInput = 0f;
@@ -326,7 +334,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             groundCheckDistance,
             groundContacts,
             ShouldIgnoreGroundHit,
-            minimumWalkableGroundNormalY);
+            minimumWalkableGroundNormalY,
+            out lastIsContactAtOrBelowFeet);
+        lastHasBottomGroundContact = hasBottomGroundContact;
         var hasToleratedContinuousGroundSupport = wasGrounded &&
             GroundConnectivity2D.HasContinuousGroundSupport(
                 body,
@@ -414,6 +424,10 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     public bool IsClimbing => isClimbing;
     public bool IsGrounded => isGrounded;
+    /// <summary>Bottom-contact result from the FixedUpdate that most recently evaluated ground state.</summary>
+    public bool LastHasBottomGroundContact => lastHasBottomGroundContact;
+    /// <summary>Feet-position result from that same evaluation; null means no walkable contact candidate.</summary>
+    public bool? LastIsContactAtOrBelowFeet => lastIsContactAtOrBelowFeet;
     public bool IsAirborne => !isClimbing && !isGrounded;
     public bool IsJumping => IsAirborne;
     public bool EnableClimbDebug => enableClimbDebug;
@@ -1750,6 +1764,12 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             gameObject.AddComponent<PlayerDebugDisplay>();
         }
 #endif
+    }
+
+    private void ClearGroundConnectivityDebugState()
+    {
+        lastHasBottomGroundContact = false;
+        lastIsContactAtOrBelowFeet = null;
     }
 
     private void OnValidate()
