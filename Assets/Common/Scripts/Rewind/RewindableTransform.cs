@@ -10,11 +10,14 @@ public sealed class RewindableTransform : MonoBehaviour, IRewindable
         public bool Active;
     }
 
-    private RewindBuffer<Snapshot> buffer;
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    { public string CodecId=>"rewindable-transform/v1"; public int Version=>1; public int KeyframeInterval=>300; public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.Position==b.Position&&a.Rotation==b.Rotation&&a.Scale==b.Scale&&a.Active==b.Active; public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){W(in a,w);W(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w); public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=R(ref r);var b=R(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f); private static void W(in Snapshot s,RewindStateWriter w){w.WriteVector3(s.Position);w.WriteQuaternion(s.Rotation);w.WriteVector3(s.Scale);w.WriteBool(s.Active);} private static Snapshot R(ref RewindStateReader r)=>new(){Position=r.ReadVector3(),Rotation=r.ReadQuaternion(),Scale=r.ReadVector3(),Active=r.ReadBool()}; }
+
+    private RewindStateTimeline<Snapshot> history;
 
     private void Awake()
     {
-        EnsureBuffer();
+        EnsureHistory();
     }
 
     private void OnEnable()
@@ -23,7 +26,7 @@ public sealed class RewindableTransform : MonoBehaviour, IRewindable
         if (manager != null)
         {
             manager.Register(this);
-            EnsureBuffer();
+            EnsureHistory();
         }
     }
 
@@ -37,24 +40,17 @@ public sealed class RewindableTransform : MonoBehaviour, IRewindable
 
     public void CaptureSnapshot()
     {
-        EnsureBuffer();
-        if (buffer == null)
+        EnsureHistory(); if (history == null)
         {
             return;
         }
 
-        buffer.Push(new Snapshot
-        {
-            Position = transform.position,
-            Rotation = transform.rotation,
-            Scale = transform.localScale,
-            Active = gameObject.activeSelf
-        });
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(true,ref snapshot))
         {
             return;
         }
@@ -64,7 +60,7 @@ public sealed class RewindableTransform : MonoBehaviour, IRewindable
 
     public void StepForward()
     {
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(false,ref snapshot))
         {
             return;
         }
@@ -74,6 +70,7 @@ public sealed class RewindableTransform : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
     }
 
     public void OnRewindEnd()
@@ -91,9 +88,10 @@ public sealed class RewindableTransform : MonoBehaviour, IRewindable
         transform.localScale = snapshot.Scale;
     }
 
-    private void EnsureBuffer()
+    private Snapshot CreateSnapshot()=>new(){Position=transform.position,Rotation=transform.rotation,Scale=transform.localScale,Active=gameObject.activeSelf};
+    private void EnsureHistory()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -101,7 +99,7 @@ public sealed class RewindableTransform : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 }

@@ -7,7 +7,15 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
     {
         public float CycleElapsedTime;
         public bool HasFiredAtLeastOnce;
-        public int SpawnedProjectileCount;
+        public long SpawnedProjectileSequence;
+    }
+
+    private sealed class ProjectileLedgerEntry
+    {
+        public long LogicalEntityId;
+        public long SpawnFrameId;
+        public long SpawnSequence;
+        public CannonProjectile Instance;
     }
 
     [SerializeField] private CannonProjectile projectilePrefab;
@@ -30,7 +38,9 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
     [SerializeField] private AudioSource fireAudioSource;
     [SerializeField] private AudioClip[] fireClips;
 
-    private readonly List<CannonProjectile> spawnedProjectiles = new();
+    // Entries are intentionally kept after their instance has been reclaimed so
+    // retained snapshots can still address creation order by sequence number.
+    private readonly List<ProjectileLedgerEntry> projectileLedger = new();
     private readonly List<CannonMuzzleSmokeEffect> activeSmokeEffects = new();
 
     private RewindBuffer<Snapshot> buffer;
@@ -38,8 +48,27 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
     private bool isPreparingToFire;
     private bool registeredWithManager;
     private float cycleElapsedTime;
+    private long spawnedProjectileSequence;
+    private long activeTimelineProjectileSequence;
 
     public int RestorePriority => -100;
+    public int LogicalProjectileCount => projectileLedger.Count;
+    public int LiveProjectileInstanceCount
+    {
+        get
+        {
+            var count = 0;
+            for (var i = 0; i < projectileLedger.Count; i++)
+            {
+                if (projectileLedger[i].Instance != null)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+    }
 
     private void Awake()
     {
@@ -98,7 +127,9 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
     public void CaptureSnapshot()
     {
         TryInitializeRewind();
-        CleanupSpawnedProjectiles();
+        // TimeRewindManager is currently iterating its participant list. Do not
+        // unregister/destroy a projectile from this capture callback.
+        CleanupSpawnedProjectiles(allowReclaim: false);
         if (buffer == null)
         {
             return;
@@ -108,13 +139,13 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
         {
             CycleElapsedTime = cycleElapsedTime,
             HasFiredAtLeastOnce = hasFiredAtLeastOnce,
-            SpawnedProjectileCount = GetSpawnedProjectileCount()
+            SpawnedProjectileSequence = activeTimelineProjectileSequence
         });
     }
 
     public void StepBackward()
     {
-        CleanupSpawnedProjectiles();
+        CleanupSpawnedProjectiles(allowReclaim: false);
         if (buffer == null || !buffer.TryStepBackward(out var snapshot))
         {
             return;
@@ -125,7 +156,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
 
     public void StepForward()
     {
-        CleanupSpawnedProjectiles();
+        CleanupSpawnedProjectiles(allowReclaim: false);
         if (buffer == null || !buffer.TryStepForward(out var snapshot))
         {
             return;
@@ -149,7 +180,8 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
     {
         cycleElapsedTime = snapshot.CycleElapsedTime;
         hasFiredAtLeastOnce = snapshot.HasFiredAtLeastOnce;
-        SyncSpawnedProjectilePresence(snapshot.SpawnedProjectileCount);
+        activeTimelineProjectileSequence = snapshot.SpawnedProjectileSequence;
+        SyncSpawnedProjectilePresence(activeTimelineProjectileSequence);
         RefreshPreparingState();
         SyncFuseVisualState();
     }
@@ -176,7 +208,28 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
         instance.name = projectilePrefab.name;
         IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
         instance.BeginCannonLaunch(transform, muzzleTransform, direction, projectileSpeed, ejectionSettings);
-        spawnedProjectiles.Add(instance);
+        var manager = TimeRewindManager.Instance;
+        var logicalEntityId = 0L;
+        if (manager != null)
+        {
+            manager.HistoryStore.TryGetObjectId(instance, out logicalEntityId);
+        }
+
+        var spawnFrameId = manager != null ? manager.NextTimelineFrameId : -1;
+        if (manager != null)
+        {
+            manager.HistoryStore.RecordLifecycle(instance, spawnFrameId, RewindHistoryStore.LifecycleKind.Spawned);
+        }
+
+        spawnedProjectileSequence++;
+        activeTimelineProjectileSequence = spawnedProjectileSequence;
+        projectileLedger.Add(new ProjectileLedgerEntry
+        {
+            LogicalEntityId = logicalEntityId,
+            SpawnFrameId = spawnFrameId,
+            SpawnSequence = spawnedProjectileSequence,
+            Instance = instance
+        });
         SpawnMuzzleSmoke();
         PlayFireSound();
     }
@@ -274,30 +327,15 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
         return Mathf.Clamp01(cycleElapsedTime / currentCycleDuration);
     }
 
-    private int GetSpawnedProjectileCount()
-    {
-        var presentCount = 0;
-        for (var i = 0; i < spawnedProjectiles.Count; i++)
-        {
-            var projectile = spawnedProjectiles[i];
-            if (projectile != null && projectile.IsSpawnedInTimeline)
-            {
-                presentCount++;
-            }
-        }
-
-        return presentCount;
-    }
-
-    private void SyncSpawnedProjectilePresence(int targetCount)
+    private void SyncSpawnedProjectilePresence(long targetSequence)
     {
         CleanupSpawnedProjectiles();
-        for (var i = 0; i < spawnedProjectiles.Count; i++)
+        for (var i = 0; i < projectileLedger.Count; i++)
         {
-            var projectile = spawnedProjectiles[i];
+            var projectile = projectileLedger[i].Instance;
             if (projectile != null)
             {
-                projectile.SetTimelinePresence(i < targetCount);
+                projectile.SetTimelinePresence(projectileLedger[i].SpawnSequence <= targetSequence);
             }
         }
     }
@@ -305,40 +343,73 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
     private void DiscardHiddenFutureProjectiles()
     {
         CleanupSpawnedProjectiles();
-        for (var i = spawnedProjectiles.Count - 1; i >= 0; i--)
+        for (var i = projectileLedger.Count - 1; i >= 0; i--)
         {
-            var projectile = spawnedProjectiles[i];
+            var entry = projectileLedger[i];
+            var projectile = entry.Instance;
             if (projectile == null)
             {
-                spawnedProjectiles.RemoveAt(i);
+                projectileLedger.RemoveAt(i);
                 continue;
             }
 
-            if (projectile.IsSpawnedInTimeline)
+            if (entry.SpawnSequence <= activeTimelineProjectileSequence)
             {
-                break;
+                continue;
             }
 
-            spawnedProjectiles.RemoveAt(i);
-            if (Application.isPlaying)
+            projectileLedger.RemoveAt(i);
+            DestroyProjectileInstance(projectile);
+        }
+
+        spawnedProjectileSequence = activeTimelineProjectileSequence;
+    }
+
+    private void CleanupSpawnedProjectiles(bool allowReclaim = true)
+    {
+        var manager = TimeRewindManager.Instance;
+        var canReclaim = allowReclaim && manager != null && manager.IsNormalTimeFlowActive &&
+            manager.OldestTimelineFrameId >= 0;
+        for (var i = projectileLedger.Count - 1; i >= 0; i--)
+        {
+            var entry = projectileLedger[i];
+            var projectile = entry.Instance;
+            if (projectile == null)
             {
-                Destroy(projectile.gameObject);
+                projectileLedger.RemoveAt(i);
+                continue;
             }
-            else
+
+            // A reclaimed projectile must be inactive throughout every retained
+            // frame. Live, unbounded projectiles are deliberately never culled.
+            if (canReclaim && !projectile.IsActiveInTimeline && projectile.LifecycleEndedFrameId >= 0 &&
+                projectile.LifecycleEndedFrameId < manager.OldestTimelineFrameId)
             {
-                DestroyImmediate(projectile.gameObject);
+                manager.HistoryStore.RecordLifecycle(
+                    projectile,
+                    manager.NextTimelineFrameId,
+                    RewindHistoryStore.LifecycleKind.Reclaimed);
+                entry.Instance = null;
+                DestroyProjectileInstance(projectile);
             }
         }
     }
 
-    private void CleanupSpawnedProjectiles()
+    private static void DestroyProjectileInstance(CannonProjectile projectile)
     {
-        for (var i = spawnedProjectiles.Count - 1; i >= 0; i--)
+        if (projectile == null)
         {
-            if (spawnedProjectiles[i] == null)
-            {
-                spawnedProjectiles.RemoveAt(i);
-            }
+            return;
+        }
+
+        if (Application.isPlaying)
+        {
+            projectile.gameObject.SetActive(false);
+            Destroy(projectile.gameObject);
+        }
+        else
+        {
+            DestroyImmediate(projectile.gameObject);
         }
     }
 

@@ -6,12 +6,47 @@ public sealed class EnemyKeyState : MonoBehaviour, IRewindable
 {
     private struct Snapshot
     {
-        public KeyPickup HeldRewindableKey;
+        public long HeldRewindableKeyObjectId;
+    }
+
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    {
+        public string CodecId => "enemy-key-state/v1";
+        public int Version => 1;
+        public int KeyframeInterval => 600;
+
+        public bool StatesEqual(in Snapshot before, in Snapshot after) =>
+            before.HeldRewindableKeyObjectId == after.HeldRewindableKeyObjectId;
+
+        public void WriteKeyframe(in Snapshot before, in Snapshot after, RewindStateWriter writer)
+        {
+            writer.WriteInt64(before.HeldRewindableKeyObjectId);
+            writer.WriteInt64(after.HeldRewindableKeyObjectId);
+        }
+
+        public void WriteDifference(in Snapshot before, in Snapshot after, RewindStateWriter writer)
+        {
+            writer.WriteInt64(before.HeldRewindableKeyObjectId);
+            writer.WriteInt64(after.HeldRewindableKeyObjectId);
+        }
+
+        public void ApplyKeyframe(ref Snapshot state, ref RewindStateReader reader, bool forward) =>
+            state.HeldRewindableKeyObjectId = ReadPair(ref reader, forward);
+
+        public void ApplyDifference(ref Snapshot state, ref RewindStateReader reader, bool forward) =>
+            state.HeldRewindableKeyObjectId = ReadPair(ref reader, forward);
+
+        private static long ReadPair(ref RewindStateReader reader, bool forward)
+        {
+            var before = reader.ReadInt64();
+            var after = reader.ReadInt64();
+            return forward ? after : before;
+        }
     }
 
     [SerializeField] private EnemyHeldKeyVisual heldKeyVisual;
 
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private KeyPickup heldRewindableKey;
     private KeyPickup heldIgnoreTimeRewindKey;
 
@@ -86,20 +121,18 @@ public sealed class EnemyKeyState : MonoBehaviour, IRewindable
     public void CaptureSnapshot()
     {
         EnsureBuffer();
-        if (buffer == null)
+        if (history == null)
         {
             return;
         }
 
-        buffer.Push(new Snapshot
-        {
-            HeldRewindableKey = heldRewindableKey
-        });
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(stepBackward: true, ref snapshot))
         {
             return;
         }
@@ -109,7 +142,8 @@ public sealed class EnemyKeyState : MonoBehaviour, IRewindable
 
     public void StepForward()
     {
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(stepBackward: false, ref snapshot))
         {
             return;
         }
@@ -119,6 +153,7 @@ public sealed class EnemyKeyState : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
     }
 
     public void OnRewindEnd()
@@ -127,7 +162,7 @@ public sealed class EnemyKeyState : MonoBehaviour, IRewindable
 
     private void ApplySnapshot(in Snapshot snapshot)
     {
-        heldRewindableKey = heldIgnoreTimeRewindKey != null ? null : snapshot.HeldRewindableKey;
+        heldRewindableKey = heldIgnoreTimeRewindKey != null ? null : ResolveRewindableKey(snapshot.HeldRewindableKeyObjectId);
         ApplyVisuals();
     }
 
@@ -163,7 +198,7 @@ public sealed class EnemyKeyState : MonoBehaviour, IRewindable
 
     private void EnsureBuffer()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -171,7 +206,27 @@ public sealed class EnemyKeyState : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
+    }
+
+    private Snapshot CreateSnapshot()
+    {
+        var manager = TimeRewindManager.Instance;
+        var objectId = 0L;
+        if (heldRewindableKey != null && manager != null)
+        {
+            manager.HistoryStore.TryGetObjectId(heldRewindableKey, out objectId);
+        }
+
+        return new Snapshot { HeldRewindableKeyObjectId = objectId };
+    }
+
+    private static KeyPickup ResolveRewindableKey(long objectId)
+    {
+        var manager = TimeRewindManager.Instance;
+        return manager != null && objectId != 0 && manager.HistoryStore.TryGetRewindable(objectId, out var rewindable)
+            ? rewindable as KeyPickup
+            : null;
     }
 }

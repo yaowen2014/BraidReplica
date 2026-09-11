@@ -15,13 +15,15 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         public float CumulativePlaybackSeconds;
         public bool WasPlaying;
     }
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    { public string CodecId=>"background-music/v1"; public int Version=>1; public int KeyframeInterval=>300; public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.CumulativePlaybackSeconds==b.CumulativePlaybackSeconds&&a.WasPlaying==b.WasPlaying; public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){W(in a,w);W(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w); public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=R(ref r);var b=R(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f); private static void W(in Snapshot s,RewindStateWriter w){w.WriteSingle(s.CumulativePlaybackSeconds);w.WriteBool(s.WasPlaying);} private static Snapshot R(ref RewindStateReader r)=>new(){CumulativePlaybackSeconds=r.ReadSingle(),WasPlaying=r.ReadBool()}; }
 
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private AudioClip bgmClip;
     [SerializeField] private bool playOnStart = true;
     [SerializeField, Range(0f, 1f)] private float volume = 0.75f;
 
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private AudioClip runtimeReversedBgmClip;
     private AudioClip runtimeSpeed4BgmClip;
     private AudioClip runtimeSpeed8BgmClip;
@@ -46,7 +48,7 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         EnsureAudioSource();
         ApplyBaseAudioSourceConfiguration();
         ResetPlaybackState();
-        EnsureBuffer();
+        EnsureHistory();
     }
 
     private void Start()
@@ -63,7 +65,7 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         if (manager != null)
         {
             manager.Register(this);
-            EnsureBuffer();
+            EnsureHistory();
         }
     }
 
@@ -153,23 +155,18 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
 
     public void CaptureSnapshot()
     {
-        EnsureBuffer();
-        if (buffer == null)
+        EnsureHistory(); if (history == null)
         {
             return;
         }
 
         UpdateNaturalPlaybackTracking();
-        buffer.Push(new Snapshot
-        {
-            CumulativePlaybackSeconds = cumulativePlaybackSeconds,
-            WasPlaying = wasPlayingAtCurrentHistoryPoint
-        });
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(true,ref snapshot))
         {
             return;
         }
@@ -179,7 +176,7 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
 
     public void StepForward()
     {
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(false,ref snapshot))
         {
             return;
         }
@@ -189,6 +186,7 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
         var manager = TimeRewindManager.Instance;
         if (manager == null)
         {
@@ -439,9 +437,10 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         }
     }
 
-    private void EnsureBuffer()
+    private Snapshot CreateSnapshot()=>new(){CumulativePlaybackSeconds=cumulativePlaybackSeconds,WasPlaying=wasPlayingAtCurrentHistoryPoint};
+    private void EnsureHistory()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -449,7 +448,7 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 

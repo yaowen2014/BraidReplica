@@ -9,6 +9,8 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
         public bool IsPreparingToFire;
         public int SpawnedPlatformCount;
     }
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    { public string CodecId=>"cloud-platform-cannon-spawner/v1"; public int Version=>1; public int KeyframeInterval=>300; public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.SpawnTimer==b.SpawnTimer&&a.IsPreparingToFire==b.IsPreparingToFire&&a.SpawnedPlatformCount==b.SpawnedPlatformCount; public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){W(in a,w);W(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w); public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=R(ref r);var b=R(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f); private static void W(in Snapshot s,RewindStateWriter w){w.WriteSingle(s.SpawnTimer);w.WriteBool(s.IsPreparingToFire);w.WriteInt32(s.SpawnedPlatformCount);} private static Snapshot R(ref RewindStateReader r)=>new(){SpawnTimer=r.ReadSingle(),IsPreparingToFire=r.ReadBool(),SpawnedPlatformCount=r.ReadInt32()}; }
 
     [SerializeField] private CloudPlatform cloudPlatformPrefab;
     [SerializeField, Min(0.1f)] private float spawnInterval = 2f;
@@ -21,7 +23,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
 
     private readonly List<CloudPlatform> spawnedPlatforms = new();
 
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private bool isPreparingToFire;
     private bool registeredWithManager;
     private float spawnTimer;
@@ -82,23 +84,18 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
     {
         TryInitializeRewind();
         CleanupSpawnedPlatforms();
-        if (buffer == null)
+        if (history == null)
         {
             return;
         }
 
-        buffer.Push(new Snapshot
-        {
-            SpawnTimer = spawnTimer,
-            IsPreparingToFire = isPreparingToFire,
-            SpawnedPlatformCount = spawnedPlatforms.Count
-        });
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
         CleanupSpawnedPlatforms();
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(true,ref snapshot))
         {
             return;
         }
@@ -109,7 +106,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
     public void StepForward()
     {
         CleanupSpawnedPlatforms();
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(false,ref snapshot))
         {
             return;
         }
@@ -119,6 +116,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
     }
 
     public void OnRewindEnd()
@@ -206,9 +204,10 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
         }
     }
 
+    private Snapshot CreateSnapshot()=>new(){SpawnTimer=spawnTimer,IsPreparingToFire=isPreparingToFire,SpawnedPlatformCount=spawnedPlatforms.Count};
     private void EnsureBuffer()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -216,7 +215,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 

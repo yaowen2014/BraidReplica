@@ -16,10 +16,19 @@ public sealed class UsedKeyDrop : MonoBehaviour, IRewindable
         public bool Simulated;
     }
 
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    {
+        public string CodecId=>"used-key-drop/v1"; public int Version=>1; public int KeyframeInterval=>300;
+        public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.IsDropped==b.IsDropped&&a.Position==b.Position&&a.Rotation==b.Rotation&&a.LinearVelocity==b.LinearVelocity&&a.AngularVelocity==b.AngularVelocity&&a.ColliderEnabled==b.ColliderEnabled&&a.SpriteVisible==b.SpriteVisible&&a.Simulated==b.Simulated;
+        public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){Write(in a,w);Write(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w){WriteKeyframe(in a,in b,w);}
+        public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=Read(ref r);var b=Read(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f);
+        private static void Write(in Snapshot s,RewindStateWriter w){w.WriteBool(s.IsDropped);w.WriteVector3(s.Position);w.WriteQuaternion(s.Rotation);w.WriteVector2(s.LinearVelocity);w.WriteSingle(s.AngularVelocity);w.WriteBool(s.ColliderEnabled);w.WriteBool(s.SpriteVisible);w.WriteBool(s.Simulated);} private static Snapshot Read(ref RewindStateReader r)=>new(){IsDropped=r.ReadBool(),Position=r.ReadVector3(),Rotation=r.ReadQuaternion(),LinearVelocity=r.ReadVector2(),AngularVelocity=r.ReadSingle(),ColliderEnabled=r.ReadBool(),SpriteVisible=r.ReadBool(),Simulated=r.ReadBool()};
+    }
+
     private Rigidbody2D body;
     private Collider2D bodyCollider;
     private SpriteRenderer spriteRenderer;
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private readonly HashSet<Collider2D> ignoredCharacterColliders = new();
     private bool isDropped;
     private bool registeredWithManager;
@@ -106,27 +115,18 @@ public sealed class UsedKeyDrop : MonoBehaviour, IRewindable
     public void CaptureSnapshot()
     {
         TryInitializeRewind();
-        if (buffer == null)
+        if (history == null)
         {
             return;
         }
 
-        buffer.Push(new Snapshot
-        {
-            IsDropped = isDropped,
-            Position = transform.position,
-            Rotation = transform.rotation,
-            LinearVelocity = body.linearVelocity,
-            AngularVelocity = body.angularVelocity,
-            ColliderEnabled = bodyCollider != null && bodyCollider.enabled,
-            SpriteVisible = spriteRenderer != null && spriteRenderer.enabled,
-            Simulated = body != null && body.simulated
-        });
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot=CreateSnapshot();
+        if (history == null || !history.Restore(true,ref snapshot))
         {
             return;
         }
@@ -136,7 +136,8 @@ public sealed class UsedKeyDrop : MonoBehaviour, IRewindable
 
     public void StepForward()
     {
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot=CreateSnapshot();
+        if (history == null || !history.Restore(false,ref snapshot))
         {
             return;
         }
@@ -146,6 +147,7 @@ public sealed class UsedKeyDrop : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
         if (body == null)
         {
             return;
@@ -305,6 +307,8 @@ public sealed class UsedKeyDrop : MonoBehaviour, IRewindable
         targetSet.Add(collider);
     }
 
+    private Snapshot CreateSnapshot()=>new(){IsDropped=isDropped,Position=transform.position,Rotation=transform.rotation,LinearVelocity=body!=null?body.linearVelocity:Vector2.zero,AngularVelocity=body!=null?body.angularVelocity:0f,ColliderEnabled=bodyCollider!=null&&bodyCollider.enabled,SpriteVisible=spriteRenderer!=null&&spriteRenderer.enabled,Simulated=body!=null&&body.simulated};
+
     private void TryInitializeRewind()
     {
         var manager = TimeRewindManager.Instance;
@@ -319,9 +323,9 @@ public sealed class UsedKeyDrop : MonoBehaviour, IRewindable
             registeredWithManager = true;
         }
 
-        if (buffer == null)
+        if (history == null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 }

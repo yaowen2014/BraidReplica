@@ -8,9 +8,21 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
         public bool HasRewindableKey;
     }
 
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    {
+        public string CodecId => "player-key-state/v1";
+        public int Version => 1;
+        public int KeyframeInterval => 600;
+        public bool StatesEqual(in Snapshot before, in Snapshot after) => before.HasRewindableKey == after.HasRewindableKey;
+        public void WriteKeyframe(in Snapshot before, in Snapshot after, RewindStateWriter writer) { writer.WriteBool(before.HasRewindableKey); writer.WriteBool(after.HasRewindableKey); }
+        public void WriteDifference(in Snapshot before, in Snapshot after, RewindStateWriter writer) { WriteKeyframe(in before, in after, writer); }
+        public void ApplyKeyframe(ref Snapshot state, ref RewindStateReader reader, bool forward) { var before = reader.ReadBool(); var after = reader.ReadBool(); state.HasRewindableKey = forward ? after : before; }
+        public void ApplyDifference(ref Snapshot state, ref RewindStateReader reader, bool forward) => ApplyKeyframe(ref state, ref reader, forward);
+    }
+
     [SerializeField] private PlayerHeldKeyVisual heldKeyVisual;
 
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private bool hasRewindableKey;
     private bool hasIgnoreTimeRewindKey;
 
@@ -19,7 +31,7 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
     private void Awake()
     {
         ResolveHeldKeyVisual();
-        EnsureBuffer();
+        EnsureHistory();
         ApplyVisuals();
     }
 
@@ -31,7 +43,7 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
         if (manager != null)
         {
             manager.Register(this);
-            EnsureBuffer();
+            EnsureHistory();
         }
 
         ApplyVisuals();
@@ -91,8 +103,8 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
 
     public void CaptureSnapshot()
     {
-        EnsureBuffer();
-        if (buffer == null)
+        EnsureHistory();
+        if (history == null)
         {
             return;
         }
@@ -101,12 +113,13 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
         {
             HasRewindableKey = hasRewindableKey
         };
-        buffer.Push(in snapshot);
+        history.Capture(snapshot);
     }
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(stepBackward: true, ref snapshot))
         {
             return;
         }
@@ -116,7 +129,8 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
 
     public void StepForward()
     {
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(stepBackward: false, ref snapshot))
         {
             return;
         }
@@ -132,6 +146,7 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
     }
 
     public void OnRewindEnd()
@@ -162,9 +177,11 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
         heldKeyVisual.SetVisible(HasKey);
     }
 
-    private void EnsureBuffer()
+    private Snapshot CreateSnapshot() => new() { HasRewindableKey = hasRewindableKey };
+
+    private void EnsureHistory()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -172,7 +189,7 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 }

@@ -21,6 +21,15 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
         public bool KillZoneEnabled;
     }
 
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    {
+        public string CodecId => "pipe-plant-enemy/v1"; public int Version => 1; public int KeyframeInterval => 300;
+        public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.CurrentPhase==b.CurrentPhase&&a.PhaseElapsed==b.PhaseElapsed&&a.PlantLocalPosition==b.PlantLocalPosition&&a.RendererEnabled==b.RendererEnabled&&a.KillZoneEnabled==b.KillZoneEnabled;
+        public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){Write(in a,w);Write(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w);
+        public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool forward){var a=Read(ref r);var b=Read(ref r);s=forward?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool forward)=>ApplyKeyframe(ref s,ref r,forward);
+        private static void Write(in Snapshot s,RewindStateWriter w){w.WriteInt32((int)s.CurrentPhase);w.WriteSingle(s.PhaseElapsed);w.WriteVector3(s.PlantLocalPosition);w.WriteBool(s.RendererEnabled);w.WriteBool(s.KillZoneEnabled);} private static Snapshot Read(ref RewindStateReader r)=>new(){CurrentPhase=(Phase)r.ReadInt32(),PhaseElapsed=r.ReadSingle(),PlantLocalPosition=r.ReadVector3(),RendererEnabled=r.ReadBool(),KillZoneEnabled=r.ReadBool()};
+    }
+
     private static readonly int HiddenStateHash = Animator.StringToHash("Base Layer.Hidden");
     private static readonly int EmergeStateHash = Animator.StringToHash("Base Layer.Emerge");
     private static readonly int ExposedStateHash = Animator.StringToHash("Base Layer.Exposed");
@@ -37,7 +46,7 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
     [SerializeField] private Animator plantAnimator;
     [SerializeField] private Collider2D killZone;
 
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private Vector3 hiddenLocalPosition;
     private Vector3 exposedLocalPosition;
     private Phase currentPhase;
@@ -116,24 +125,18 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
     public void CaptureSnapshot()
     {
         EnsureBuffer();
-        if (buffer == null)
+        if (history == null)
         {
             return;
         }
 
-        buffer.Push(new Snapshot
-        {
-            CurrentPhase = currentPhase,
-            PhaseElapsed = phaseElapsed,
-            PlantLocalPosition = plantRoot != null ? plantRoot.localPosition : Vector3.zero,
-            RendererEnabled = plantRenderer != null && plantRenderer.enabled,
-            KillZoneEnabled = killZone != null && killZone.enabled
-        });
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot=CreateSnapshot();
+        if (history == null || !history.Restore(true,ref snapshot))
         {
             return;
         }
@@ -143,7 +146,8 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
 
     public void StepForward()
     {
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot=CreateSnapshot();
+        if (history == null || !history.Restore(false,ref snapshot))
         {
             return;
         }
@@ -153,6 +157,7 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
     }
 
     public void OnRewindEnd()
@@ -423,9 +428,11 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
         plantAnimator.Update(0f);
     }
 
+    private Snapshot CreateSnapshot()=>new(){CurrentPhase=currentPhase,PhaseElapsed=phaseElapsed,PlantLocalPosition=plantRoot!=null?plantRoot.localPosition:Vector3.zero,RendererEnabled=plantRenderer!=null&&plantRenderer.enabled,KillZoneEnabled=killZone!=null&&killZone.enabled};
+
     private void EnsureBuffer()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -433,7 +440,7 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 

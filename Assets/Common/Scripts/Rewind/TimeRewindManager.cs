@@ -37,6 +37,7 @@ public sealed class TimeRewindManager : MonoBehaviour
     private readonly List<IRewindable> rewindablesToStartTimeControl = new();
     private readonly List<IRewindable> rewindablesToEndTimeControl = new();
     private readonly List<long> timelineFrameIds = new();
+    private readonly RewindHistoryStore historyStore = new();
 
     private CanvasGroup overlayCanvasGroup;
     private Image overlayImage;
@@ -63,6 +64,13 @@ public sealed class TimeRewindManager : MonoBehaviour
     public float RewindVisualIntensity => rewindDistortionIntensity;
     public bool IsPlayerStationaryDuringRewind => isRewinding && isPlayerStationaryDuringRewind;
     public int BufferCapacity => Mathf.Max(1, Mathf.CeilToInt(rewindDurationSeconds / Time.fixedDeltaTime));
+    public RewindHistoryStore HistoryStore => historyStore;
+    public long CurrentTimelineFrameId => currentTimelineFrameIndex >= 0 && currentTimelineFrameIndex < timelineFrameIds.Count
+        ? timelineFrameIds[currentTimelineFrameIndex]
+        : -1;
+    public long OldestTimelineFrameId => timelineFrameIds.Count > 0 ? timelineFrameIds[0] : -1;
+    // Objects spawned after this physics capture become visible in this next frame.
+    public long NextTimelineFrameId => nextTimelineFrameId;
     public bool IsRewindingFor(Component component) => isRewinding && !ShouldIgnoreDuringTimeControl(component);
     public bool ShouldAdvanceWorldSimulation(Component component)
     {
@@ -106,6 +114,7 @@ public sealed class TimeRewindManager : MonoBehaviour
         }
 
         rewindables.Add(rewindable);
+        historyStore.Register(rewindable, nextTimelineFrameId);
         if (isRewinding)
         {
             UpdateRewindableTimeControlState(rewindable);
@@ -116,6 +125,7 @@ public sealed class TimeRewindManager : MonoBehaviour
     {
         rewindables.Remove(rewindable);
         timeControlledRewindables.Remove(rewindable);
+        historyStore.Unregister(rewindable, nextTimelineFrameId);
     }
 
     private void Update()
@@ -201,10 +211,12 @@ public sealed class TimeRewindManager : MonoBehaviour
             timelineFrameIds.RemoveRange(
                 currentTimelineFrameIndex + 1,
                 timelineFrameIds.Count - currentTimelineFrameIndex - 1);
+            historyStore.DiscardAfter(timelineFrameIds[currentTimelineFrameIndex]);
         }
 
         var frameId = nextTimelineFrameId++;
         RewindTimelineFrameContext.BeginCapture(frameId);
+        historyStore.BeginCaptureFrame(frameId);
 
         for (var i = 0; i < rewindables.Count; i++)
         {
@@ -217,9 +229,10 @@ public sealed class TimeRewindManager : MonoBehaviour
         }
 
         timelineFrameIds.Add(frameId);
-        if (timelineFrameIds.Count > BufferCapacity)
+        while (timelineFrameIds.Count > BufferCapacity)
         {
             timelineFrameIds.RemoveAt(0);
+            historyStore.PruneBefore(timelineFrameIds[0]);
         }
 
         currentTimelineFrameIndex = timelineFrameIds.Count - 1;
@@ -364,9 +377,11 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     private void RestoreTimelineFrame(long frameId, bool stepBackward)
     {
+        var restoreStartedAt = Time.realtimeSinceStartupAsDouble;
         RewindTimelineFrameContext.BeginRestore(frameId);
         RestoreTimelineFramePhase(stepBackward, structuralOnly: true);
         RestoreTimelineFramePhase(stepBackward, structuralOnly: false);
+        historyStore.RecordRestoreDuration((Time.realtimeSinceStartupAsDouble - restoreStartedAt) * 1000d);
     }
 
     private void RestoreTimelineFramePhase(bool stepBackward, bool structuralOnly)

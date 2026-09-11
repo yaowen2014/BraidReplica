@@ -58,6 +58,14 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
         public bool Simulated;
     }
 
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    {
+        public string CodecId=>"ambush-rabbit-enemy/v1"; public int Version=>1; public int KeyframeInterval=>300;
+        public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.Position==b.Position&&a.Rotation==b.Rotation&&a.LinearVelocity==b.LinearVelocity&&a.AngularVelocity==b.AngularVelocity&&a.GravityScale==b.GravityScale&&a.Constraints==b.Constraints&&a.CurrentState==b.CurrentState&&a.StateElapsed==b.StateElapsed&&a.AttackCooldownRemaining==b.AttackCooldownRemaining&&a.GroundedDecisionLockRemaining==b.GroundedDecisionLockRemaining&&a.FacingDirection==b.FacingDirection&&a.HasLeftGroundSinceJumpStart==b.HasLeftGroundSinceJumpStart&&a.GroundJumpAnimationReplayVersion==b.GroundJumpAnimationReplayVersion&&a.ColliderEnabled==b.ColliderEnabled&&a.DetectionEnabled==b.DetectionEnabled&&a.SpriteVisible==b.SpriteVisible&&a.Simulated==b.Simulated;
+        public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){Write(in a,w);Write(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w); public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=Read(ref r);var b=Read(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f);
+        private static void Write(in Snapshot s,RewindStateWriter w){w.WriteVector3(s.Position);w.WriteQuaternion(s.Rotation);w.WriteVector2(s.LinearVelocity);w.WriteSingle(s.AngularVelocity);w.WriteSingle(s.GravityScale);w.WriteInt32((int)s.Constraints);w.WriteInt32((int)s.CurrentState);w.WriteSingle(s.StateElapsed);w.WriteSingle(s.AttackCooldownRemaining);w.WriteSingle(s.GroundedDecisionLockRemaining);w.WriteInt32((int)s.FacingDirection);w.WriteBool(s.HasLeftGroundSinceJumpStart);w.WriteInt32(s.GroundJumpAnimationReplayVersion);w.WriteBool(s.ColliderEnabled);w.WriteBool(s.DetectionEnabled);w.WriteBool(s.SpriteVisible);w.WriteBool(s.Simulated);} private static Snapshot Read(ref RewindStateReader r)=>new(){Position=r.ReadVector3(),Rotation=r.ReadQuaternion(),LinearVelocity=r.ReadVector2(),AngularVelocity=r.ReadSingle(),GravityScale=r.ReadSingle(),Constraints=(RigidbodyConstraints2D)r.ReadInt32(),CurrentState=(State)r.ReadInt32(),StateElapsed=r.ReadSingle(),AttackCooldownRemaining=r.ReadSingle(),GroundedDecisionLockRemaining=r.ReadSingle(),FacingDirection=(FacingDirection)r.ReadInt32(),HasLeftGroundSinceJumpStart=r.ReadBool(),GroundJumpAnimationReplayVersion=r.ReadInt32(),ColliderEnabled=r.ReadBool(),DetectionEnabled=r.ReadBool(),SpriteVisible=r.ReadBool(),Simulated=r.ReadBool()};
+    }
+
     [SerializeField, Min(0f)] private float detectionRadius = 2.4f;
     [SerializeField, Min(0.01f)] private float activateAnimationDuration = 0.65f;
     [SerializeField, Min(0f)] private float verticalDistanceThreshold = 1.5f;
@@ -90,7 +98,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly ContactPoint2D[] groundContacts = new ContactPoint2D[8];
     private readonly Collider2D[] overlapResults = new Collider2D[8];
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private PlayerController player;
     private bool referencesInitialized;
     private State currentState = State.Hidden;
@@ -126,7 +134,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     {
         EnsureReferences();
         EnsureDebugDisplay();
-        EnsureBuffer();
+        EnsureHistory();
         ApplyDetectionRadius();
         ApplyFacingVisual();
         ConfigureRuntimeState(resetVelocity: true);
@@ -135,7 +143,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     private void OnEnable()
     {
         EnsureReferences();
-        EnsureBuffer();
+        EnsureHistory();
         ApplyDetectionRadius();
         ConfigureRuntimeState(resetVelocity: true);
 
@@ -304,38 +312,19 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     public void CaptureSnapshot()
     {
         EnsureReferences();
-        EnsureBuffer();
-        if (buffer == null)
+        EnsureHistory();
+        if (history == null)
         {
             return;
         }
 
-        buffer.Push(new Snapshot
-        {
-            Position = transform.position,
-            Rotation = transform.rotation,
-            LinearVelocity = body.linearVelocity,
-            AngularVelocity = body.angularVelocity,
-            GravityScale = body.gravityScale,
-            Constraints = body.constraints,
-            CurrentState = currentState,
-            StateElapsed = stateElapsed,
-            AttackCooldownRemaining = attackCooldownRemaining,
-            GroundedDecisionLockRemaining = groundedDecisionLockRemaining,
-            FacingDirection = facingDirection,
-            HasLeftGroundSinceJumpStart = hasLeftGroundSinceJumpStart,
-            GroundJumpAnimationReplayVersion = groundJumpAnimationReplayVersion,
-            ColliderEnabled = bodyCollider != null && bodyCollider.enabled,
-            DetectionEnabled = detectionZone != null && detectionZone.enabled,
-            SpriteVisible = spriteRenderer != null && spriteRenderer.enabled,
-            Simulated = body.simulated
-        });
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
         EnsureReferences();
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(true,ref snapshot))
         {
             return;
         }
@@ -346,7 +335,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     public void StepForward()
     {
         EnsureReferences();
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(false,ref snapshot))
         {
             return;
         }
@@ -356,6 +345,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
         ApplyTimeControlPauseState();
     }
 
@@ -454,9 +444,11 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
 #endif
     }
 
-    private void EnsureBuffer()
+    private Snapshot CreateSnapshot()=>new(){Position=transform.position,Rotation=transform.rotation,LinearVelocity=body.linearVelocity,AngularVelocity=body.angularVelocity,GravityScale=body.gravityScale,Constraints=body.constraints,CurrentState=currentState,StateElapsed=stateElapsed,AttackCooldownRemaining=attackCooldownRemaining,GroundedDecisionLockRemaining=groundedDecisionLockRemaining,FacingDirection=facingDirection,HasLeftGroundSinceJumpStart=hasLeftGroundSinceJumpStart,GroundJumpAnimationReplayVersion=groundJumpAnimationReplayVersion,ColliderEnabled=bodyCollider!=null&&bodyCollider.enabled,DetectionEnabled=detectionZone!=null&&detectionZone.enabled,SpriteVisible=spriteRenderer!=null&&spriteRenderer.enabled,Simulated=body.simulated};
+
+    private void EnsureHistory()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -464,7 +456,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(BoxCollider2D))]
@@ -415,5 +416,62 @@ public sealed class ClimbableZone : MonoBehaviour
         }
 
         Debug.Log($"[ClimbDebug][Zone:{name}] {message}", this);
+    }
+}
+
+/// <summary>
+/// Stable-for-the-active-scene IDs for static climb zones. Rewind records need
+/// an identifier rather than a Unity object reference, while zones themselves
+/// do not participate in the dynamic rewind-object registry.
+/// </summary>
+public static class SceneClimbZoneRewindRegistry
+{
+    private static readonly Dictionary<ClimbableZone, int> idsByZone = new();
+    private static readonly Dictionary<int, ClimbableZone> zonesById = new();
+    private static int sceneHandle = int.MinValue;
+
+    public static int GetId(ClimbableZone zone)
+    {
+        EnsureCurrentScene();
+        return zone != null && idsByZone.TryGetValue(zone, out var id) ? id : 0;
+    }
+
+    public static ClimbableZone Resolve(int id)
+    {
+        EnsureCurrentScene();
+        return id != 0 && zonesById.TryGetValue(id, out var zone) ? zone : null;
+    }
+
+    private static void EnsureCurrentScene()
+    {
+        var activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        if (sceneHandle == activeScene.handle)
+        {
+            return;
+        }
+
+        sceneHandle = activeScene.handle;
+        idsByZone.Clear();
+        zonesById.Clear();
+        var zones = Object.FindObjectsByType<ClimbableZone>(FindObjectsSortMode.None);
+        System.Array.Sort(zones, (a, b) => string.CompareOrdinal(GetHierarchyKey(a.transform), GetHierarchyKey(b.transform)));
+        for (var i = 0; i < zones.Length; i++)
+        {
+            var id = i + 1;
+            idsByZone[zones[i]] = id;
+            zonesById[id] = zones[i];
+        }
+    }
+
+    private static string GetHierarchyKey(Transform transform)
+    {
+        var key = string.Empty;
+        while (transform != null)
+        {
+            key = transform.GetSiblingIndex().ToString("D6") + "/" + transform.name + "/" + key;
+            transform = transform.parent;
+        }
+
+        return key;
     }
 }

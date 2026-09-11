@@ -15,7 +15,16 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         public Vector2 LinearVelocity;
         public float AngularVelocity;
         public bool BodySimulated;
-        public EnemyKeyState EnemyHolder;
+        public long EnemyHolderObjectId;
+    }
+
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    {
+        public string CodecId => "key-pickup/v1"; public int Version => 1; public int KeyframeInterval => 300;
+        public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.IsCollected==b.IsCollected&&a.PhysicsColliderEnabled==b.PhysicsColliderEnabled&&a.PickupTriggerEnabled==b.PickupTriggerEnabled&&a.SpriteVisible==b.SpriteVisible&&a.Position==b.Position&&a.Rotation==b.Rotation&&a.LinearVelocity==b.LinearVelocity&&a.AngularVelocity==b.AngularVelocity&&a.BodySimulated==b.BodySimulated&&a.EnemyHolderObjectId==b.EnemyHolderObjectId;
+        public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){Write(in a,w);Write(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w){WriteKeyframe(in a,in b,w);}
+        public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=Read(ref r);var b=Read(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f);
+        private static void Write(in Snapshot s,RewindStateWriter w){w.WriteBool(s.IsCollected);w.WriteBool(s.PhysicsColliderEnabled);w.WriteBool(s.PickupTriggerEnabled);w.WriteBool(s.SpriteVisible);w.WriteVector3(s.Position);w.WriteQuaternion(s.Rotation);w.WriteVector2(s.LinearVelocity);w.WriteSingle(s.AngularVelocity);w.WriteBool(s.BodySimulated);w.WriteInt64(s.EnemyHolderObjectId);} private static Snapshot Read(ref RewindStateReader r)=>new(){IsCollected=r.ReadBool(),PhysicsColliderEnabled=r.ReadBool(),PickupTriggerEnabled=r.ReadBool(),SpriteVisible=r.ReadBool(),Position=r.ReadVector3(),Rotation=r.ReadQuaternion(),LinearVelocity=r.ReadVector2(),AngularVelocity=r.ReadSingle(),BodySimulated=r.ReadBool(),EnemyHolderObjectId=r.ReadInt64()};
     }
 
     [SerializeField, Min(0f)] private float dropGroundSearchDistance = 8f;
@@ -26,7 +35,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
     [SerializeField] private AudioClip playerExemptPickupClip;
     [SerializeField] private AudioClip enemyPickupClip;
 
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private Rigidbody2D body;
     private Collider2D physicsCollider;
     private Collider2D pickupTrigger;
@@ -42,7 +51,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
     {
         ResolveReferences();
         rewindEndSimulatedState = body != null && body.simulated;
-        EnsureBuffer();
+        EnsureHistory();
     }
 
     private void OnEnable()
@@ -54,7 +63,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         if (manager != null)
         {
             manager.Register(this);
-            EnsureBuffer();
+            EnsureHistory();
         }
 
         SyncDynamicCollisionIgnores();
@@ -87,31 +96,19 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
 
     public void CaptureSnapshot()
     {
-        EnsureBuffer();
-        if (buffer == null)
+        EnsureHistory();
+        if (history == null)
         {
             return;
         }
 
-        var snapshot = new Snapshot
-        {
-            IsCollected = IsCollected,
-            PhysicsColliderEnabled = physicsCollider != null && physicsCollider.enabled,
-            PickupTriggerEnabled = pickupTrigger != null && pickupTrigger.enabled,
-            SpriteVisible = spriteRenderer != null && spriteRenderer.enabled,
-            Position = transform.position,
-            Rotation = transform.rotation,
-            LinearVelocity = body != null ? body.linearVelocity : Vector2.zero,
-            AngularVelocity = body != null ? body.angularVelocity : 0f,
-            BodySimulated = body != null && body.simulated,
-            EnemyHolder = enemyHolder
-        };
-        buffer.Push(in snapshot);
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(true, ref snapshot))
         {
             return;
         }
@@ -121,7 +118,8 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
 
     public void StepForward()
     {
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(false, ref snapshot))
         {
             return;
         }
@@ -131,6 +129,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
         if (body == null)
         {
             return;
@@ -178,7 +177,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         ResolveReferences();
 
         IsCollected = snapshot.IsCollected;
-        enemyHolder = snapshot.EnemyHolder;
+        enemyHolder = ResolveEnemyHolder(snapshot.EnemyHolderObjectId);
         transform.SetPositionAndRotation(snapshot.Position, snapshot.Rotation);
 
         if (body != null)
@@ -540,9 +539,23 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
             : null;
     }
 
-    private void EnsureBuffer()
+    private Snapshot CreateSnapshot()
     {
-        if (buffer != null)
+        var holderId = 0L;
+        var manager = TimeRewindManager.Instance;
+        if (enemyHolder != null && manager != null) manager.HistoryStore.TryGetObjectId(enemyHolder, out holderId);
+        return new Snapshot { IsCollected=IsCollected, PhysicsColliderEnabled=physicsCollider!=null&&physicsCollider.enabled, PickupTriggerEnabled=pickupTrigger!=null&&pickupTrigger.enabled, SpriteVisible=spriteRenderer!=null&&spriteRenderer.enabled, Position=transform.position, Rotation=transform.rotation, LinearVelocity=body!=null?body.linearVelocity:Vector2.zero, AngularVelocity=body!=null?body.angularVelocity:0f, BodySimulated=body!=null&&body.simulated, EnemyHolderObjectId=holderId };
+    }
+
+    private static EnemyKeyState ResolveEnemyHolder(long objectId)
+    {
+        var manager = TimeRewindManager.Instance;
+        return manager != null && objectId != 0 && manager.HistoryStore.TryGetRewindable(objectId, out var rewindable) ? rewindable as EnemyKeyState : null;
+    }
+
+    private void EnsureHistory()
+    {
+        if (history != null)
         {
             return;
         }
@@ -550,7 +563,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 }

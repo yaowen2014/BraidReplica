@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 /// <summary>
 /// Shared frame context supplied by <see cref="TimeRewindManager"/>.
@@ -23,6 +22,11 @@ public static class RewindTimelineFrameContext
 
 public sealed class RewindBuffer<T>
 {
+    // A 128-sample page keeps first-use allocations small for runtime-created
+    // rewindables (especially projectiles), while still providing O(1) access
+    // to any logical slot in the bounded ring buffer.
+    private const int SamplesPerPage = 128;
+
     private struct TimelineSample
     {
         public long FrameId;
@@ -30,7 +34,9 @@ public sealed class RewindBuffer<T>
     }
 
     private readonly int capacity;
-    private readonly List<TimelineSample> items;
+    private readonly TimelineSample[][] pages;
+    private int head;
+    private int count;
     private int currentIndex = -1;
 
     public RewindBuffer(int capacity)
@@ -41,18 +47,19 @@ public sealed class RewindBuffer<T>
         }
 
         this.capacity = capacity;
-        items = new List<TimelineSample>(capacity);
+        pages = new TimelineSample[(capacity + SamplesPerPage - 1) / SamplesPerPage][];
     }
 
-    public int Count => items.Count;
+    public int Count => count;
     public int Capacity => capacity;
     public int CurrentIndex => currentIndex;
     public bool CanStepBackward => currentIndex > 0;
-    public bool CanStepForward => currentIndex >= 0 && currentIndex < items.Count - 1;
+    public bool CanStepForward => currentIndex >= 0 && currentIndex < count - 1;
 
     public void Clear()
     {
-        items.Clear();
+        head = 0;
+        count = 0;
         currentIndex = -1;
     }
 
@@ -66,20 +73,27 @@ public sealed class RewindBuffer<T>
 
         if (CanStepForward)
         {
-            items.RemoveRange(currentIndex + 1, items.Count - currentIndex - 1);
+            count = currentIndex + 1;
         }
 
-        items.Add(new TimelineSample
+        var physicalIndex = (head + count) % capacity;
+        if (count == capacity)
+        {
+            physicalIndex = head;
+            head = (head + 1) % capacity;
+        }
+        else
+        {
+            count++;
+        }
+
+        SetSample(physicalIndex, new TimelineSample
         {
             FrameId = frameId,
             State = item
         });
-        if (items.Count > capacity)
-        {
-            items.RemoveAt(0);
-        }
 
-        currentIndex = items.Count - 1;
+        currentIndex = count - 1;
     }
 
     public bool TryStepBackward(out T item)
@@ -101,15 +115,16 @@ public sealed class RewindBuffer<T>
             return false;
         }
 
-        for (var i = items.Count - 1; i >= 0; i--)
+        for (var i = count - 1; i >= 0; i--)
         {
-            if (items[i].FrameId != frameId)
+            var sample = GetSample(i);
+            if (sample.FrameId != frameId)
             {
                 continue;
             }
 
             currentIndex = i;
-            item = items[i].State;
+            item = sample.State;
             return true;
         }
 
@@ -118,5 +133,25 @@ public sealed class RewindBuffer<T>
         currentIndex = -1;
         item = default;
         return false;
+    }
+
+    private TimelineSample GetSample(int logicalIndex)
+    {
+        var physicalIndex = (head + logicalIndex) % capacity;
+        var pageIndex = physicalIndex / SamplesPerPage;
+        return pages[pageIndex][physicalIndex % SamplesPerPage];
+    }
+
+    private void SetSample(int physicalIndex, in TimelineSample sample)
+    {
+        var pageIndex = physicalIndex / SamplesPerPage;
+        var page = pages[pageIndex];
+        if (page == null)
+        {
+            page = new TimelineSample[SamplesPerPage];
+            pages[pageIndex] = page;
+        }
+
+        page[physicalIndex % SamplesPerPage] = sample;
     }
 }

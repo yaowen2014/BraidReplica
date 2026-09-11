@@ -32,11 +32,20 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         public bool SpriteVisible;
         public float PlayerDrivenHorizontalVelocity;
         public bool IsClimbing;
-        public ClimbableZone ActiveClimbZone;
+        public int ActiveClimbZoneId;
         public bool IsGrounded;
         public bool HasObservedAirborneDescent;
         public float MaxFallSpeedSinceUngrounded;
         public float ClimbReattachCooldownRemaining;
+    }
+
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    {
+        public string CodecId => "player-controller/v1"; public int Version => 1; public int KeyframeInterval => 300;
+        public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.IsDead==b.IsDead&&a.ColliderEnabled==b.ColliderEnabled&&a.SpriteVisible==b.SpriteVisible&&a.PlayerDrivenHorizontalVelocity==b.PlayerDrivenHorizontalVelocity&&a.IsClimbing==b.IsClimbing&&a.ActiveClimbZoneId==b.ActiveClimbZoneId&&a.IsGrounded==b.IsGrounded&&a.HasObservedAirborneDescent==b.HasObservedAirborneDescent&&a.MaxFallSpeedSinceUngrounded==b.MaxFallSpeedSinceUngrounded&&a.ClimbReattachCooldownRemaining==b.ClimbReattachCooldownRemaining;
+        public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){Write(in a,w);Write(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w);
+        public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool forward){var a=Read(ref r);var b=Read(ref r);s=forward?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool forward)=>ApplyKeyframe(ref s,ref r,forward);
+        private static void Write(in Snapshot s,RewindStateWriter w){w.WriteBool(s.IsDead);w.WriteBool(s.ColliderEnabled);w.WriteBool(s.SpriteVisible);w.WriteSingle(s.PlayerDrivenHorizontalVelocity);w.WriteBool(s.IsClimbing);w.WriteInt32(s.ActiveClimbZoneId);w.WriteBool(s.IsGrounded);w.WriteBool(s.HasObservedAirborneDescent);w.WriteSingle(s.MaxFallSpeedSinceUngrounded);w.WriteSingle(s.ClimbReattachCooldownRemaining);} private static Snapshot Read(ref RewindStateReader r)=>new(){IsDead=r.ReadBool(),ColliderEnabled=r.ReadBool(),SpriteVisible=r.ReadBool(),PlayerDrivenHorizontalVelocity=r.ReadSingle(),IsClimbing=r.ReadBool(),ActiveClimbZoneId=r.ReadInt32(),IsGrounded=r.ReadBool(),HasObservedAirborneDescent=r.ReadBool(),MaxFallSpeedSinceUngrounded=r.ReadSingle(),ClimbReattachCooldownRemaining=r.ReadSingle()};
     }
 
     [SerializeField] private float moveSpeed = 6.5f;
@@ -84,7 +93,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private Collider2D bodyCollider;
     private SpriteRenderer spriteRenderer;
     private PlatformRider2D platformRider;
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private float horizontalInput;
     private float verticalInput;
     private float playerDrivenHorizontalVelocity;
@@ -148,7 +157,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         EnsureDebugDisplay();
 
         defaultGravityScale = body.gravityScale;
-        EnsureBuffer();
+        EnsureHistory();
         RememberCurrentClimbBoundsCenterX();
     }
 
@@ -162,7 +171,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         if (manager != null)
         {
             manager.Register(this);
-            EnsureBuffer();
+            EnsureHistory();
         }
     }
 
@@ -378,7 +387,10 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             }
         }
 
-        UpdatePlayerDrivenHorizontalVelocity();
+        // Ground movement has configurable braking. Once airborne, releasing
+        // direction must preserve the takeoff momentum; directional input can
+        // still steer the player through the normal acceleration path.
+        UpdatePlayerDrivenHorizontalVelocity(preserveMomentumWithoutInput: !grounded);
         var velocity = body.linearVelocity;
         velocity.x = (grounded ? GetEffectiveGroundHorizontalVelocity() : playerDrivenHorizontalVelocity) +
                      GetPlatformCompensationVelocityX();
@@ -872,8 +884,13 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         return playerDrivenHorizontalVelocity;
     }
 
-    private void UpdatePlayerDrivenHorizontalVelocity()
+    private void UpdatePlayerDrivenHorizontalVelocity(bool preserveMomentumWithoutInput = false)
     {
+        if (preserveMomentumWithoutInput && Mathf.Abs(horizontalInput) <= 0.01f)
+        {
+            return;
+        }
+
         var targetVelocity = horizontalInput * moveSpeed;
         var acceleration = Mathf.Abs(horizontalInput) > 0.01f ? horizontalAcceleration : horizontalDeceleration;
         playerDrivenHorizontalVelocity = Mathf.MoveTowards(
@@ -1202,30 +1219,19 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     public void CaptureSnapshot()
     {
-        EnsureBuffer();
-        if (buffer == null)
+        EnsureHistory();
+        if (history == null)
         {
             return;
         }
 
-        buffer.Push(new Snapshot
-        {
-            IsDead = isDead,
-            ColliderEnabled = bodyCollider != null && bodyCollider.enabled,
-            SpriteVisible = spriteRenderer != null && spriteRenderer.enabled,
-            PlayerDrivenHorizontalVelocity = playerDrivenHorizontalVelocity,
-            IsClimbing = isClimbing,
-            ActiveClimbZone = activeClimbZone,
-            IsGrounded = isGrounded,
-            HasObservedAirborneDescent = hasObservedAirborneDescent,
-            MaxFallSpeedSinceUngrounded = maxFallSpeedSinceUngrounded,
-            ClimbReattachCooldownRemaining = climbReattachCooldownRemaining
-        });
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot=CreateSnapshot();
+        if (history == null || !history.Restore(true,ref snapshot))
         {
             return;
         }
@@ -1235,7 +1241,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     public void StepForward()
     {
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot=CreateSnapshot();
+        if (history == null || !history.Restore(false,ref snapshot))
         {
             return;
         }
@@ -1247,8 +1254,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     {
         isDead = snapshot.IsDead;
         playerDrivenHorizontalVelocity = snapshot.PlayerDrivenHorizontalVelocity;
-        isClimbing = snapshot.IsClimbing && snapshot.ActiveClimbZone != null;
-        activeClimbZone = isClimbing ? snapshot.ActiveClimbZone : null;
+        var restoredClimbZone = SceneClimbZoneRewindRegistry.Resolve(snapshot.ActiveClimbZoneId);
+        isClimbing = snapshot.IsClimbing && restoredClimbZone != null;
+        activeClimbZone = isClimbing ? restoredClimbZone : null;
         isGrounded = snapshot.IsGrounded;
         hasObservedAirborneDescent = snapshot.HasObservedAirborneDescent;
         SetLandingGroundStateWithoutSound(snapshot.IsGrounded);
@@ -1271,6 +1279,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
         horizontalInput = 0f;
         verticalInput = 0f;
         jumpQueued = false;
@@ -1286,27 +1295,17 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     public void OnRewindEnd()
     {
-        ClearPlayerDrivenHorizontalMotion();
+        ClearRewindExitInputState();
         ClearClimbAlignmentAssist();
         ResetClimbBoundsCenterHistory();
         RestoreIgnoredOneWayPlatformCollisions();
     }
 
-    private void ClearPlayerDrivenHorizontalMotion()
+    private void ClearRewindExitInputState()
     {
         horizontalInput = 0f;
         verticalInput = 0f;
         jumpQueued = false;
-        playerDrivenHorizontalVelocity = 0f;
-
-        if (body == null)
-        {
-            return;
-        }
-
-        var velocity = body.linearVelocity;
-        velocity.x = 0f;
-        body.linearVelocity = velocity;
     }
 
     public void ClearAirborneFallSpeedCache()
@@ -1742,9 +1741,11 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
     }
 
-    private void EnsureBuffer()
+    private Snapshot CreateSnapshot()=>new(){IsDead=isDead,ColliderEnabled=bodyCollider!=null&&bodyCollider.enabled,SpriteVisible=spriteRenderer!=null&&spriteRenderer.enabled,PlayerDrivenHorizontalVelocity=playerDrivenHorizontalVelocity,IsClimbing=isClimbing,ActiveClimbZoneId=SceneClimbZoneRewindRegistry.GetId(activeClimbZone),IsGrounded=isGrounded,HasObservedAirborneDescent=hasObservedAirborneDescent,MaxFallSpeedSinceUngrounded=maxFallSpeedSinceUngrounded,ClimbReattachCooldownRemaining=climbReattachCooldownRemaining};
+
+    private void EnsureHistory()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -1752,7 +1753,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 

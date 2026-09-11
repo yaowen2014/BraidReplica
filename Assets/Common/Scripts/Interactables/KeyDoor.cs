@@ -10,6 +10,17 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         public float PanelLocalY;
     }
 
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    {
+        public string CodecId => "key-door/v1"; public int Version => 1; public int KeyframeInterval => 300;
+        public bool StatesEqual(in Snapshot a, in Snapshot b) => a.IsOpen == b.IsOpen && a.ColliderEnabled == b.ColliderEnabled && a.PanelLocalY == b.PanelLocalY;
+        public void WriteKeyframe(in Snapshot a, in Snapshot b, RewindStateWriter w) { Write(in a, w); Write(in b, w); }
+        public void WriteDifference(in Snapshot a, in Snapshot b, RewindStateWriter w) { byte m = 0; if (a.IsOpen != b.IsOpen) m |= 1; if (a.ColliderEnabled != b.ColliderEnabled) m |= 2; if (a.PanelLocalY != b.PanelLocalY) m |= 4; w.WriteByte(m); if ((m&1)!=0){w.WriteBool(a.IsOpen);w.WriteBool(b.IsOpen);} if ((m&2)!=0){w.WriteBool(a.ColliderEnabled);w.WriteBool(b.ColliderEnabled);} if ((m&4)!=0){w.WriteSingle(a.PanelLocalY);w.WriteSingle(b.PanelLocalY);} }
+        public void ApplyKeyframe(ref Snapshot s, ref RewindStateReader r, bool f) { var a=Read(ref r); var b=Read(ref r); s=f?b:a; }
+        public void ApplyDifference(ref Snapshot s, ref RewindStateReader r, bool f) { var m=r.ReadByte(); if((m&1)!=0){var a=r.ReadBool();var b=r.ReadBool();s.IsOpen=f?b:a;} if((m&2)!=0){var a=r.ReadBool();var b=r.ReadBool();s.ColliderEnabled=f?b:a;} if((m&4)!=0){var a=r.ReadSingle();var b=r.ReadSingle();s.PanelLocalY=f?b:a;} }
+        private static void Write(in Snapshot s, RewindStateWriter w){w.WriteBool(s.IsOpen);w.WriteBool(s.ColliderEnabled);w.WriteSingle(s.PanelLocalY);} private static Snapshot Read(ref RewindStateReader r)=>new(){IsOpen=r.ReadBool(),ColliderEnabled=r.ReadBool(),PanelLocalY=r.ReadSingle()};
+    }
+
     [SerializeField] private Collider2D blockingCollider;
     [SerializeField] private SpriteRenderer borderRenderer;
     [SerializeField] private SpriteRenderer panelRenderer;
@@ -19,7 +30,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
     [SerializeField] private AudioClip unlockClip;
     [SerializeField] private AudioClip usedKeyBreakClip;
 
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private float closedPanelLocalY;
     private float openPanelLocalY;
     private float panelMoveSpeed;
@@ -32,7 +43,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         ResolveReferences();
         CachePanelMotionAnchors();
         ApplyCurrentStateImmediate();
-        EnsureBuffer();
+        EnsureHistory();
         EnsureUsedKeyDropInstance();
     }
 
@@ -47,7 +58,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         if (manager != null)
         {
             manager.Register(this);
-            EnsureBuffer();
+            EnsureHistory();
         }
     }
 
@@ -113,8 +124,8 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
 
     public void CaptureSnapshot()
     {
-        EnsureBuffer();
-        if (buffer == null)
+        EnsureHistory();
+        if (history == null)
         {
             return;
         }
@@ -125,12 +136,13 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
             ColliderEnabled = blockingCollider != null && blockingCollider.enabled,
             PanelLocalY = panelRenderer != null ? panelRenderer.transform.localPosition.y : 0f
         };
-        buffer.Push(in snapshot);
+        history.Capture(snapshot);
     }
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(true, ref snapshot))
         {
             return;
         }
@@ -140,7 +152,8 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
 
     public void StepForward()
     {
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(false, ref snapshot))
         {
             return;
         }
@@ -162,6 +175,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
     }
 
     public void OnRewindEnd()
@@ -221,9 +235,11 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         return other.GetComponentInParent<PlayerKeyState>();
     }
 
-    private void EnsureBuffer()
+    private Snapshot CreateSnapshot() => new(){ IsOpen=IsOpen, ColliderEnabled=blockingCollider!=null&&blockingCollider.enabled, PanelLocalY=panelRenderer!=null?panelRenderer.transform.localPosition.y:0f };
+
+    private void EnsureHistory()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -231,7 +247,7 @@ public sealed class KeyDoor : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 

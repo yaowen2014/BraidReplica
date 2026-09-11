@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -15,6 +16,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         public bool Simulated;
         public bool IsCannonEjecting;
         public bool IsBehindBarrelVisual;
+        public long LifecycleEndedFrameId;
         public float EjectionElapsedTime;
         public Vector2 EjectionStartPosition;
         public Vector2 EjectionDirection;
@@ -23,13 +25,23 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         public float EjectionVisualClearanceDistance;
     }
 
+    private struct TimelineRecord
+    {
+        public long FrameId;
+        public Snapshot Snapshot;
+        public bool CanExtrapolate;
+    }
+
     [SerializeField] private Vector2 initialDirection = Vector2.right;
     [SerializeField, Min(0f)] private float moveSpeed = 8f;
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private Collider2D bodyCollider;
     [SerializeField] private Rigidbody2D body;
 
-    private RewindBuffer<Snapshot> buffer;
+    // Cannon projectiles move at a constant velocity outside their short ejection
+    // phase. Keep only trajectory anchors and lifecycle events; positions between
+    // anchors are reconstructed from the global fixed-frame id.
+    private readonly List<TimelineRecord> timelineRecords = new();
     private SpriteRenderer[] visualRenderers;
     private Transform ownerRoot;
     private Vector2 moveDirection = Vector2.right;
@@ -40,6 +52,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     private bool rewindEndSimulatedState = true;
     private bool isCannonEjecting;
     private bool isBehindBarrelVisual;
+    private long lifecycleEndedFrameId = -1;
     private float ejectionElapsedTime;
     private Vector2 ejectionStartPosition;
     private Vector2 ejectionDirection = Vector2.right;
@@ -52,6 +65,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
 
     public bool IsSpawnedInTimeline => isSpawnedInTimeline;
     public bool IsActiveInTimeline => isSpawnedInTimeline && isLifecyclePresent;
+    public long LifecycleEndedFrameId => lifecycleEndedFrameId;
     public Vector2 CurrentVelocity => IsActiveInTimeline ? moveDirection * moveSpeed : Vector2.zero;
 
     private void Awake()
@@ -194,6 +208,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         moveSpeed = Mathf.Max(0f, speed);
         isSpawnedInTimeline = true;
         isLifecyclePresent = true;
+        lifecycleEndedFrameId = -1;
         body.linearVelocity = CurrentVelocity;
         body.angularVelocity = 0f;
         transform.rotation = GetRotationForDirection(moveDirection);
@@ -212,35 +227,33 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     {
         EnsureReferences();
         TryInitializeRewind();
-        if (buffer == null)
+        var frameId = RewindTimelineFrameContext.CaptureFrameId;
+        if (frameId < 0)
         {
             return;
         }
 
-        buffer.Push(new Snapshot
+        TrimExpiredRecords(frameId);
+
+        var snapshot = CreateSnapshot();
+        var canExtrapolate = CanExtrapolate(snapshot);
+        if (timelineRecords.Count > 0 && IsContinuousWithLastRecord(frameId, snapshot, canExtrapolate))
         {
-            Position = transform.position,
-            Rotation = transform.rotation,
-            LinearVelocity = body.linearVelocity,
-            AngularVelocity = body.angularVelocity,
-            IsSpawnedInTimeline = isSpawnedInTimeline,
-            IsLifecyclePresent = isLifecyclePresent,
-            Simulated = body.simulated,
-            IsCannonEjecting = isCannonEjecting,
-            IsBehindBarrelVisual = isBehindBarrelVisual,
-            EjectionElapsedTime = ejectionElapsedTime,
-            EjectionStartPosition = ejectionStartPosition,
-            EjectionDirection = ejectionDirection,
-            EjectionDistance = ejectionDistance,
-            EjectionDuration = ejectionDuration,
-            EjectionVisualClearanceDistance = ejectionVisualClearanceDistance
+            return;
+        }
+
+        timelineRecords.Add(new TimelineRecord
+        {
+            FrameId = frameId,
+            Snapshot = snapshot,
+            CanExtrapolate = canExtrapolate
         });
     }
 
     public void StepBackward()
     {
         EnsureReferences();
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        if (!TryGetSnapshotAtRestoreFrame(out var snapshot))
         {
             return;
         }
@@ -251,7 +264,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     public void StepForward()
     {
         EnsureReferences();
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        if (!TryGetSnapshotAtRestoreFrame(out var snapshot))
         {
             return;
         }
@@ -280,6 +293,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         moveSpeed = Mathf.Max(0f, speed);
         isSpawnedInTimeline = true;
         isLifecyclePresent = true;
+        lifecycleEndedFrameId = -1;
         transform.rotation = GetRotationForDirection(moveDirection);
         IgnoreOwnerCollisions();
 
@@ -318,6 +332,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     public void OnRewindEnd()
     {
         EnsureReferences();
+        DiscardFutureRecords();
         ApplyRuntimeState();
     }
 
@@ -331,6 +346,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         rewindEndSimulatedState = snapshot.Simulated;
         isCannonEjecting = snapshot.IsCannonEjecting;
         isBehindBarrelVisual = snapshot.IsBehindBarrelVisual;
+        lifecycleEndedFrameId = snapshot.LifecycleEndedFrameId;
         ejectionElapsedTime = snapshot.EjectionElapsedTime;
         ejectionStartPosition = snapshot.EjectionStartPosition;
         ejectionDirection = NormalizeDirection(snapshot.EjectionDirection);
@@ -354,6 +370,12 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         }
 
         isLifecyclePresent = false;
+        var manager = TimeRewindManager.Instance;
+        lifecycleEndedFrameId = manager != null ? manager.NextTimelineFrameId : -1;
+        manager?.HistoryStore.RecordLifecycle(
+            this,
+            lifecycleEndedFrameId,
+            RewindHistoryStore.LifecycleKind.Deactivated);
         ApplyRuntimeState();
     }
 
@@ -419,9 +441,115 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
             registeredWithManager = true;
         }
 
-        if (buffer == null)
+    }
+
+    private Snapshot CreateSnapshot()
+    {
+        return new Snapshot
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            Position = transform.position,
+            Rotation = transform.rotation,
+            LinearVelocity = body.linearVelocity,
+            AngularVelocity = body.angularVelocity,
+            IsSpawnedInTimeline = isSpawnedInTimeline,
+            IsLifecyclePresent = isLifecyclePresent,
+            Simulated = body.simulated,
+            IsCannonEjecting = isCannonEjecting,
+            IsBehindBarrelVisual = isBehindBarrelVisual,
+            LifecycleEndedFrameId = lifecycleEndedFrameId,
+            EjectionElapsedTime = ejectionElapsedTime,
+            EjectionStartPosition = ejectionStartPosition,
+            EjectionDirection = ejectionDirection,
+            EjectionDistance = ejectionDistance,
+            EjectionDuration = ejectionDuration,
+            EjectionVisualClearanceDistance = ejectionVisualClearanceDistance
+        };
+    }
+
+    private static bool CanExtrapolate(in Snapshot snapshot)
+    {
+        return snapshot.IsSpawnedInTimeline && snapshot.IsLifecyclePresent && snapshot.Simulated &&
+            !snapshot.IsCannonEjecting && snapshot.LinearVelocity.sqrMagnitude > 0.0001f &&
+            Mathf.Abs(snapshot.AngularVelocity) <= 0.0001f;
+    }
+
+    private bool IsContinuousWithLastRecord(long frameId, in Snapshot snapshot, bool canExtrapolate)
+    {
+        var last = timelineRecords[timelineRecords.Count - 1];
+        var isStaticLifecycleState = !snapshot.IsSpawnedInTimeline || !snapshot.IsLifecyclePresent;
+        var lastIsStaticLifecycleState = !last.Snapshot.IsSpawnedInTimeline || !last.Snapshot.IsLifecyclePresent;
+        if (frameId <= last.FrameId ||
+            last.Snapshot.IsSpawnedInTimeline != snapshot.IsSpawnedInTimeline ||
+            last.Snapshot.IsLifecyclePresent != snapshot.IsLifecyclePresent ||
+            last.Snapshot.IsBehindBarrelVisual != snapshot.IsBehindBarrelVisual)
+        {
+            return false;
+        }
+
+        if (!((last.CanExtrapolate && canExtrapolate) ||
+              (lastIsStaticLifecycleState && isStaticLifecycleState)))
+        {
+            return false;
+        }
+
+        // Rigidbody integration can introduce tiny accumulated position error even
+        // when this projectile is governed by our fixed constant-velocity rule.
+        // Position therefore is intentionally not used to break a trajectory
+        // segment; state and velocity changes are the authoritative events.
+        return true;
+    }
+
+    private bool TryGetSnapshotAtRestoreFrame(out Snapshot snapshot)
+    {
+        var frameId = RewindTimelineFrameContext.RestoreFrameId;
+        for (var i = timelineRecords.Count - 1; i >= 0; i--)
+        {
+            var record = timelineRecords[i];
+            if (record.FrameId > frameId)
+            {
+                continue;
+            }
+
+            snapshot = record.Snapshot;
+            if (record.CanExtrapolate && frameId > record.FrameId)
+            {
+                snapshot.Position += (Vector3)(snapshot.LinearVelocity *
+                    ((frameId - record.FrameId) * Time.fixedDeltaTime));
+            }
+
+            return true;
+        }
+
+        snapshot = default;
+        return false;
+    }
+
+    private void TrimExpiredRecords(long captureFrameId)
+    {
+        var manager = TimeRewindManager.Instance;
+        if (manager == null || timelineRecords.Count < 2)
+        {
+            return;
+        }
+
+        var earliestFrameId = captureFrameId - manager.BufferCapacity;
+        while (timelineRecords.Count > 1 && timelineRecords[1].FrameId < earliestFrameId)
+        {
+            timelineRecords.RemoveAt(0);
+        }
+    }
+
+    private void DiscardFutureRecords()
+    {
+        var restoreFrameId = RewindTimelineFrameContext.RestoreFrameId;
+        if (restoreFrameId < 0)
+        {
+            return;
+        }
+
+        for (var i = timelineRecords.Count - 1; i >= 0 && timelineRecords[i].FrameId > restoreFrameId; i--)
+        {
+            timelineRecords.RemoveAt(i);
         }
     }
 

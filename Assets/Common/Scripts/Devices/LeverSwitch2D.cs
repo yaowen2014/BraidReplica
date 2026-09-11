@@ -27,6 +27,20 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         public bool HasBeenUsed;
     }
 
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    {
+        public string CodecId => "lever-switch/v1";
+        public int Version => 1;
+        public int KeyframeInterval => 300;
+        public bool StatesEqual(in Snapshot a, in Snapshot b) => a.CurrentDirection == b.CurrentDirection && a.HasBeenUsed == b.HasBeenUsed;
+        public void WriteKeyframe(in Snapshot a, in Snapshot b, RewindStateWriter w) { Write(in a, w); Write(in b, w); }
+        public void WriteDifference(in Snapshot a, in Snapshot b, RewindStateWriter w) => WriteKeyframe(in a, in b, w);
+        public void ApplyKeyframe(ref Snapshot s, ref RewindStateReader r, bool forward) { var a = Read(ref r); var b = Read(ref r); s = forward ? b : a; }
+        public void ApplyDifference(ref Snapshot s, ref RewindStateReader r, bool forward) => ApplyKeyframe(ref s, ref r, forward);
+        private static void Write(in Snapshot s, RewindStateWriter w) { w.WriteInt32((int)s.CurrentDirection); w.WriteBool(s.HasBeenUsed); }
+        private static Snapshot Read(ref RewindStateReader r) => new() { CurrentDirection = (LeverDirection)r.ReadInt32(), HasBeenUsed = r.ReadBool() };
+    }
+
     private const Key InteractionKey = Key.W;
 
     [SerializeField] private LeverDirection defaultDirection = LeverDirection.Left;
@@ -40,7 +54,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     [SerializeField] private Transform unusedHandlePivot;
     [SerializeField] private Transform usedHandlePivot;
 
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private Collider2D triggerCollider;
     private PlayerController overlappingPlayer;
     private LeverDirection currentDirection;
@@ -342,21 +356,18 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     public void CaptureSnapshot()
     {
         TryInitializeRewind();
-        if (buffer == null)
+        if (history == null)
         {
             return;
         }
 
-        buffer.Push(new Snapshot
-        {
-            CurrentDirection = currentDirection,
-            HasBeenUsed = hasBeenUsed
-        });
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(true, ref snapshot))
         {
             return;
         }
@@ -366,7 +377,8 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 
     public void StepForward()
     {
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(false, ref snapshot))
         {
             return;
         }
@@ -376,6 +388,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
     }
 
     public void OnRewindEnd()
@@ -389,9 +402,11 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         ApplyVisualState();
     }
 
+    private Snapshot CreateSnapshot() => new() { CurrentDirection = currentDirection, HasBeenUsed = hasBeenUsed };
+
     private void EnsureBuffer()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -399,7 +414,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 

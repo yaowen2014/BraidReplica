@@ -15,6 +15,20 @@ public sealed class EnemyClearUnlockDoor : MonoBehaviour, IRewindable
         public float PanelLocalY;
     }
 
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    {
+        public string CodecId => "enemy-clear-door/v1";
+        public int Version => 1;
+        public int KeyframeInterval => 300;
+        public bool StatesEqual(in Snapshot a, in Snapshot b) => a.IsUnlocked == b.IsUnlocked && a.ColliderEnabled == b.ColliderEnabled && a.RemainingAliveEnemyCount == b.RemainingAliveEnemyCount && a.DeadEnemyCount == b.DeadEnemyCount && a.PanelLocalY == b.PanelLocalY;
+        public void WriteKeyframe(in Snapshot a, in Snapshot b, RewindStateWriter w) { Write(in a, w); Write(in b, w); }
+        public void WriteDifference(in Snapshot a, in Snapshot b, RewindStateWriter w) => WriteKeyframe(in a, in b, w);
+        public void ApplyKeyframe(ref Snapshot s, ref RewindStateReader r, bool forward) { var a = Read(ref r); var b = Read(ref r); s = forward ? b : a; }
+        public void ApplyDifference(ref Snapshot s, ref RewindStateReader r, bool forward) => ApplyKeyframe(ref s, ref r, forward);
+        private static void Write(in Snapshot s, RewindStateWriter w) { w.WriteBool(s.IsUnlocked); w.WriteBool(s.ColliderEnabled); w.WriteInt32(s.RemainingAliveEnemyCount); w.WriteInt32(s.DeadEnemyCount); w.WriteSingle(s.PanelLocalY); }
+        private static Snapshot Read(ref RewindStateReader r) => new() { IsUnlocked = r.ReadBool(), ColliderEnabled = r.ReadBool(), RemainingAliveEnemyCount = r.ReadInt32(), DeadEnemyCount = r.ReadInt32(), PanelLocalY = r.ReadSingle() };
+    }
+
     [SerializeField] private bool trackAllSceneEnemies = true;
     [SerializeField] private EnemyPatrol[] trackedEnemies = Array.Empty<EnemyPatrol>();
     [SerializeField] private Collider2D blockingCollider;
@@ -26,7 +40,7 @@ public sealed class EnemyClearUnlockDoor : MonoBehaviour, IRewindable
     [SerializeField] private SpriteRenderer[] deadCrossSlotRenderers = Array.Empty<SpriteRenderer>();
 
     private readonly HashSet<EnemyPatrol> uniqueEnemies = new();
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private EnemyPatrol[] resolvedTrackedEnemies = Array.Empty<EnemyPatrol>();
     private float closedPanelLocalY;
     private float openPanelLocalY;
@@ -99,25 +113,18 @@ public sealed class EnemyClearUnlockDoor : MonoBehaviour, IRewindable
     public void CaptureSnapshot()
     {
         EnsureBuffer();
-        if (buffer == null)
+        if (history == null)
         {
             return;
         }
 
-        var snapshot = new Snapshot
-        {
-            IsUnlocked = IsUnlocked,
-            ColliderEnabled = blockingCollider != null && blockingCollider.enabled,
-            RemainingAliveEnemyCount = RemainingAliveEnemyCount,
-            DeadEnemyCount = DeadEnemyCount,
-            PanelLocalY = panelRenderer != null ? panelRenderer.transform.localPosition.y : 0f
-        };
-        buffer.Push(in snapshot);
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(true, ref snapshot))
         {
             return;
         }
@@ -127,7 +134,8 @@ public sealed class EnemyClearUnlockDoor : MonoBehaviour, IRewindable
 
     public void StepForward()
     {
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(false, ref snapshot))
         {
             return;
         }
@@ -137,6 +145,7 @@ public sealed class EnemyClearUnlockDoor : MonoBehaviour, IRewindable
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
     }
 
     public void OnRewindEnd()
@@ -208,9 +217,11 @@ public sealed class EnemyClearUnlockDoor : MonoBehaviour, IRewindable
         panelMoveSpeed = travelDistance <= Mathf.Epsilon ? 0f : travelDistance / Mathf.Max(0.01f, openDuration);
     }
 
+    private Snapshot CreateSnapshot() => new() { IsUnlocked = IsUnlocked, ColliderEnabled = blockingCollider != null && blockingCollider.enabled, RemainingAliveEnemyCount = RemainingAliveEnemyCount, DeadEnemyCount = DeadEnemyCount, PanelLocalY = panelRenderer != null ? panelRenderer.transform.localPosition.y : 0f };
+
     private void EnsureBuffer()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -218,7 +229,7 @@ public sealed class EnemyClearUnlockDoor : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 

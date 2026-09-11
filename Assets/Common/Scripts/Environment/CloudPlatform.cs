@@ -17,6 +17,8 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         public bool IsFadingOutOnSolidObstacle;
         public bool Simulated;
     }
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    { public string CodecId=>"cloud-platform/v1"; public int Version=>1; public int KeyframeInterval=>300; public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.Position==b.Position&&a.Rotation==b.Rotation&&a.LinearVelocity==b.LinearVelocity&&a.AngularVelocity==b.AngularVelocity&&a.GenerationElapsedSeconds==b.GenerationElapsedSeconds&&a.SolidObstacleFadeElapsedSeconds==b.SolidObstacleFadeElapsedSeconds&&a.IsLifecyclePresent==b.IsLifecyclePresent&&a.IsFadingOutOnSolidObstacle==b.IsFadingOutOnSolidObstacle&&a.Simulated==b.Simulated; public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){W(in a,w);W(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w); public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=R(ref r);var b=R(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f); private static void W(in Snapshot s,RewindStateWriter w){w.WriteVector3(s.Position);w.WriteQuaternion(s.Rotation);w.WriteVector2(s.LinearVelocity);w.WriteSingle(s.AngularVelocity);w.WriteSingle(s.GenerationElapsedSeconds);w.WriteSingle(s.SolidObstacleFadeElapsedSeconds);w.WriteBool(s.IsLifecyclePresent);w.WriteBool(s.IsFadingOutOnSolidObstacle);w.WriteBool(s.Simulated);} private static Snapshot R(ref RewindStateReader r)=>new(){Position=r.ReadVector3(),Rotation=r.ReadQuaternion(),LinearVelocity=r.ReadVector2(),AngularVelocity=r.ReadSingle(),GenerationElapsedSeconds=r.ReadSingle(),SolidObstacleFadeElapsedSeconds=r.ReadSingle(),IsLifecyclePresent=r.ReadBool(),IsFadingOutOnSolidObstacle=r.ReadBool(),Simulated=r.ReadBool()}; }
 
     [SerializeField] private Vector2 initialMoveDirection = Vector2.right;
     [SerializeField, Min(0f)] private float initialVisibleLength;
@@ -41,7 +43,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
 
     private Rigidbody2D body;
     private Collider2D bodyCollider;
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private bool isSpawnedInTimeline = true;
     private bool isLifecyclePresent = true;
     private bool isFadingOutOnSolidObstacle;
@@ -76,7 +78,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         EnsureReferences();
         SyncSourceSpriteConfiguration();
         NormalizeDirection();
-        EnsureBuffer();
+        EnsureHistory();
         ApplyRuntimeState();
     }
 
@@ -88,7 +90,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         if (manager != null)
         {
             manager.Register(this);
-            EnsureBuffer();
+            EnsureHistory();
         }
     }
 
@@ -183,30 +185,18 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
     public void CaptureSnapshot()
     {
         EnsureReferences();
-        EnsureBuffer();
-        if (buffer == null)
+        EnsureHistory(); if (history == null)
         {
             return;
         }
 
-        buffer.Push(new Snapshot
-        {
-            Position = transform.position,
-            Rotation = transform.rotation,
-            LinearVelocity = body.linearVelocity,
-            AngularVelocity = body.angularVelocity,
-            GenerationElapsedSeconds = generationElapsedSeconds,
-            SolidObstacleFadeElapsedSeconds = solidObstacleFadeElapsedSeconds,
-            IsLifecyclePresent = isLifecyclePresent,
-            IsFadingOutOnSolidObstacle = isFadingOutOnSolidObstacle,
-            Simulated = body.simulated
-        });
+        history.Capture(CreateSnapshot());
     }
 
     public void StepBackward()
     {
         EnsureReferences();
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(true,ref snapshot))
         {
             return;
         }
@@ -217,7 +207,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
     public void StepForward()
     {
         EnsureReferences();
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(false,ref snapshot))
         {
             return;
         }
@@ -227,6 +217,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
 
     public void OnRewindStart()
     {
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
         EnsureReferences();
         ApplyTimeControlPauseState();
     }
@@ -608,9 +599,10 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         return Mathf.Max(MinRuntimeVisibleLength, fullVisibleLength);
     }
 
-    private void EnsureBuffer()
+    private Snapshot CreateSnapshot()=>new(){Position=transform.position,Rotation=transform.rotation,LinearVelocity=body.linearVelocity,AngularVelocity=body.angularVelocity,GenerationElapsedSeconds=generationElapsedSeconds,SolidObstacleFadeElapsedSeconds=solidObstacleFadeElapsedSeconds,IsLifecyclePresent=isLifecyclePresent,IsFadingOutOnSolidObstacle=isFadingOutOnSolidObstacle,Simulated=body.simulated};
+    private void EnsureHistory()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -618,7 +610,7 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 

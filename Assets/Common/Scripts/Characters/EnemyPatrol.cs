@@ -41,6 +41,137 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         public float EjectionInitialSpeed;
     }
 
+    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
+    {
+        private const int DynamicsMask = 1;
+        private const int LifecycleMask = 2;
+        private const int EjectionMask = 4;
+
+        public string CodecId => "enemy-patrol/v1";
+        public int Version => 1;
+        public int KeyframeInterval => 300;
+
+        public bool StatesEqual(in Snapshot before, in Snapshot after)
+        {
+            return DynamicsEqual(in before, in after) && LifecycleEqual(in before, in after) && EjectionEqual(in before, in after);
+        }
+
+        public void WriteKeyframe(in Snapshot before, in Snapshot after, RewindStateWriter writer)
+        {
+            WriteSnapshot(in before, writer);
+            WriteSnapshot(in after, writer);
+        }
+
+        public void WriteDifference(in Snapshot before, in Snapshot after, RewindStateWriter writer)
+        {
+            var mask = 0;
+            if (!DynamicsEqual(in before, in after)) mask |= DynamicsMask;
+            if (!LifecycleEqual(in before, in after)) mask |= LifecycleMask;
+            if (!EjectionEqual(in before, in after)) mask |= EjectionMask;
+            writer.WriteByte((byte)mask);
+            if ((mask & DynamicsMask) != 0) WriteDynamics(in before, in after, writer);
+            if ((mask & LifecycleMask) != 0) WriteLifecycle(in before, in after, writer);
+            if ((mask & EjectionMask) != 0) WriteEjection(in before, in after, writer);
+        }
+
+        public void ApplyKeyframe(ref Snapshot state, ref RewindStateReader reader, bool forward)
+        {
+            var before = ReadSnapshot(ref reader);
+            var after = ReadSnapshot(ref reader);
+            state = forward ? after : before;
+        }
+
+        public void ApplyDifference(ref Snapshot state, ref RewindStateReader reader, bool forward)
+        {
+            var mask = reader.ReadByte();
+            if ((mask & DynamicsMask) != 0) ReadDynamics(ref state, ref reader, forward);
+            if ((mask & LifecycleMask) != 0) ReadLifecycle(ref state, ref reader, forward);
+            if ((mask & EjectionMask) != 0) ReadEjection(ref state, ref reader, forward);
+        }
+
+        private static bool DynamicsEqual(in Snapshot a, in Snapshot b) =>
+            a.LinearVelocity == b.LinearVelocity && a.AngularVelocity == b.AngularVelocity && a.GravityScale == b.GravityScale &&
+            a.Simulated == b.Simulated && a.FacingDirection == b.FacingDirection && a.IsGroundedForAnimation == b.IsGroundedForAnimation;
+        private static bool LifecycleEqual(in Snapshot a, in Snapshot b) =>
+            a.IsPresentInTimeline == b.IsPresentInTimeline && a.IsDead == b.IsDead && a.IsDeathFlightActive == b.IsDeathFlightActive &&
+            a.IsDeathVisualActive == b.IsDeathVisualActive && a.ColliderEnabled == b.ColliderEnabled && a.SpriteVisible == b.SpriteVisible;
+        private static bool EjectionEqual(in Snapshot a, in Snapshot b) =>
+            a.IsCannonEjecting == b.IsCannonEjecting && a.IsBehindBarrelVisual == b.IsBehindBarrelVisual &&
+            a.EjectionElapsedTime == b.EjectionElapsedTime && a.EjectionStartPosition == b.EjectionStartPosition &&
+            a.EjectionDirection == b.EjectionDirection && a.EjectionDistance == b.EjectionDistance && a.EjectionDuration == b.EjectionDuration &&
+            a.EjectionVisualClearanceDistance == b.EjectionVisualClearanceDistance && a.EjectionInitialSpeed == b.EjectionInitialSpeed;
+
+        private static void WriteSnapshot(in Snapshot value, RewindStateWriter writer)
+        {
+            writer.WriteVector2(value.LinearVelocity); writer.WriteSingle(value.AngularVelocity); writer.WriteSingle(value.GravityScale);
+            writer.WriteBool(value.Simulated); writer.WriteByte((byte)value.FacingDirection); writer.WriteBool(value.IsPresentInTimeline);
+            writer.WriteBool(value.IsDead); writer.WriteBool(value.IsGroundedForAnimation); writer.WriteBool(value.IsDeathFlightActive);
+            writer.WriteBool(value.IsDeathVisualActive); writer.WriteBool(value.ColliderEnabled); writer.WriteBool(value.SpriteVisible);
+            writer.WriteBool(value.IsCannonEjecting); writer.WriteBool(value.IsBehindBarrelVisual); writer.WriteSingle(value.EjectionElapsedTime);
+            writer.WriteVector2(value.EjectionStartPosition); writer.WriteVector2(value.EjectionDirection); writer.WriteSingle(value.EjectionDistance);
+            writer.WriteSingle(value.EjectionDuration); writer.WriteSingle(value.EjectionVisualClearanceDistance); writer.WriteSingle(value.EjectionInitialSpeed);
+        }
+
+        private static Snapshot ReadSnapshot(ref RewindStateReader reader) => new()
+        {
+            LinearVelocity = reader.ReadVector2(), AngularVelocity = reader.ReadSingle(), GravityScale = reader.ReadSingle(),
+            Simulated = reader.ReadBool(), FacingDirection = (HorizontalDirection)reader.ReadByte(), IsPresentInTimeline = reader.ReadBool(),
+            IsDead = reader.ReadBool(), IsGroundedForAnimation = reader.ReadBool(), IsDeathFlightActive = reader.ReadBool(),
+            IsDeathVisualActive = reader.ReadBool(), ColliderEnabled = reader.ReadBool(), SpriteVisible = reader.ReadBool(),
+            IsCannonEjecting = reader.ReadBool(), IsBehindBarrelVisual = reader.ReadBool(), EjectionElapsedTime = reader.ReadSingle(),
+            EjectionStartPosition = reader.ReadVector2(), EjectionDirection = reader.ReadVector2(), EjectionDistance = reader.ReadSingle(),
+            EjectionDuration = reader.ReadSingle(), EjectionVisualClearanceDistance = reader.ReadSingle(), EjectionInitialSpeed = reader.ReadSingle()
+        };
+
+        private static void WriteDynamics(in Snapshot before, in Snapshot after, RewindStateWriter writer)
+        {
+            WritePair(before.LinearVelocity, after.LinearVelocity, writer); WritePair(before.AngularVelocity, after.AngularVelocity, writer);
+            WritePair(before.GravityScale, after.GravityScale, writer); WritePair(before.Simulated, after.Simulated, writer);
+            writer.WriteByte((byte)before.FacingDirection); writer.WriteByte((byte)after.FacingDirection); WritePair(before.IsGroundedForAnimation, after.IsGroundedForAnimation, writer);
+        }
+        private static void ReadDynamics(ref Snapshot state, ref RewindStateReader reader, bool forward)
+        {
+            state.LinearVelocity = ReadPairVector2(ref reader, forward); state.AngularVelocity = ReadPairSingle(ref reader, forward);
+            state.GravityScale = ReadPairSingle(ref reader, forward); state.Simulated = ReadPairBool(ref reader, forward);
+            var beforeFacing = (HorizontalDirection)reader.ReadByte(); var afterFacing = (HorizontalDirection)reader.ReadByte(); state.FacingDirection = forward ? afterFacing : beforeFacing;
+            state.IsGroundedForAnimation = ReadPairBool(ref reader, forward);
+        }
+        private static void WriteLifecycle(in Snapshot before, in Snapshot after, RewindStateWriter writer)
+        {
+            WritePair(before.IsPresentInTimeline, after.IsPresentInTimeline, writer); WritePair(before.IsDead, after.IsDead, writer);
+            WritePair(before.IsDeathFlightActive, after.IsDeathFlightActive, writer); WritePair(before.IsDeathVisualActive, after.IsDeathVisualActive, writer);
+            WritePair(before.ColliderEnabled, after.ColliderEnabled, writer); WritePair(before.SpriteVisible, after.SpriteVisible, writer);
+        }
+        private static void ReadLifecycle(ref Snapshot state, ref RewindStateReader reader, bool forward)
+        {
+            state.IsPresentInTimeline = ReadPairBool(ref reader, forward); state.IsDead = ReadPairBool(ref reader, forward);
+            state.IsDeathFlightActive = ReadPairBool(ref reader, forward); state.IsDeathVisualActive = ReadPairBool(ref reader, forward);
+            state.ColliderEnabled = ReadPairBool(ref reader, forward); state.SpriteVisible = ReadPairBool(ref reader, forward);
+        }
+        private static void WriteEjection(in Snapshot before, in Snapshot after, RewindStateWriter writer)
+        {
+            WritePair(before.IsCannonEjecting, after.IsCannonEjecting, writer); WritePair(before.IsBehindBarrelVisual, after.IsBehindBarrelVisual, writer);
+            WritePair(before.EjectionElapsedTime, after.EjectionElapsedTime, writer); WritePair(before.EjectionStartPosition, after.EjectionStartPosition, writer);
+            WritePair(before.EjectionDirection, after.EjectionDirection, writer); WritePair(before.EjectionDistance, after.EjectionDistance, writer);
+            WritePair(before.EjectionDuration, after.EjectionDuration, writer); WritePair(before.EjectionVisualClearanceDistance, after.EjectionVisualClearanceDistance, writer);
+            WritePair(before.EjectionInitialSpeed, after.EjectionInitialSpeed, writer);
+        }
+        private static void ReadEjection(ref Snapshot state, ref RewindStateReader reader, bool forward)
+        {
+            state.IsCannonEjecting = ReadPairBool(ref reader, forward); state.IsBehindBarrelVisual = ReadPairBool(ref reader, forward);
+            state.EjectionElapsedTime = ReadPairSingle(ref reader, forward); state.EjectionStartPosition = ReadPairVector2(ref reader, forward);
+            state.EjectionDirection = ReadPairVector2(ref reader, forward); state.EjectionDistance = ReadPairSingle(ref reader, forward);
+            state.EjectionDuration = ReadPairSingle(ref reader, forward); state.EjectionVisualClearanceDistance = ReadPairSingle(ref reader, forward);
+            state.EjectionInitialSpeed = ReadPairSingle(ref reader, forward);
+        }
+        private static void WritePair(Vector2 before, Vector2 after, RewindStateWriter writer) { writer.WriteVector2(before); writer.WriteVector2(after); }
+        private static void WritePair(float before, float after, RewindStateWriter writer) { writer.WriteSingle(before); writer.WriteSingle(after); }
+        private static void WritePair(bool before, bool after, RewindStateWriter writer) { writer.WriteBool(before); writer.WriteBool(after); }
+        private static Vector2 ReadPairVector2(ref RewindStateReader reader, bool forward) { var before = reader.ReadVector2(); var after = reader.ReadVector2(); return forward ? after : before; }
+        private static float ReadPairSingle(ref RewindStateReader reader, bool forward) { var before = reader.ReadSingle(); var after = reader.ReadSingle(); return forward ? after : before; }
+        private static bool ReadPairBool(ref RewindStateReader reader, bool forward) { var before = reader.ReadBool(); var after = reader.ReadBool(); return forward ? after : before; }
+    }
+
     [SerializeField] private float moveSpeed = 2.5f;
     [SerializeField] private float groundCheckDistance = 0.12f;
     [SerializeField] private float obstacleCheckDistance = 0.08f;
@@ -64,7 +195,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] supportHits = new RaycastHit2D[8];
-    private RewindBuffer<Snapshot> buffer;
+    private RewindStateTimeline<Snapshot> history;
     private Rigidbody2D body;
     private Collider2D bodyCollider;
     private float defaultGravityScale;
@@ -495,41 +626,44 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     {
         EnsureReferences();
         EnsureBuffer();
-        if (buffer == null)
+        if (history == null)
         {
             return;
         }
 
-        buffer.Push(new Snapshot
-        {
-            LinearVelocity = body.linearVelocity,
-            AngularVelocity = body.angularVelocity,
-            GravityScale = body.gravityScale,
-            Simulated = body.simulated,
-            FacingDirection = facingDirection,
-            IsPresentInTimeline = isPresentInTimeline,
-            IsDead = IsDead,
-            IsGroundedForAnimation = isGroundedForAnimation,
-            IsDeathFlightActive = deathFlightActive,
-            IsDeathVisualActive = deathVisualActive,
-            ColliderEnabled = bodyCollider != null && bodyCollider.enabled,
-            SpriteVisible = spriteRenderer != null && spriteRenderer.enabled,
-            IsCannonEjecting = isCannonEjecting,
-            IsBehindBarrelVisual = isBehindBarrelVisual,
-            EjectionElapsedTime = ejectionElapsedTime,
-            EjectionStartPosition = ejectionStartPosition,
-            EjectionDirection = ejectionDirection,
-            EjectionDistance = ejectionDistance,
-            EjectionDuration = ejectionDuration,
-            EjectionVisualClearanceDistance = ejectionVisualClearanceDistance,
-            EjectionInitialSpeed = ejectionInitialSpeed
-        });
+        history.Capture(CreateSnapshot());
     }
+
+    private Snapshot CreateSnapshot() => new()
+    {
+        LinearVelocity = body.linearVelocity,
+        AngularVelocity = body.angularVelocity,
+        GravityScale = body.gravityScale,
+        Simulated = body.simulated,
+        FacingDirection = facingDirection,
+        IsPresentInTimeline = isPresentInTimeline,
+        IsDead = IsDead,
+        IsGroundedForAnimation = isGroundedForAnimation,
+        IsDeathFlightActive = deathFlightActive,
+        IsDeathVisualActive = deathVisualActive,
+        ColliderEnabled = bodyCollider != null && bodyCollider.enabled,
+        SpriteVisible = spriteRenderer != null && spriteRenderer.enabled,
+        IsCannonEjecting = isCannonEjecting,
+        IsBehindBarrelVisual = isBehindBarrelVisual,
+        EjectionElapsedTime = ejectionElapsedTime,
+        EjectionStartPosition = ejectionStartPosition,
+        EjectionDirection = ejectionDirection,
+        EjectionDistance = ejectionDistance,
+        EjectionDuration = ejectionDuration,
+        EjectionVisualClearanceDistance = ejectionVisualClearanceDistance,
+        EjectionInitialSpeed = ejectionInitialSpeed
+    };
 
     public void StepBackward()
     {
         EnsureReferences();
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(stepBackward: true, ref snapshot))
         {
             return;
         }
@@ -540,7 +674,8 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     public void StepForward()
     {
         EnsureReferences();
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
+        var snapshot = CreateSnapshot();
+        if (history == null || !history.Restore(stepBackward: false, ref snapshot))
         {
             return;
         }
@@ -595,6 +730,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
     public void OnRewindStart()
     {
         EnsureReferences();
+        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
         CacheRewindEndVelocity();
         ApplyTimeControlPauseState();
     }
@@ -766,7 +902,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
 
     private void EnsureBuffer()
     {
-        if (buffer != null)
+        if (history != null)
         {
             return;
         }
@@ -774,7 +910,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 
