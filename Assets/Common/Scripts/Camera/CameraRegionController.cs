@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
 
+[DefaultExecutionOrder(-1000)]
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Camera))]
 public sealed class CameraRegionController : MonoBehaviour
@@ -30,6 +31,7 @@ public sealed class CameraRegionController : MonoBehaviour
     private Vector2 smoothDampVelocity;
     private bool hasTransitionClamp;
     private bool smoothFollowAfterTransition;
+    private bool hasCompletedInitialPositioning;
 
     public CameraRegionControllerState CurrentState => currentState;
     public CameraRegion2D CurrentRegion => currentRegion;
@@ -47,6 +49,11 @@ public sealed class CameraRegionController : MonoBehaviour
         RefreshRegions();
     }
 
+    private void OnEnable()
+    {
+        hasCompletedInitialPositioning = false;
+    }
+
     private void LateUpdate()
     {
         if (!TryResolveRuntimeReferences() || (targetPlayer != null && targetPlayer.IsDead))
@@ -56,6 +63,13 @@ public sealed class CameraRegionController : MonoBehaviour
 
         var targetPosition = target.position;
         var resolvedRegion = ResolveCurrentRegion(targetPosition);
+        if (!hasCompletedInitialPositioning)
+        {
+            // Establish the scene-entry camera baseline without treating it as gameplay motion.
+            ApplyInitialPosition(resolvedRegion, targetPosition);
+            return;
+        }
+
         if (resolvedRegion != currentRegion)
         {
             HandleRegionChange(resolvedRegion);
@@ -63,6 +77,25 @@ public sealed class CameraRegionController : MonoBehaviour
 
         var nextPosition = ComputeNextCameraPosition(targetPosition);
         transform.position = new Vector3(nextPosition.x, nextPosition.y, fixedZ);
+    }
+
+    private void ApplyInitialPosition(CameraRegion2D resolvedRegion, Vector3 targetPosition)
+    {
+        previousRegion = null;
+        currentRegion = resolvedRegion;
+        transitionTarget = Vector2.zero;
+        transitionClampMin = Vector2.zero;
+        transitionClampMax = Vector2.zero;
+        smoothDampVelocity = Vector2.zero;
+        hasTransitionClamp = false;
+        smoothFollowAfterTransition = false;
+
+        var initialPosition = ComputeDesiredCameraPosition(targetPosition);
+        currentState = currentRegion == null
+            ? CameraRegionControllerState.CenterFollow
+            : DeriveFollowState(initialPosition, currentRegion);
+        transform.position = new Vector3(initialPosition.x, initialPosition.y, fixedZ);
+        hasCompletedInitialPositioning = true;
     }
 
     public void RefreshRegions()
