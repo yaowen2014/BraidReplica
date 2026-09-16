@@ -2,7 +2,8 @@ using UnityEngine;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D), typeof(DeadlySurface))]
-public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
+[RewindState("game.pipe-plant-enemy/v1")]
+public sealed partial class PipePlantEnemy : MonoBehaviour, IRewindEntityReferenceResolver, IRewindPostRestore
 {
     private enum Phase
     {
@@ -10,24 +11,6 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
         Emerging = 1,
         ExposedWait = 2,
         Retracting = 3
-    }
-
-    private struct Snapshot
-    {
-        public Phase CurrentPhase;
-        public float PhaseElapsed;
-        public Vector3 PlantLocalPosition;
-        public bool RendererEnabled;
-        public bool KillZoneEnabled;
-    }
-
-    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
-    {
-        public string CodecId => "pipe-plant-enemy/v1"; public int Version => 1; public int KeyframeInterval => 300;
-        public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.CurrentPhase==b.CurrentPhase&&a.PhaseElapsed==b.PhaseElapsed&&a.PlantLocalPosition==b.PlantLocalPosition&&a.RendererEnabled==b.RendererEnabled&&a.KillZoneEnabled==b.KillZoneEnabled;
-        public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){Write(in a,w);Write(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w);
-        public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool forward){var a=Read(ref r);var b=Read(ref r);s=forward?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool forward)=>ApplyKeyframe(ref s,ref r,forward);
-        private static void Write(in Snapshot s,RewindStateWriter w){w.WriteInt32((int)s.CurrentPhase);w.WriteSingle(s.PhaseElapsed);w.WriteVector3(s.PlantLocalPosition);w.WriteBool(s.RendererEnabled);w.WriteBool(s.KillZoneEnabled);} private static Snapshot Read(ref RewindStateReader r)=>new(){CurrentPhase=(Phase)r.ReadInt32(),PhaseElapsed=r.ReadSingle(),PlantLocalPosition=r.ReadVector3(),RendererEnabled=r.ReadBool(),KillZoneEnabled=r.ReadBool()};
     }
 
     private static readonly int HiddenStateHash = Animator.StringToHash("Base Layer.Hidden");
@@ -46,11 +29,11 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
     [SerializeField] private Animator plantAnimator;
     [SerializeField] private Collider2D killZone;
 
-    private RewindStateTimeline<Snapshot> history;
+    private RewindEntity rewindEntity;
     private Vector3 hiddenLocalPosition;
     private Vector3 exposedLocalPosition;
-    private Phase currentPhase;
-    private float phaseElapsed;
+    [RewindField] private Phase currentPhase;
+    [RewindField] private float phaseElapsed;
     private bool referencesResolved;
     private bool phaseOffsetApplied;
 
@@ -59,7 +42,7 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
         ResolveReferences();
         CacheMovementAnchors();
         ApplyInitialPhaseOffsetIfNeeded();
-        EnsureBuffer();
+        EnsureCentralizedRewindEntity();
         SyncPresentation();
     }
 
@@ -69,21 +52,7 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
         CacheMovementAnchors();
         ApplyInitialPhaseOffsetIfNeeded();
         SyncPresentation();
-
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            manager.Register(this);
-            EnsureBuffer();
-        }
-    }
-
-    private void OnDisable()
-    {
-        if (TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
+        EnsureCentralizedRewindEntity();
     }
 
     private void Reset()
@@ -113,6 +82,7 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
 
     private void Update()
     {
+        SyncPresentation();
         var manager = TimeRewindManager.Instance;
         if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
         {
@@ -120,49 +90,6 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
         }
 
         Advance(Time.deltaTime);
-    }
-
-    public void CaptureSnapshot()
-    {
-        EnsureBuffer();
-        if (history == null)
-        {
-            return;
-        }
-
-        history.Capture(CreateSnapshot());
-    }
-
-    public void StepBackward()
-    {
-        var snapshot=CreateSnapshot();
-        if (history == null || !history.Restore(true,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        var snapshot=CreateSnapshot();
-        if (history == null || !history.Restore(false,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-    }
-
-    public void OnRewindEnd()
-    {
-        SyncPresentation();
     }
 
     private void Advance(float deltaTime)
@@ -205,29 +132,11 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
         SyncPresentation();
     }
 
-    private void ApplySnapshot(in Snapshot snapshot)
+    public void ResolveRewindEntityReferences(RewindEntityRegistry entityRegistry)
     {
-        ResolveReferences();
-
-        currentPhase = snapshot.CurrentPhase;
-        phaseElapsed = snapshot.PhaseElapsed;
-
-        if (plantRoot != null)
-        {
-            plantRoot.localPosition = snapshot.PlantLocalPosition;
-        }
-
-        if (plantRenderer != null)
-        {
-            plantRenderer.enabled = snapshot.RendererEnabled;
-        }
-
-        if (killZone != null)
-        {
-            killZone.enabled = snapshot.KillZoneEnabled;
-        }
-
-        SyncAnimationSample();
+        // There are no dynamic references. This pipeline point guarantees that
+        // all target-frame fields are set before derived presentation is rebuilt.
+        SyncPresentation();
     }
 
     private void ResolveReferences()
@@ -354,6 +263,11 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
         SyncAnimationSample();
     }
 
+    public void SynchronizeRewindDerivedState()
+    {
+        SyncPresentation();
+    }
+
     private float GetCurrentPhaseDuration()
     {
         return currentPhase switch
@@ -428,19 +342,17 @@ public sealed class PipePlantEnemy : MonoBehaviour, IRewindable
         plantAnimator.Update(0f);
     }
 
-    private Snapshot CreateSnapshot()=>new(){CurrentPhase=currentPhase,PhaseElapsed=phaseElapsed,PlantLocalPosition=plantRoot!=null?plantRoot.localPosition:Vector3.zero,RendererEnabled=plantRenderer!=null&&plantRenderer.enabled,KillZoneEnabled=killZone!=null&&killZone.enabled};
-
-    private void EnsureBuffer()
+    private void EnsureCentralizedRewindEntity()
     {
-        if (history != null)
+        rewindEntity ??= GetComponent<RewindEntity>();
+        if (rewindEntity == null)
         {
-            return;
+            rewindEntity = gameObject.AddComponent<RewindEntity>();
         }
 
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
+        if (TimeRewindManager.Instance != null)
         {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
+            TimeRewindManager.Instance.RegisterEntity(rewindEntity);
         }
     }
 

@@ -1,60 +1,32 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 [RequireComponent(typeof(Collider2D), typeof(Rigidbody2D))]
-public sealed class CannonProjectile : MonoBehaviour, IRewindable
+public sealed class CannonProjectile : MonoBehaviour, IRewindEntityStateChannel, IRewindEntityReferenceResolver, IRewindPhysicsIgnoreRelationProvider, IRewindPostRestore, IRewindTimeControlListener, IRewindToImmuneCollisionSource
 {
-    private struct Snapshot
-    {
-        public Vector3 Position;
-        public Quaternion Rotation;
-        public Vector2 LinearVelocity;
-        public float AngularVelocity;
-        public bool IsSpawnedInTimeline;
-        public bool IsLifecyclePresent;
-        public bool Simulated;
-        public bool IsCannonEjecting;
-        public bool IsBehindBarrelVisual;
-        public long LifecycleEndedFrameId;
-        public float EjectionElapsedTime;
-        public Vector2 EjectionStartPosition;
-        public Vector2 EjectionDirection;
-        public float EjectionDistance;
-        public float EjectionDuration;
-        public float EjectionVisualClearanceDistance;
-    }
-
-    private struct TimelineRecord
-    {
-        public long FrameId;
-        public Snapshot Snapshot;
-        public bool CanExtrapolate;
-    }
-
     [SerializeField] private Vector2 initialDirection = Vector2.right;
     [SerializeField, Min(0f)] private float moveSpeed = 8f;
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private Collider2D bodyCollider;
     [SerializeField] private Rigidbody2D body;
+    private RewindEntity rewindEntity;
 
-    // Cannon projectiles move at a constant velocity outside their short ejection
-    // phase. Keep only trajectory anchors and lifecycle events; positions between
-    // anchors are reconstructed from the global fixed-frame id.
-    private readonly List<TimelineRecord> timelineRecords = new();
     private SpriteRenderer[] visualRenderers;
     private Transform ownerRoot;
+    private long ownerEntityId;
     private Vector2 moveDirection = Vector2.right;
-    private bool isSpawnedInTimeline = true;
     private bool isLifecyclePresent = true;
     private bool referencesInitialized;
-    private bool registeredWithManager;
-    private bool rewindEndSimulatedState = true;
     private bool isCannonEjecting;
     private bool isBehindBarrelVisual;
     private long lifecycleEndedFrameId = -1;
+    private Vector2 trajectoryAnchorPosition;
+    private long trajectoryAnchorFrameId = -1;
+    private Vector2 lifecycleOriginPosition;
+    private float maxTravelDistance;
     private float ejectionElapsedTime;
     private Vector2 ejectionStartPosition;
+    private long ejectionStartFrameId = -1;
     private Vector2 ejectionDirection = Vector2.right;
     private float ejectionDistance;
     private float ejectionDuration;
@@ -63,34 +35,27 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     private SortingGroup ejectionCannonSortingGroup;
     private readonly CannonEjectionVisualState ejectionVisualState = new();
 
-    public bool IsSpawnedInTimeline => isSpawnedInTimeline;
-    public bool IsActiveInTimeline => isSpawnedInTimeline && isLifecyclePresent;
+    public bool IsActiveInTimeline => isLifecyclePresent;
     public long LifecycleEndedFrameId => lifecycleEndedFrameId;
     public Vector2 CurrentVelocity => IsActiveInTimeline ? moveDirection * moveSpeed : Vector2.zero;
+    public string ChannelId => "game.cannon-projectile/v1";
+    public int Version => 2;
 
     private void Awake()
     {
         EnsureReferences();
+        EnsureCentralizedRewindComponents();
         NormalizeDirection();
-        TryInitializeRewind();
         ApplyRuntimeState();
     }
 
     private void OnEnable()
     {
         EnsureReferences();
-        TryInitializeRewind();
+        EnsureCentralizedRewindComponents();
+        isLifecyclePresent = true;
+        lifecycleEndedFrameId = -1;
         ApplyRuntimeState();
-    }
-
-    private void OnDisable()
-    {
-        if (registeredWithManager && TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
-
-        registeredWithManager = false;
     }
 
     private void OnValidate()
@@ -103,7 +68,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     private void FixedUpdate()
     {
         EnsureReferences();
-        TryInitializeRewind();
+        EnsureCentralizedRewindComponents();
 
         var manager = TimeRewindManager.Instance;
         if (manager != null && manager.IsRewindingFor(this))
@@ -126,6 +91,12 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         if (isCannonEjecting)
         {
             AdvanceCannonEjection(Time.fixedDeltaTime);
+            return;
+        }
+
+        if (HasExceededConfiguredTravelDistance())
+        {
+            DeactivateLifecycle();
             return;
         }
 
@@ -177,26 +148,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
             return;
         }
 
-        if (TryGetEnemy(other, out var enemy) && !enemy.IsDead)
-        {
-            if (!ShouldDamageTarget(enemy))
-            {
-                return;
-            }
-
-            enemy.Die();
-            return;
-        }
-
-        if (TryGetPlayer(other, out var player) && !player.IsDead)
-        {
-            if (!ShouldDamageTarget(player))
-            {
-                return;
-            }
-
-            player.Die();
-        }
+        TryApplyImpactToTarget(other, requireImmuneTarget: false);
     }
 
     public void Initialize(Transform ownerTransform, Vector2 direction, float speed)
@@ -204,77 +156,77 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         EnsureReferences();
         ClearCannonEjectionState();
         ownerRoot = ownerTransform;
+        ownerEntityId = ResolveEntityId(ownerTransform);
         moveDirection = NormalizeDirection(direction);
         moveSpeed = Mathf.Max(0f, speed);
-        isSpawnedInTimeline = true;
         isLifecyclePresent = true;
         lifecycleEndedFrameId = -1;
         body.linearVelocity = CurrentVelocity;
         body.angularVelocity = 0f;
         transform.rotation = GetRotationForDirection(moveDirection);
+        SetTrajectoryAnchor(transform.position, GetCurrentTimelineFrameId());
+        lifecycleOriginPosition = transform.position;
+        maxTravelDistance = 0f;
         IgnoreOwnerCollisions();
         ApplyRuntimeState();
     }
 
-    public void SetTimelinePresence(bool shouldBePresent)
+    public void WriteFullState(RewindStateWriter writer)
     {
-        EnsureReferences();
-        isSpawnedInTimeline = shouldBePresent;
-        ApplyRuntimeState();
+        writer.WriteVector2(trajectoryAnchorPosition);
+        writer.WriteInt64(trajectoryAnchorFrameId);
+        writer.WriteVector2(moveDirection);
+        writer.WriteSingle(moveSpeed);
+        writer.WriteVector2(lifecycleOriginPosition);
+        writer.WriteSingle(maxTravelDistance);
+        writer.WriteBool(isCannonEjecting);
+        writer.WriteBool(isBehindBarrelVisual);
+        writer.WriteVector2(ejectionStartPosition);
+        writer.WriteInt64(ejectionStartFrameId);
+        writer.WriteVector2(ejectionDirection);
+        writer.WriteSingle(ejectionDistance);
+        writer.WriteSingle(ejectionDuration);
+        writer.WriteSingle(ejectionVisualClearanceDistance);
+        writer.WriteInt64(ownerEntityId);
     }
 
-    public void CaptureSnapshot()
+    public void ApplyFullState(ref RewindStateReader reader)
     {
-        EnsureReferences();
-        TryInitializeRewind();
-        var frameId = RewindTimelineFrameContext.CaptureFrameId;
-        if (frameId < 0)
-        {
-            return;
-        }
-
-        TrimExpiredRecords(frameId);
-
-        var snapshot = CreateSnapshot();
-        var canExtrapolate = CanExtrapolate(snapshot);
-        if (timelineRecords.Count > 0 && IsContinuousWithLastRecord(frameId, snapshot, canExtrapolate))
-        {
-            return;
-        }
-
-        timelineRecords.Add(new TimelineRecord
-        {
-            FrameId = frameId,
-            Snapshot = snapshot,
-            CanExtrapolate = canExtrapolate
-        });
+        trajectoryAnchorPosition = reader.ReadVector2();
+        trajectoryAnchorFrameId = reader.ReadInt64();
+        moveDirection = NormalizeDirection(reader.ReadVector2());
+        moveSpeed = Mathf.Max(0f, reader.ReadSingle());
+        lifecycleOriginPosition = reader.ReadVector2();
+        maxTravelDistance = Mathf.Max(0f, reader.ReadSingle());
+        isCannonEjecting = reader.ReadBool();
+        isBehindBarrelVisual = reader.ReadBool();
+        ejectionStartPosition = reader.ReadVector2();
+        ejectionStartFrameId = reader.ReadInt64();
+        ejectionDirection = NormalizeDirection(reader.ReadVector2());
+        ejectionDistance = reader.ReadSingle();
+        ejectionDuration = reader.ReadSingle();
+        ejectionVisualClearanceDistance = reader.ReadSingle();
+        ownerEntityId = reader.ReadInt64();
     }
 
-    public void StepBackward()
+    public void ResolveRewindEntityReferences(RewindEntityRegistry entityRegistry)
     {
-        EnsureReferences();
-        if (!TryGetSnapshotAtRestoreFrame(out var snapshot))
+        if (ownerEntityId <= 0 && rewindEntity != null)
         {
-            return;
+            ownerEntityId = rewindEntity.RebuildRecipe.GeneratorEntityId;
         }
 
-        ApplySnapshot(snapshot);
+        ownerRoot = entityRegistry.TryGetEntity(ownerEntityId, out var ownerEntity)
+            ? ownerEntity.transform
+            : null;
     }
 
-    public void StepForward()
+    public void CollectIgnoredEntityIds(System.Collections.Generic.List<long> destination)
     {
-        EnsureReferences();
-        if (!TryGetSnapshotAtRestoreFrame(out var snapshot))
+        if (ownerEntityId > 0)
         {
-            return;
+            destination.Add(ownerEntityId);
         }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void OnRewindStart()
-    {
-        ApplyRuntimeState();
     }
 
     public void BeginCannonLaunch(
@@ -282,18 +234,21 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         Transform muzzleTransform,
         Vector2 direction,
         float speed,
-        CannonEjectionSettings settings)
+        CannonEjectionSettings settings,
+        float configuredMaxTravelDistance)
     {
         EnsureReferences();
         settings.Validate();
         ClearCannonEjectionState();
 
         ownerRoot = ownerTransform;
+        ownerEntityId = ResolveEntityId(ownerTransform);
         moveDirection = NormalizeDirection(direction);
         moveSpeed = Mathf.Max(0f, speed);
-        isSpawnedInTimeline = true;
         isLifecyclePresent = true;
         lifecycleEndedFrameId = -1;
+        lifecycleOriginPosition = muzzleTransform != null ? muzzleTransform.position : transform.position;
+        maxTravelDistance = Mathf.Max(0f, configuredMaxTravelDistance);
         transform.rotation = GetRotationForDirection(moveDirection);
         IgnoreOwnerCollisions();
 
@@ -307,6 +262,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
             ApplyRuntimeState();
             body.linearVelocity = CurrentVelocity;
             body.angularVelocity = 0f;
+            SetTrajectoryAnchor(transform.position, GetCurrentTimelineFrameId());
             return;
         }
 
@@ -315,6 +271,9 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         ejectionDuration = settings.duration;
         ejectionVisualClearanceDistance = settings.visualClearanceDistance;
         ejectionStartPosition = CannonEjectionUtility.GetStartPosition(muzzleTransform.position, ejectionDirection, settings);
+        ejectionStartFrameId = GetCurrentTimelineFrameId();
+        trajectoryAnchorPosition = ejectionStartPosition;
+        trajectoryAnchorFrameId = ejectionStartFrameId;
         ejectionElapsedTime = 0f;
         ejectionBarrelRenderer = CannonEjectionUtility.FindBarrelRenderer(muzzleTransform);
         ejectionCannonSortingGroup = CannonEjectionUtility.FindCannonSortingGroup(muzzleTransform);
@@ -329,37 +288,41 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         ejectionVisualState.PlaceBehindBarrel(transform, ejectionCannonSortingGroup, ejectionBarrelRenderer);
     }
 
-    public void OnRewindEnd()
+    public void SynchronizeRewindDerivedState()
     {
         EnsureReferences();
-        DiscardFutureRecords();
+        ApplyRuntimeState();
+        ApplyCannonEjectionVisualState();
+    }
+
+    public void CollectRewindToImmuneCollisionColliders(System.Collections.Generic.List<Collider2D> destination)
+    {
+        EnsureReferences();
+        if (destination == null || bodyCollider == null || !bodyCollider.enabled ||
+            !IsActiveInTimeline || isCannonEjecting)
+        {
+            return;
+        }
+
+        destination.Add(bodyCollider);
+    }
+
+    public void ApplyRewindToImmuneCollision(Collider2D immuneTarget)
+    {
+        // This is deliberately target-only. A rewind frame remains the
+        // projectile's authority, so this path must never deactivate or move
+        // the projectile even when its normal-time collision would do so.
+        TryApplyImpactToTarget(immuneTarget, requireImmuneTarget: true);
+    }
+
+    public void OnRewindTimeControlStarted()
+    {
         ApplyRuntimeState();
     }
 
-    private void ApplySnapshot(in Snapshot snapshot)
+    public void OnRewindTimeControlEnded()
     {
-        transform.SetPositionAndRotation(snapshot.Position, snapshot.Rotation);
-        body.linearVelocity = snapshot.LinearVelocity;
-        body.angularVelocity = snapshot.AngularVelocity;
-        isSpawnedInTimeline = snapshot.IsSpawnedInTimeline;
-        isLifecyclePresent = snapshot.IsLifecyclePresent;
-        rewindEndSimulatedState = snapshot.Simulated;
-        isCannonEjecting = snapshot.IsCannonEjecting;
-        isBehindBarrelVisual = snapshot.IsBehindBarrelVisual;
-        lifecycleEndedFrameId = snapshot.LifecycleEndedFrameId;
-        ejectionElapsedTime = snapshot.EjectionElapsedTime;
-        ejectionStartPosition = snapshot.EjectionStartPosition;
-        ejectionDirection = NormalizeDirection(snapshot.EjectionDirection);
-        ejectionDistance = snapshot.EjectionDistance;
-        ejectionDuration = snapshot.EjectionDuration;
-        ejectionVisualClearanceDistance = snapshot.EjectionVisualClearanceDistance;
-        if (snapshot.LinearVelocity.sqrMagnitude > 0.0001f)
-        {
-            moveDirection = snapshot.LinearVelocity.normalized;
-        }
-
-        ApplyRuntimeState();
-        ApplyCannonEjectionVisualState();
+        SynchronizeRewindDerivedState();
     }
 
     private void DeactivateLifecycle()
@@ -372,11 +335,31 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         isLifecyclePresent = false;
         var manager = TimeRewindManager.Instance;
         lifecycleEndedFrameId = manager != null ? manager.NextTimelineFrameId : -1;
-        manager?.HistoryStore.RecordLifecycle(
-            this,
-            lifecycleEndedFrameId,
-            RewindHistoryStore.LifecycleKind.Deactivated);
         ApplyRuntimeState();
+
+        // Factory-owned cannon projectiles can be materialized again from the
+        // global timeline, so they do not need to remain inactive for the
+        // rewind window. Preserve the legacy inactive fallback for an authored
+        // projectile that has no rebuild recipe.
+        if (rewindEntity != null && !string.IsNullOrWhiteSpace(rewindEntity.RebuildRecipe.FactoryKey))
+        {
+            DestroyLifecycleObject();
+        }
+        else
+        {
+            gameObject.SetActive(false);
+        }
+    }
+
+    private void DestroyLifecycleObject()
+    {
+        if (Application.isPlaying)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        DestroyImmediate(gameObject);
     }
 
     private void ApplyTimeControlPauseState()
@@ -422,136 +405,70 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         var manager = TimeRewindManager.Instance;
         body.simulated = shouldBeActive &&
             !isCannonEjecting &&
-            rewindEndSimulatedState &&
             (manager == null || !manager.IsDeathFreezeActive) &&
-            (shouldFreezeInRewind || manager == null || manager.ShouldAdvanceWorldSimulation(this));
+            (manager == null || manager.ShouldAdvanceWorldSimulation(this));
+
+        if (body.simulated && !isCannonEjecting)
+        {
+            body.linearVelocity = CurrentVelocity;
+            body.angularVelocity = 0f;
+        }
     }
 
-    private void TryInitializeRewind()
+    private void EnsureCentralizedRewindComponents()
     {
+        rewindEntity = rewindEntity != null ? rewindEntity : GetComponent<RewindEntity>();
+        if (rewindEntity == null)
+        {
+            rewindEntity = gameObject.AddComponent<RewindEntity>();
+        }
+
+        if (GetComponent<RewindTransformStateChannel>() == null)
+        {
+            gameObject.AddComponent<RewindTransformStateChannel>();
+        }
+
+        if (GetComponent<RewindRigidbody2DStateChannel>() == null)
+        {
+            gameObject.AddComponent<RewindRigidbody2DStateChannel>();
+        }
+
         var manager = TimeRewindManager.Instance;
-        if (manager == null)
+        if (manager != null)
         {
-            return;
+            manager.RegisterEntity(rewindEntity);
         }
-
-        if (!registeredWithManager)
-        {
-            manager.Register(this);
-            registeredWithManager = true;
-        }
-
     }
 
-    private Snapshot CreateSnapshot()
+    private static long ResolveEntityId(Transform ownerTransform)
     {
-        return new Snapshot
+        if (ownerTransform == null)
         {
-            Position = transform.position,
-            Rotation = transform.rotation,
-            LinearVelocity = body.linearVelocity,
-            AngularVelocity = body.angularVelocity,
-            IsSpawnedInTimeline = isSpawnedInTimeline,
-            IsLifecyclePresent = isLifecyclePresent,
-            Simulated = body.simulated,
-            IsCannonEjecting = isCannonEjecting,
-            IsBehindBarrelVisual = isBehindBarrelVisual,
-            LifecycleEndedFrameId = lifecycleEndedFrameId,
-            EjectionElapsedTime = ejectionElapsedTime,
-            EjectionStartPosition = ejectionStartPosition,
-            EjectionDirection = ejectionDirection,
-            EjectionDistance = ejectionDistance,
-            EjectionDuration = ejectionDuration,
-            EjectionVisualClearanceDistance = ejectionVisualClearanceDistance
-        };
-    }
-
-    private static bool CanExtrapolate(in Snapshot snapshot)
-    {
-        return snapshot.IsSpawnedInTimeline && snapshot.IsLifecyclePresent && snapshot.Simulated &&
-            !snapshot.IsCannonEjecting && snapshot.LinearVelocity.sqrMagnitude > 0.0001f &&
-            Mathf.Abs(snapshot.AngularVelocity) <= 0.0001f;
-    }
-
-    private bool IsContinuousWithLastRecord(long frameId, in Snapshot snapshot, bool canExtrapolate)
-    {
-        var last = timelineRecords[timelineRecords.Count - 1];
-        var isStaticLifecycleState = !snapshot.IsSpawnedInTimeline || !snapshot.IsLifecyclePresent;
-        var lastIsStaticLifecycleState = !last.Snapshot.IsSpawnedInTimeline || !last.Snapshot.IsLifecyclePresent;
-        if (frameId <= last.FrameId ||
-            last.Snapshot.IsSpawnedInTimeline != snapshot.IsSpawnedInTimeline ||
-            last.Snapshot.IsLifecyclePresent != snapshot.IsLifecyclePresent ||
-            last.Snapshot.IsBehindBarrelVisual != snapshot.IsBehindBarrelVisual)
-        {
-            return false;
+            return 0;
         }
 
-        if (!((last.CanExtrapolate && canExtrapolate) ||
-              (lastIsStaticLifecycleState && isStaticLifecycleState)))
-        {
-            return false;
-        }
-
-        // Rigidbody integration can introduce tiny accumulated position error even
-        // when this projectile is governed by our fixed constant-velocity rule.
-        // Position therefore is intentionally not used to break a trajectory
-        // segment; state and velocity changes are the authoritative events.
-        return true;
+        var entity = ownerTransform.GetComponentInParent<RewindEntity>();
+        return entity != null ? entity.EntityId : 0;
     }
 
-    private bool TryGetSnapshotAtRestoreFrame(out Snapshot snapshot)
+    private void SetTrajectoryAnchor(Vector2 position, long frameId)
     {
-        var frameId = RewindTimelineFrameContext.RestoreFrameId;
-        for (var i = timelineRecords.Count - 1; i >= 0; i--)
-        {
-            var record = timelineRecords[i];
-            if (record.FrameId > frameId)
-            {
-                continue;
-            }
-
-            snapshot = record.Snapshot;
-            if (record.CanExtrapolate && frameId > record.FrameId)
-            {
-                snapshot.Position += (Vector3)(snapshot.LinearVelocity *
-                    ((frameId - record.FrameId) * Time.fixedDeltaTime));
-            }
-
-            return true;
-        }
-
-        snapshot = default;
-        return false;
+        trajectoryAnchorPosition = position;
+        trajectoryAnchorFrameId = frameId;
     }
 
-    private void TrimExpiredRecords(long captureFrameId)
+    private long GetCurrentTimelineFrameId()
     {
+        var captureFrameId = RewindTimelineFrameContext.CaptureFrameId;
+        if (captureFrameId >= 0)
+        {
+            return captureFrameId;
+        }
+
         var manager = TimeRewindManager.Instance;
-        if (manager == null || timelineRecords.Count < 2)
-        {
-            return;
-        }
-
-        var earliestFrameId = captureFrameId - manager.BufferCapacity;
-        while (timelineRecords.Count > 1 && timelineRecords[1].FrameId < earliestFrameId)
-        {
-            timelineRecords.RemoveAt(0);
-        }
+        return manager != null ? manager.NextTimelineFrameId : -1;
     }
 
-    private void DiscardFutureRecords()
-    {
-        var restoreFrameId = RewindTimelineFrameContext.RestoreFrameId;
-        if (restoreFrameId < 0)
-        {
-            return;
-        }
-
-        for (var i = timelineRecords.Count - 1; i >= 0 && timelineRecords[i].FrameId > restoreFrameId; i--)
-        {
-            timelineRecords.RemoveAt(i);
-        }
-    }
 
     private void EnsureReferences()
     {
@@ -567,7 +484,6 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
 
         if (body != null)
         {
-            rewindEndSimulatedState = body.simulated;
         }
 
         referencesInitialized = body != null && bodyCollider != null;
@@ -623,7 +539,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         transform.position = muzzlePosition;
         body.position = muzzlePosition;
         isCannonEjecting = false;
-        rewindEndSimulatedState = true;
+        SetTrajectoryAnchor(muzzlePosition, GetCurrentTimelineFrameId());
         ApplyRuntimeState();
         body.linearVelocity = CurrentVelocity;
         body.angularVelocity = 0f;
@@ -647,6 +563,13 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         ejectionVisualState.RestoreOriginalSorting();
     }
 
+    private bool HasExceededConfiguredTravelDistance()
+    {
+        return maxTravelDistance > 0f &&
+               ((Vector2)transform.position - lifecycleOriginPosition).sqrMagnitude >=
+               maxTravelDistance * maxTravelDistance;
+    }
+
     private void ApplyCannonEjectionVisualState()
     {
         if (isBehindBarrelVisual)
@@ -664,6 +587,9 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
         isCannonEjecting = false;
         isBehindBarrelVisual = false;
         ejectionElapsedTime = 0f;
+        ejectionStartFrameId = -1;
+        trajectoryAnchorPosition = transform.position;
+        trajectoryAnchorFrameId = GetCurrentTimelineFrameId();
         ejectionDistance = 0f;
         ejectionDuration = 0f;
         ejectionVisualClearanceDistance = 0f;
@@ -685,6 +611,39 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindable
     {
         var manager = TimeRewindManager.Instance;
         return manager == null || manager.ShouldAdvanceWorldSimulation(target);
+    }
+
+    private bool TryApplyImpactToTarget(Collider2D other, bool requireImmuneTarget)
+    {
+        if (isCannonEjecting || !IsActiveInTimeline || other == null || other == bodyCollider || ShouldIgnoreCollider(other) ||
+            (requireImmuneTarget && other.GetComponentInParent<IgnoreTimeRewind>() == null))
+        {
+            return false;
+        }
+
+        if (TryGetEnemy(other, out var enemy) && !enemy.IsDead)
+        {
+            if (!ShouldDamageTarget(enemy))
+            {
+                return false;
+            }
+
+            enemy.Die();
+            return true;
+        }
+
+        if (TryGetPlayer(other, out var player) && !player.IsDead)
+        {
+            if (!ShouldDamageTarget(player))
+            {
+                return false;
+            }
+
+            player.Die();
+            return true;
+        }
+
+        return false;
     }
 
     private static bool TryGetEnemy(Collider2D other, out CommonEnemyBehaviour enemy)

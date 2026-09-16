@@ -9,7 +9,7 @@ using UnityEditor;
 [DisallowMultipleComponent]
 [RequireComponent(typeof(BoxCollider2D), typeof(Rigidbody2D), typeof(SolidObstacleMarker))]
 [SelectionBase]
-public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D, IRewindable
+public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D, IRewindEntityStateChannel, IRewindPostRestore, IRewindTimeControlListener
 {
     public enum MovementAxis
     {
@@ -42,20 +42,6 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         Down = 2,
         Up = 3
     }
-
-    private struct Snapshot
-    {
-        public Vector2 Position;
-        public MovementDirection CurrentDirection;
-        public Vector2 CurrentVelocity;
-        public Vector2 BodyLinearVelocity;
-        public float BodyAngularVelocity;
-        public bool IsMoving;
-        public bool BodySimulated;
-        public bool ColliderEnabled;
-    }
-    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
-    { public string CodecId=>"solid-moving-platform/v1"; public int Version=>1; public int KeyframeInterval=>300; public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.Position==b.Position&&a.CurrentDirection==b.CurrentDirection&&a.CurrentVelocity==b.CurrentVelocity&&a.BodyLinearVelocity==b.BodyLinearVelocity&&a.BodyAngularVelocity==b.BodyAngularVelocity&&a.IsMoving==b.IsMoving&&a.BodySimulated==b.BodySimulated&&a.ColliderEnabled==b.ColliderEnabled; public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){W(in a,w);W(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w); public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=R(ref r);var b=R(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f); private static void W(in Snapshot s,RewindStateWriter w){w.WriteVector2(s.Position);w.WriteInt32((int)s.CurrentDirection);w.WriteVector2(s.CurrentVelocity);w.WriteVector2(s.BodyLinearVelocity);w.WriteSingle(s.BodyAngularVelocity);w.WriteBool(s.IsMoving);w.WriteBool(s.BodySimulated);w.WriteBool(s.ColliderEnabled);} private static Snapshot R(ref RewindStateReader r)=>new(){Position=r.ReadVector2(),CurrentDirection=(MovementDirection)r.ReadInt32(),CurrentVelocity=r.ReadVector2(),BodyLinearVelocity=r.ReadVector2(),BodyAngularVelocity=r.ReadSingle(),IsMoving=r.ReadBool(),BodySimulated=r.ReadBool(),ColliderEnabled=r.ReadBool()}; }
 
     private struct VerticalVisualLayout
     {
@@ -139,14 +125,11 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
     [SerializeField] private Material verticalMetalMaterial;
     [SerializeField] private int verticalAppearanceSeed = 101;
 
-    private RewindStateTimeline<Snapshot> history;
     private Rigidbody2D body;
     private BoxCollider2D bodyCollider;
     private readonly RaycastHit2D[] obstacleHits = new RaycastHit2D[8];
     private bool referencesInitialized;
     private bool isMoving;
-    private bool registeredWithManager;
-    private bool rewindEndSimulatedState;
     private MovementDirection currentDirection;
     private Vector2 currentVelocity;
 
@@ -163,10 +146,52 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
     public HorizontalDirection DefaultHorizontalDirection => defaultHorizontalDirection;
     public VerticalDirection DefaultVerticalDirection => defaultVerticalDirection;
     public MovementDirection CurrentDirection => currentDirection;
+    public string ChannelId => "game.solid-moving-platform/v1";
+    public int Version => 1;
+
+    public void WriteFullState(RewindStateWriter writer)
+    {
+        writer.WriteInt32((int)currentDirection);
+        writer.WriteVector2(currentVelocity);
+        writer.WriteBool(isMoving);
+    }
+
+    public void ApplyFullState(ref RewindStateReader reader)
+    {
+        currentDirection = NormalizeDirection((MovementDirection)reader.ReadInt32());
+        currentVelocity = reader.ReadVector2();
+        isMoving = reader.ReadBool();
+    }
+
+    public void SynchronizeRewindDerivedState()
+    {
+        EnsureReferences();
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
+        {
+            ApplyTimeControlPauseState();
+            return;
+        }
+
+        if (body != null)
+        {
+            body.simulated = bodyCollider != null && bodyCollider.enabled;
+        }
+
+        if (!isMoving)
+        {
+            ApplyBodyStopState();
+        }
+    }
+
+    public void OnRewindTimeControlStarted() => ApplyTimeControlPauseState();
+
+    public void OnRewindTimeControlEnded() => SynchronizeRewindDerivedState();
 
     private void Awake()
     {
-        TryInitializeRewind();
+        RewindFrameworkChannelBootstrap.EnsureRigidbody2DChannel(gameObject);
+        RewindFrameworkChannelBootstrap.EnsureRigidbody2DChannel(gameObject);
         EnsureReferences();
         RebuildVisuals();
         ResetToDefaultDirectionAndStart();
@@ -175,20 +200,9 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
 
     private void OnEnable()
     {
-        TryInitializeRewind();
         RebuildVisuals();
         ResetToDefaultDirectionAndStart();
         SyncIgnoreTimeRewindBinding();
-    }
-
-    private void OnDisable()
-    {
-        if (registeredWithManager && TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
-
-        registeredWithManager = false;
     }
 
     private void Reset()
@@ -205,7 +219,6 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
 
     private void FixedUpdate()
     {
-        TryInitializeRewind();
         EnsureReferences();
         var manager = TimeRewindManager.Instance;
         if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
@@ -214,9 +227,9 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
             return;
         }
 
-        if (body != null && !body.simulated && rewindEndSimulatedState)
+        if (body != null && !body.simulated)
         {
-            body.simulated = true;
+            body.simulated = bodyCollider != null && bodyCollider.enabled;
         }
 
         if (!isMoving || body == null)
@@ -283,11 +296,6 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
 
         body = GetComponent<Rigidbody2D>();
         bodyCollider = GetComponent<BoxCollider2D>();
-        if (body != null)
-        {
-            rewindEndSimulatedState = body.simulated;
-        }
-
         referencesInitialized = true;
     }
 
@@ -394,88 +402,6 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
             : (defaultVerticalDirection == VerticalDirection.Down ? MovementDirection.Down : MovementDirection.Up);
     }
 
-    public void CaptureSnapshot()
-    {
-        TryInitializeRewind();
-        EnsureReferences();
-        if (history == null)
-        {
-            return;
-        }
-
-        history.Capture(CreateSnapshot());
-    }
-
-    public void StepBackward()
-    {
-        EnsureReferences();
-        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(true,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        EnsureReferences();
-        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(false,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-        EnsureReferences();
-        ApplyTimeControlPauseState();
-    }
-
-    public void OnRewindEnd()
-    {
-        EnsureReferences();
-        var manager = TimeRewindManager.Instance;
-        if (body != null)
-        {
-            body.simulated = rewindEndSimulatedState &&
-                bodyCollider != null &&
-                bodyCollider.enabled &&
-                (manager == null || manager.ShouldAdvanceWorldSimulation(this));
-        }
-
-        if (!isMoving)
-        {
-            ApplyBodyStopState();
-        }
-    }
-
-    private void ApplySnapshot(in Snapshot snapshot)
-    {
-        var targetPosition = snapshot.Position;
-        transform.position = targetPosition;
-        currentDirection = NormalizeDirection(snapshot.CurrentDirection);
-        currentVelocity = snapshot.CurrentVelocity;
-        isMoving = snapshot.IsMoving;
-        rewindEndSimulatedState = snapshot.BodySimulated;
-
-        if (body != null)
-        {
-            body.position = targetPosition;
-            body.linearVelocity = snapshot.BodyLinearVelocity;
-            body.angularVelocity = snapshot.BodyAngularVelocity;
-            body.simulated = false;
-        }
-
-        if (bodyCollider != null)
-        {
-            bodyCollider.enabled = snapshot.ColliderEnabled;
-        }
-    }
-
     private void ApplyTimeControlPauseState()
     {
         if (body == null)
@@ -486,38 +412,6 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         body.linearVelocity = Vector2.zero;
         body.angularVelocity = 0f;
         body.simulated = false;
-    }
-
-    private Snapshot CreateSnapshot()=>new(){Position=body!=null?body.position:(Vector2)transform.position,CurrentDirection=currentDirection,CurrentVelocity=currentVelocity,BodyLinearVelocity=body!=null?body.linearVelocity:Vector2.zero,BodyAngularVelocity=body!=null?body.angularVelocity:0f,IsMoving=isMoving,BodySimulated=body!=null&&body.simulated,ColliderEnabled=bodyCollider!=null&&bodyCollider.enabled};
-    private void EnsureBuffer()
-    {
-        if (history != null)
-        {
-            return;
-        }
-
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
-        }
-    }
-
-    private void TryInitializeRewind()
-    {
-        var manager = TimeRewindManager.Instance;
-        if (manager == null)
-        {
-            return;
-        }
-
-        if (!registeredWithManager)
-        {
-            manager.Register(this);
-            registeredWithManager = true;
-        }
-
-        EnsureBuffer();
     }
 
     private void SyncIgnoreTimeRewindBinding()

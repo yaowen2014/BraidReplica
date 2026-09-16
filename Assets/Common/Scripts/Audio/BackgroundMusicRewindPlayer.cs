@@ -2,7 +2,7 @@ using UnityEngine;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(AudioSource))]
-public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
+public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindEntityStateChannel, IRewindPostRestore, IRewindTimeControlListener
 {
     private const float LoopDetectionToleranceSeconds = 0.05f;
     private const float AudioSeekToleranceSeconds = 0.01f;
@@ -10,20 +10,11 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
     private const int RuntimeAcceleratedSpeed4 = 4;
     private const int RuntimeAcceleratedSpeed8 = 8;
 
-    private struct Snapshot
-    {
-        public float CumulativePlaybackSeconds;
-        public bool WasPlaying;
-    }
-    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
-    { public string CodecId=>"background-music/v1"; public int Version=>1; public int KeyframeInterval=>300; public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.CumulativePlaybackSeconds==b.CumulativePlaybackSeconds&&a.WasPlaying==b.WasPlaying; public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){W(in a,w);W(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w); public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=R(ref r);var b=R(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f); private static void W(in Snapshot s,RewindStateWriter w){w.WriteSingle(s.CumulativePlaybackSeconds);w.WriteBool(s.WasPlaying);} private static Snapshot R(ref RewindStateReader r)=>new(){CumulativePlaybackSeconds=r.ReadSingle(),WasPlaying=r.ReadBool()}; }
-
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private AudioClip bgmClip;
     [SerializeField] private bool playOnStart = true;
     [SerializeField, Range(0f, 1f)] private float volume = 0.75f;
 
-    private RewindStateTimeline<Snapshot> history;
     private AudioClip runtimeReversedBgmClip;
     private AudioClip runtimeSpeed4BgmClip;
     private AudioClip runtimeSpeed8BgmClip;
@@ -37,6 +28,51 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
     private bool pausedByWorldFreeze;
     private bool wasPlayingAtCurrentHistoryPoint;
 
+    public string ChannelId => "presentation.background-music/v1";
+    public int Version => 1;
+
+    public void WriteFullState(RewindStateWriter writer)
+    {
+        writer.WriteSingle(cumulativePlaybackSeconds);
+        writer.WriteBool(wasPlayingAtCurrentHistoryPoint);
+    }
+
+    public void ApplyFullState(ref RewindStateReader reader)
+    {
+        cumulativePlaybackSeconds = Mathf.Max(0f, reader.ReadSingle());
+        wasPlayingAtCurrentHistoryPoint = reader.ReadBool() && CanPlayForwardClip();
+    }
+
+    public void SynchronizeRewindDerivedState()
+    {
+        if (!Application.isPlaying)
+        {
+            return;
+        }
+
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && manager.IsRewindingFor(this))
+        {
+            UpdateRewindPlayback(manager);
+            return;
+        }
+
+        ApplyPlaybackState(bgmClip,
+            CanPlayForwardClip() ? MapForwardPlaybackTime(cumulativePlaybackSeconds, bgmClip.length) : 0f,
+            1f, wasPlayingAtCurrentHistoryPoint);
+    }
+
+    public void OnRewindTimeControlStarted()
+    {
+        var manager = TimeRewindManager.Instance;
+        if (manager != null)
+        {
+            UpdateRewindPlayback(manager);
+        }
+    }
+
+    public void OnRewindTimeControlEnded() => SynchronizeRewindDerivedState();
+
     private void Reset()
     {
         EnsureAudioSource();
@@ -45,10 +81,10 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
 
     private void Awake()
     {
+        RewindFrameworkChannelBootstrap.EnsureTransformChannel(gameObject);
         EnsureAudioSource();
         ApplyBaseAudioSourceConfiguration();
         ResetPlaybackState();
-        EnsureHistory();
     }
 
     private void Start()
@@ -56,24 +92,6 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         if (Application.isPlaying && playOnStart)
         {
             StartPlayback();
-        }
-    }
-
-    private void OnEnable()
-    {
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            manager.Register(this);
-            EnsureHistory();
-        }
-    }
-
-    private void OnDisable()
-    {
-        if (TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
         }
     }
 
@@ -151,90 +169,6 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         hasObservedPlaybackTime = false;
         pausedByWorldFreeze = false;
         wasPlayingAtCurrentHistoryPoint = false;
-    }
-
-    public void CaptureSnapshot()
-    {
-        EnsureHistory(); if (history == null)
-        {
-            return;
-        }
-
-        UpdateNaturalPlaybackTracking();
-        history.Capture(CreateSnapshot());
-    }
-
-    public void StepBackward()
-    {
-        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(true,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(false,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-        var manager = TimeRewindManager.Instance;
-        if (manager == null)
-        {
-            return;
-        }
-
-        UpdateRewindPlayback(manager);
-    }
-
-    public void OnRewindEnd()
-    {
-        EnsureAudioSource();
-        if (audioSource == null)
-        {
-            return;
-        }
-
-        ApplyPlaybackState(
-            bgmClip,
-            CanPlayForwardClip() ? MapForwardPlaybackTime(cumulativePlaybackSeconds, bgmClip.length) : 0f,
-            1f,
-            wasPlayingAtCurrentHistoryPoint && CanPlayForwardClip());
-        lastObservedClipLocalSeconds = audioSource.time;
-        hasObservedPlaybackTime = true;
-    }
-
-    private void ApplySnapshot(in Snapshot snapshot)
-    {
-        EnsureAudioSource();
-        cumulativePlaybackSeconds = Mathf.Max(0f, snapshot.CumulativePlaybackSeconds);
-        wasPlayingAtCurrentHistoryPoint = snapshot.WasPlaying && CanPlayForwardClip();
-
-        ApplyPlaybackTime(
-            audioSource != null && audioSource.clip == runtimeReversedBgmClip && CanPlayReverseClip()
-                ? runtimeReversedBgmClip
-                : bgmClip,
-            cumulativePlaybackSeconds);
-        if (audioSource != null)
-        {
-            lastObservedClipLocalSeconds = audioSource.time;
-            hasObservedPlaybackTime = true;
-        }
-
-        var manager = TimeRewindManager.Instance;
-        if (manager != null && manager.IsRewindingFor(this))
-        {
-            UpdateRewindPlayback(manager);
-        }
     }
 
     private void UpdateNaturalPlaybackTracking()
@@ -434,21 +368,6 @@ public sealed class BackgroundMusicRewindPlayer : MonoBehaviour, IRewindable
         if (audioSource == null)
         {
             audioSource = GetComponent<AudioSource>();
-        }
-    }
-
-    private Snapshot CreateSnapshot()=>new(){CumulativePlaybackSeconds=cumulativePlaybackSeconds,WasPlaying=wasPlayingAtCurrentHistoryPoint};
-    private void EnsureHistory()
-    {
-        if (history != null)
-        {
-            return;
-        }
-
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
         }
     }
 

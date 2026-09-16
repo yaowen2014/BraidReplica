@@ -70,10 +70,8 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
             root.transform,
             "FarBackground",
             parallaxFactor: 0.12f,
-            loopHorizontally: true,
-            tileWidth: 26f,
+            artTileWidth: 26f,
             startOffsetX: -4f,
-            horizontalLoopBuffer: 4f,
             sortingOrder: -40,
             baseLocalPosition: new Vector3(0f, 5f, 0f),
             tileCount: 3,
@@ -86,10 +84,8 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
             root.transform,
             "MidBackground",
             parallaxFactor: 0.3f,
-            loopHorizontally: true,
-            tileWidth: 22f,
+            artTileWidth: 22f,
             startOffsetX: -1.5f,
-            horizontalLoopBuffer: 3f,
             sortingOrder: -30,
             baseLocalPosition: new Vector3(0f, 2.2f, 0f),
             tileCount: 3,
@@ -102,10 +98,8 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
             root.transform,
             "NearBackground",
             parallaxFactor: 0.52f,
-            loopHorizontally: true,
-            tileWidth: 18f,
+            artTileWidth: 18f,
             startOffsetX: 1f,
-            horizontalLoopBuffer: 2.5f,
             sortingOrder: -20,
             baseLocalPosition: new Vector3(0f, -0.2f, 0f),
             tileCount: 3,
@@ -118,10 +112,8 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
             root.transform,
             "Foreground",
             parallaxFactor: 0.78f,
-            loopHorizontally: true,
-            tileWidth: 14f,
+            artTileWidth: 14f,
             startOffsetX: 0.5f,
-            horizontalLoopBuffer: 2f,
             sortingOrder: -10,
             baseLocalPosition: new Vector3(0f, -2.1f, 0f),
             tileCount: 3,
@@ -134,10 +126,8 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
             root.transform,
             "FiniteAccent",
             parallaxFactor: 0.62f,
-            loopHorizontally: false,
-            tileWidth: 16f,
+            artTileWidth: 16f,
             startOffsetX: 7f,
-            horizontalLoopBuffer: 0f,
             sortingOrder: -15,
             baseLocalPosition: new Vector3(0f, -0.6f, 0f),
             tileCount: 1,
@@ -150,10 +140,8 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
             root.transform,
             "DelayedFiniteAccent",
             parallaxFactor: 0.62f,
-            loopHorizontally: false,
-            tileWidth: 10f,
+            artTileWidth: 10f,
             startOffsetX: 0f,
-            horizontalLoopBuffer: 0f,
             sortingOrder: -16,
             baseLocalPosition: new Vector3(26f, 0.8f, 0f),
             tileCount: 1,
@@ -172,10 +160,8 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
         Transform parent,
         string layerName,
         float parallaxFactor,
-        bool loopHorizontally,
-        float tileWidth,
+        float artTileWidth,
         float startOffsetX,
-        float horizontalLoopBuffer,
         int sortingOrder,
         Vector3 baseLocalPosition,
         int tileCount,
@@ -196,12 +182,7 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
         serializedLayer.FindProperty("parallaxFactor").floatValue = parallaxFactor;
         serializedLayer.FindProperty("activationMode").enumValueIndex = activationMode;
         serializedLayer.FindProperty("activationBuffer").floatValue = activationBuffer;
-        serializedLayer.FindProperty("loopHorizontally").boolValue = loopHorizontally;
-        serializedLayer.FindProperty("tileWidth").floatValue = tileWidth;
-        serializedLayer.FindProperty("autoCalculateTileWidthFromRenderer").boolValue = false;
         serializedLayer.FindProperty("startOffsetX").floatValue = startOffsetX;
-        serializedLayer.FindProperty("horizontalLoopBuffer").floatValue = horizontalLoopBuffer;
-        serializedLayer.FindProperty("autoPopulateTilesFromChildren").boolValue = true;
         serializedLayer.ApplyModifiedPropertiesWithoutUndo();
 
         var startingIndex = -(tileCount / 2);
@@ -209,12 +190,11 @@ public static class KC027MultiLayerParallaxBackgroundBuilder
         {
             var tile = new GameObject($"{layerName}_Tile_{i + 1}");
             tile.transform.SetParent(layerObject.transform, false);
-            tile.transform.localPosition = new Vector3((startingIndex + i) * tileWidth, 0f, 0f);
+            tile.transform.localPosition = new Vector3((startingIndex + i) * artTileWidth, 0f, 0f);
 
-            CreateScenicTile(tile.transform, tileWidth, tileHeight, sortingOrder, baseColor, accentColor, pillarHeightMultiplier);
+            CreateScenicTile(tile.transform, artTileWidth, tileHeight, sortingOrder, baseColor, accentColor, pillarHeightMultiplier);
         }
 
-        layer.RefreshTilesFromChildren();
         return layer;
     }
 

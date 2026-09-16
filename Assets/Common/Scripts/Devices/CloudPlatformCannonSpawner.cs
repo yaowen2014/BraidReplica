@@ -1,17 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePriority
+public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindEntityStateChannel, IRewindEntityFactory, IRewindPostRestore, IRewindTimeControlListener
 {
-    private struct Snapshot
-    {
-        public float SpawnTimer;
-        public bool IsPreparingToFire;
-        public int SpawnedPlatformCount;
-    }
-    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
-    { public string CodecId=>"cloud-platform-cannon-spawner/v1"; public int Version=>1; public int KeyframeInterval=>300; public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.SpawnTimer==b.SpawnTimer&&a.IsPreparingToFire==b.IsPreparingToFire&&a.SpawnedPlatformCount==b.SpawnedPlatformCount; public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){W(in a,w);W(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w); public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=R(ref r);var b=R(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f); private static void W(in Snapshot s,RewindStateWriter w){w.WriteSingle(s.SpawnTimer);w.WriteBool(s.IsPreparingToFire);w.WriteInt32(s.SpawnedPlatformCount);} private static Snapshot R(ref RewindStateReader r)=>new(){SpawnTimer=r.ReadSingle(),IsPreparingToFire=r.ReadBool(),SpawnedPlatformCount=r.ReadInt32()}; }
-
     [SerializeField] private CloudPlatform cloudPlatformPrefab;
     [SerializeField, Min(0.1f)] private float spawnInterval = 2f;
     [SerializeField, Min(0f)] private float windupDuration = 0.75f;
@@ -23,16 +14,40 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
 
     private readonly List<CloudPlatform> spawnedPlatforms = new();
 
-    private RewindStateTimeline<Snapshot> history;
     private bool isPreparingToFire;
-    private bool registeredWithManager;
     private float spawnTimer;
+    private RewindEntity rewindEntity;
 
-    public int RestorePriority => -100;
+    private string RuntimeFactoryKey => $"cloud-platform-cannon:{(rewindEntity != null ? rewindEntity.EntityId : 0)}";
+    public string ChannelId => "game.cloud-platform-cannon-spawner/v1";
+    public int Version => 2;
+
+    public void WriteFullState(RewindStateWriter writer)
+    {
+        writer.WriteSingle(spawnTimer);
+        writer.WriteBool(isPreparingToFire);
+    }
+
+    public void ApplyFullState(ref RewindStateReader reader)
+    {
+        spawnTimer = reader.ReadSingle();
+        isPreparingToFire = reader.ReadBool();
+    }
+
+    public void SynchronizeRewindDerivedState()
+    {
+        CleanupSpawnedPlatforms();
+        RefreshPreparingState();
+        SyncFuseVisualState();
+    }
+
+    public void OnRewindTimeControlStarted() { }
+
+    public void OnRewindTimeControlEnded() => SynchronizeRewindDerivedState();
 
     private void Awake()
     {
-        TryInitializeRewind();
+        EnsureRewindEntity();
         ResolveReferences();
         RefreshPreparingState();
         SyncFuseVisualState();
@@ -40,7 +55,7 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
 
     private void OnEnable()
     {
-        TryInitializeRewind();
+        EnsureRewindEntity();
         ResolveReferences();
         RefreshPreparingState();
         SyncFuseVisualState();
@@ -53,17 +68,11 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
             fuseController.HideFuseImmediate();
         }
 
-        if (registeredWithManager && TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
-
-        registeredWithManager = false;
     }
 
     private void FixedUpdate()
     {
-        TryInitializeRewind();
+        EnsureRewindEntity();
         ResolveReferences();
         CleanupSpawnedPlatforms();
         var manager = TimeRewindManager.Instance;
@@ -80,67 +89,20 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
         AdvanceShotCycle(Time.fixedDeltaTime);
     }
 
-    public void CaptureSnapshot()
-    {
-        TryInitializeRewind();
-        CleanupSpawnedPlatforms();
-        if (history == null)
-        {
-            return;
-        }
-
-        history.Capture(CreateSnapshot());
-    }
-
-    public void StepBackward()
-    {
-        CleanupSpawnedPlatforms();
-        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(true,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        CleanupSpawnedPlatforms();
-        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(false,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-    }
-
-    public void OnRewindEnd()
-    {
-        DiscardHiddenFuturePlatforms();
-        SyncFuseVisualState();
-    }
-
-    private void ApplySnapshot(in Snapshot snapshot)
-    {
-        spawnTimer = snapshot.SpawnTimer;
-        isPreparingToFire = snapshot.IsPreparingToFire;
-        SyncSpawnedPlatformPresence(snapshot.SpawnedPlatformCount);
-        RefreshPreparingState();
-        SyncFuseVisualState();
-    }
-
     private void SpawnPlatform()
     {
         CleanupSpawnedPlatforms();
-        DiscardHiddenFuturePlatforms();
         var instance = Instantiate(cloudPlatformPrefab, muzzleTransform.position, Quaternion.identity);
         instance.name = cloudPlatformPrefab.name;
         IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
+        var entity = RewindFrameworkChannelBootstrap.EnsureRigidbody2DChannel(instance.gameObject);
+
+        entity.ConfigureRuntimeRebuildRecipe(new RebuildRecipe(
+            RuntimeFactoryKey,
+            cloudPlatformPrefab.name,
+            rewindEntity != null ? rewindEntity.EntityId : 0,
+            0,
+            spawnedPlatforms.Count + 1));
         instance.Initialize(GetSpawnDirection(), defaultMoveSpeed);
         spawnedPlatforms.Add(instance);
         PlayFireSound();
@@ -149,48 +111,6 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
     private Vector2 GetSpawnDirection()
     {
         return CannonFacingUtility.GetWorldRight(muzzleTransform);
-    }
-
-    private void SyncSpawnedPlatformPresence(int targetCount)
-    {
-        CleanupSpawnedPlatforms();
-        for (var i = 0; i < spawnedPlatforms.Count; i++)
-        {
-            var platform = spawnedPlatforms[i];
-            if (platform != null)
-            {
-                platform.SetTimelinePresence(i < targetCount);
-            }
-        }
-    }
-
-    private void DiscardHiddenFuturePlatforms()
-    {
-        CleanupSpawnedPlatforms();
-        for (var i = spawnedPlatforms.Count - 1; i >= 0; i--)
-        {
-            var platform = spawnedPlatforms[i];
-            if (platform == null)
-            {
-                spawnedPlatforms.RemoveAt(i);
-                continue;
-            }
-
-            if (platform.IsSpawnedInTimeline)
-            {
-                break;
-            }
-
-            spawnedPlatforms.RemoveAt(i);
-            if (Application.isPlaying)
-            {
-                Destroy(platform.gameObject);
-            }
-            else
-            {
-                DestroyImmediate(platform.gameObject);
-            }
-        }
     }
 
     private void CleanupSpawnedPlatforms()
@@ -204,36 +124,47 @@ public sealed class CloudPlatformCannonSpawner : MonoBehaviour, IRewindable, IRe
         }
     }
 
-    private Snapshot CreateSnapshot()=>new(){SpawnTimer=spawnTimer,IsPreparingToFire=isPreparingToFire,SpawnedPlatformCount=spawnedPlatforms.Count};
-    private void EnsureBuffer()
+    public RewindEntity Create(in RebuildRecipe recipe)
     {
-        if (history != null)
+        if (cloudPlatformPrefab == null)
         {
-            return;
+            return null;
+        }
+
+        var instance = Instantiate(cloudPlatformPrefab, Vector3.zero, Quaternion.identity);
+        var entity = RewindFrameworkChannelBootstrap.EnsureRigidbody2DChannel(instance.gameObject);
+        entity.ConfigureRuntimeRebuildRecipe(recipe);
+        var platform = instance.GetComponent<CloudPlatform>();
+        if (platform != null)
+        {
+            spawnedPlatforms.Add(platform);
+        }
+        instance.gameObject.SetActive(false);
+        return entity;
+    }
+
+    public void Release(RewindEntity entity)
+    {
+        if (entity != null)
+        {
+            entity.gameObject.SetActive(false);
+        }
+    }
+
+    private void EnsureRewindEntity()
+    {
+        rewindEntity ??= GetComponent<RewindEntity>();
+        if (rewindEntity == null)
+        {
+            rewindEntity = gameObject.AddComponent<RewindEntity>();
         }
 
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
+            manager.RegisterEntity(rewindEntity);
+            manager.RegisterEntityFactory(RuntimeFactoryKey, this);
         }
-    }
-
-    private void TryInitializeRewind()
-    {
-        var manager = TimeRewindManager.Instance;
-        if (manager == null)
-        {
-            return;
-        }
-
-        if (!registeredWithManager)
-        {
-            manager.Register(this);
-            registeredWithManager = true;
-        }
-
-        EnsureBuffer();
     }
 
     private void OnValidate()

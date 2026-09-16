@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePriority
+public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewindEntityStateChannel, IRewindPostRestore, IRewindTimeControlListener
 {
     private struct Snapshot
     {
@@ -98,28 +98,43 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePr
     [SerializeField] private AudioClip[] fireClips;
 
     private readonly System.Collections.Generic.List<EnemyPatrol> spawnedEnemies = new();
-    private RewindStateTimeline<Snapshot> history;
     private bool isPreparingToFire;
-    private bool registeredWithManager;
     private float spawnTimer;
     private int spawnedEnemyTotalCount;
+    private RewindEntity rewindEntity;
 
-    public int RestorePriority => -100;
+    private string RuntimeFactoryKey => $"cannon-spawner-enemy:{(rewindEntity != null ? rewindEntity.EntityId : 0)}";
+
+    public string ChannelId => "game.cannon-spawner/v1";
+    public int Version => 1;
+
+    public void WriteFullState(RewindStateWriter writer)
+    {
+        writer.WriteSingle(spawnTimer);
+        writer.WriteBool(isPreparingToFire);
+        writer.WriteInt32(spawnedEnemyTotalCount);
+    }
+
+    public void ApplyFullState(ref RewindStateReader reader)
+    {
+        spawnTimer = reader.ReadSingle();
+        isPreparingToFire = reader.ReadBool();
+        spawnedEnemyTotalCount = Mathf.Max(0, reader.ReadInt32());
+        SynchronizeRewindDerivedState();
+    }
 
     private void Awake()
     {
-        TryInitializeRewind();
+        EnsureRewindEntity();
         ResolveReferences();
-        RefreshPreparingState();
-        SyncFuseVisualState();
+        SynchronizeRewindDerivedState();
     }
 
     private void OnEnable()
     {
-        TryInitializeRewind();
+        EnsureRewindEntity();
         ResolveReferences();
-        RefreshPreparingState();
-        SyncFuseVisualState();
+        SynchronizeRewindDerivedState();
     }
 
     private void OnDisable()
@@ -129,17 +144,10 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePr
             fuseController.HideFuseImmediate();
         }
 
-        if (registeredWithManager && TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
-
-        registeredWithManager = false;
     }
 
     private void FixedUpdate()
     {
-        TryInitializeRewind();
         ResolveReferences();
         CleanupSpawnedEnemies();
         var manager = TimeRewindManager.Instance;
@@ -156,61 +164,18 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePr
         AdvanceShotCycle(Time.fixedDeltaTime);
     }
 
-    public void CaptureSnapshot()
+    public void SynchronizeRewindDerivedState()
     {
-        TryInitializeRewind();
-        CleanupSpawnedEnemies();
-        if (history == null)
-        {
-            return;
-        }
-
-        history.Capture(CreateSnapshot());
-    }
-
-    public void StepBackward()
-    {
-        CleanupSpawnedEnemies();
-        var snapshot = CreateSnapshot();
-        if (history == null || !history.Restore(stepBackward: true, ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        CleanupSpawnedEnemies();
-        var snapshot = CreateSnapshot();
-        if (history == null || !history.Restore(stepBackward: false, ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-    }
-
-    public void OnRewindEnd()
-    {
-        DiscardHiddenFutureEnemies();
-        SyncFuseVisualState();
-    }
-
-    private void ApplySnapshot(in Snapshot snapshot)
-    {
-        spawnTimer = snapshot.SpawnTimer;
-        isPreparingToFire = snapshot.IsPreparingToFire;
-        spawnedEnemyTotalCount = Mathf.Max(0, snapshot.SpawnedEnemyTotalCount);
-        SyncSpawnedEnemyPresence(spawnedEnemyTotalCount);
         RefreshPreparingState();
         SyncFuseVisualState();
+    }
+
+    public void OnRewindTimeControlStarted() { }
+
+    public void OnRewindTimeControlEnded()
+    {
+        DiscardHiddenFutureEnemies();
+        SynchronizeRewindDerivedState();
     }
 
     private void OnValidate()
@@ -237,48 +202,67 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePr
         var instance = Instantiate(enemyPrefab, spawnPosition, Quaternion.identity);
         instance.name = enemyPrefab.name;
         IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
+        var entity = instance.GetComponent<RewindEntity>();
+        if (entity == null)
+        {
+            entity = instance.gameObject.AddComponent<RewindEntity>();
+        }
+
+        entity.ConfigureRuntimeRebuildRecipe(new RebuildRecipe(
+            RuntimeFactoryKey,
+            enemyPrefab.name,
+            rewindEntity != null ? rewindEntity.EntityId : 0,
+            0,
+            spawnedEnemyTotalCount + 1));
+        TimeRewindManager.Instance?.RegisterEntity(entity);
         instance.BeginCannonLaunch(muzzleTransform, launchDirection, initialSpeed, ejectionSettings);
         spawnedEnemies.Add(instance);
         spawnedEnemyTotalCount++;
         PlayFireSound();
     }
 
-    private void EnsureBuffer()
+    public RewindEntity Create(in RebuildRecipe recipe)
     {
-        if (history != null)
+        if (enemyPrefab == null)
         {
-            return;
+            return null;
+        }
+
+        var instance = Instantiate(enemyPrefab, Vector3.zero, Quaternion.identity);
+        var entity = instance.GetComponent<RewindEntity>();
+        if (entity == null)
+        {
+            entity = instance.gameObject.AddComponent<RewindEntity>();
+        }
+
+        RewindFrameworkChannelBootstrap.EnsureRigidbody2DChannel(instance.gameObject);
+        entity.ConfigureRuntimeRebuildRecipe(recipe);
+        instance.gameObject.SetActive(false);
+        return entity;
+    }
+
+    public void Release(RewindEntity entity)
+    {
+        if (entity != null)
+        {
+            entity.gameObject.SetActive(false);
+        }
+    }
+
+    private void EnsureRewindEntity()
+    {
+        rewindEntity ??= GetComponent<RewindEntity>();
+        if (rewindEntity == null)
+        {
+            rewindEntity = gameObject.AddComponent<RewindEntity>();
         }
 
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
+            manager.RegisterEntity(rewindEntity);
+            manager.RegisterEntityFactory(RuntimeFactoryKey, this);
         }
-    }
-
-    private Snapshot CreateSnapshot() => new()
-    {
-        SpawnTimer = spawnTimer,
-        IsPreparingToFire = isPreparingToFire,
-        SpawnedEnemyTotalCount = spawnedEnemyTotalCount
-    };
-
-    private void TryInitializeRewind()
-    {
-        var manager = TimeRewindManager.Instance;
-        if (manager == null)
-        {
-            return;
-        }
-
-        if (!registeredWithManager)
-        {
-            manager.Register(this);
-            registeredWithManager = true;
-        }
-
-        EnsureBuffer();
     }
 
     private void SyncSpawnedEnemyPresence(int targetCount)

@@ -1,7 +1,7 @@
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D))]
-public sealed class DeadlySurface : MonoBehaviour
+public sealed class DeadlySurface : MonoBehaviour, IRewindToImmuneCollisionSource
 {
     [SerializeField] private Collider2D killZone;
     [SerializeField] private Collider2D surfaceCollider;
@@ -30,35 +30,26 @@ public sealed class DeadlySurface : MonoBehaviour
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        if (other == null || other.isTrigger)
+        TryApplyHazardToTarget(other, requireImmuneTarget: false, playSourceAudio: true);
+    }
+
+    public void CollectRewindToImmuneCollisionColliders(System.Collections.Generic.List<Collider2D> destination)
+    {
+        AssignReferences();
+        if (destination == null || killZone == null || !killZone.enabled || !killZone.gameObject.activeInHierarchy)
         {
             return;
         }
 
-        var player = FindPlayer(other);
-        if (player != null)
-        {
-            if (player.IsDead || !ShouldApplyHazardTo(player))
-            {
-                return;
-            }
+        destination.Add(killZone);
+    }
 
-            player.Die();
-            PlayRandomClip(playerHitClips);
-            return;
-        }
-
-        var enemy = FindEnemy(other);
-        if (enemy != null && !enemy.IsDead)
-        {
-            if (!ShouldApplyHazardTo(enemy))
-            {
-                return;
-            }
-
-            enemy.Die();
-            PlayRandomClip(otherCharacterHitClips);
-        }
+    public void ApplyRewindToImmuneCollision(Collider2D immuneTarget)
+    {
+        // A restored hazard is only a read-only collision shape. In
+        // particular, do not play its audio here: repeated restored frames
+        // must not mutate or repeatedly drive the rewind source.
+        TryApplyHazardToTarget(immuneTarget, requireImmuneTarget: true, playSourceAudio: false);
     }
 
     private void AssignReferences()
@@ -145,6 +136,46 @@ public sealed class DeadlySurface : MonoBehaviour
     {
         var manager = TimeRewindManager.Instance;
         return manager == null || manager.ShouldAdvanceWorldSimulation(target);
+    }
+
+    private bool TryApplyHazardToTarget(Collider2D other, bool requireImmuneTarget, bool playSourceAudio)
+    {
+        if (other == null || other.isTrigger ||
+            (requireImmuneTarget && other.GetComponentInParent<IgnoreTimeRewind>() == null))
+        {
+            return false;
+        }
+
+        var player = FindPlayer(other);
+        if (player != null)
+        {
+            if (player.IsDead || !ShouldApplyHazardTo(player))
+            {
+                return false;
+            }
+
+            player.Die();
+            if (playSourceAudio)
+            {
+                PlayRandomClip(playerHitClips);
+            }
+
+            return true;
+        }
+
+        var enemy = FindEnemy(other);
+        if (enemy == null || enemy.IsDead || !ShouldApplyHazardTo(enemy))
+        {
+            return false;
+        }
+
+        enemy.Die();
+        if (playSourceAudio)
+        {
+            PlayRandomClip(otherCharacterHitClips);
+        }
+
+        return true;
     }
 
     private void PlayRandomClip(AudioClip[] clips)

@@ -465,11 +465,19 @@ public static class SceneFlowCatalogValidator
 public sealed class SceneFlowBuildValidator : IPreprocessBuildWithReport
 {
     private const string DefaultCatalogAssetPath = "Assets/Common/Resources/SceneFlow/SceneFlowCatalog.asset";
+    public const string PerformanceValidationBypassSessionKey =
+        "BraidReplica.SceneFlowBuildValidator.PerformanceValidationBypass";
 
     public int callbackOrder => 0;
 
     public void OnPreprocessBuild(BuildReport report)
     {
+        if (SessionState.GetBool(PerformanceValidationBypassSessionKey, false))
+        {
+            Debug.LogWarning("[SceneFlow] Build validation is temporarily bypassed for an isolated performance validation build.");
+            return;
+        }
+
         var catalog = AssetDatabase.LoadAssetAtPath<SceneFlowCatalog>(DefaultCatalogAssetPath);
         if (catalog == null)
         {

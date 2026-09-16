@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Serialization;
 
 [DisallowMultipleComponent]
-public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
+public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindEntityStateChannel, IRewindPostRestore, IRewindTimeControlListener
 {
     private const float PrewarmStepSeconds = 1f / 60f;
 
@@ -56,20 +56,6 @@ public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
         public PieceState State;
     }
 
-    private struct EmitterSnapshot
-    {
-        public float NextSpawnIn;
-        public uint RandomState;
-        public PieceState[] Pieces;
-    }
-
-    private struct Snapshot
-    {
-        public EmitterSnapshot Middle;
-        public EmitterSnapshot Bottom;
-        public EmitterSnapshot Ambient;
-    }
-
     private sealed class EmitterRuntime
     {
         public readonly string RuntimeName;
@@ -119,17 +105,47 @@ public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
     private EmitterRuntime middleRuntime;
     private EmitterRuntime bottomRuntime;
     private EmitterRuntime ambientRuntime;
-    private RewindBuffer<Snapshot> buffer;
-    private bool registeredWithManager;
     private bool startupPrewarmApplied;
 
     public EmitterConfig MiddleEmitter => middleEmitter;
     public EmitterConfig BottomEmitter => bottomEmitter;
     public EmitterConfig AmbientEmitter => ambientEmitter;
     public Facing CurrentFacing => facing;
+    public string ChannelId => "presentation.cloud-platform-v2-visual/v1";
+    public int Version => 1;
+
+    public void WriteFullState(RewindStateWriter writer)
+    {
+        EnsureRuntimes();
+        writer.WriteInt32((int)facing);
+        WriteEmitterState(middleRuntime, writer);
+        WriteEmitterState(bottomRuntime, writer);
+        WriteEmitterState(ambientRuntime, writer);
+    }
+
+    public void ApplyFullState(ref RewindStateReader reader)
+    {
+        EnsureRuntimes();
+        facing = reader.ReadInt32() == (int)Facing.Left ? Facing.Left : Facing.Right;
+        ReadEmitterState(middleRuntime, ref reader);
+        ReadEmitterState(bottomRuntime, ref reader);
+        ReadEmitterState(ambientRuntime, ref reader);
+    }
+
+    public void SynchronizeRewindDerivedState()
+    {
+        EnsureReferences();
+        EnsureRuntimes();
+        ApplyVisualState();
+    }
+
+    public void OnRewindTimeControlStarted() => ApplyVisualState();
+
+    public void OnRewindTimeControlEnded() => SynchronizeRewindDerivedState();
 
     private void Awake()
     {
+        RewindFrameworkChannelBootstrap.EnsureTransformChannel(gameObject);
         EnsureReferences();
         EnsureRuntimes();
         ApplyVisualState();
@@ -139,23 +155,12 @@ public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
     {
         EnsureReferences();
         EnsureRuntimes();
-        TryRegisterWithRewindManager();
         ApplyVisualState();
     }
 
     private void Start()
     {
         ApplyStartupPrewarm();
-    }
-
-    private void OnDisable()
-    {
-        if (registeredWithManager && TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
-
-        registeredWithManager = false;
     }
 
     private void OnValidate()
@@ -170,8 +175,6 @@ public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
     {
         EnsureReferences();
         EnsureRuntimes();
-        TryRegisterWithRewindManager();
-
         if (!Application.isPlaying)
         {
             ApplyVisualState();
@@ -277,48 +280,6 @@ public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
 
     public EmitterConfig GetEmitterConfig(int emitterIndex) => GetConfig(emitterIndex);
 
-    public void CaptureSnapshot()
-    {
-        TryRegisterWithRewindManager();
-        if (buffer == null)
-        {
-            return;
-        }
-
-        buffer.Push(new Snapshot
-        {
-            Middle = CaptureEmitter(middleRuntime),
-            Bottom = CaptureEmitter(bottomRuntime),
-            Ambient = CaptureEmitter(ambientRuntime)
-        });
-    }
-
-    public void StepBackward()
-    {
-        if (buffer != null && buffer.TryStepBackward(out var snapshot))
-        {
-            ApplySnapshot(snapshot);
-        }
-    }
-
-    public void StepForward()
-    {
-        if (buffer != null && buffer.TryStepForward(out var snapshot))
-        {
-            ApplySnapshot(snapshot);
-        }
-    }
-
-    public void OnRewindStart()
-    {
-        ApplyVisualState();
-    }
-
-    public void OnRewindEnd()
-    {
-        ApplyVisualState();
-    }
-
     private void EnsureReferences()
     {
         if (platform == null)
@@ -362,26 +323,6 @@ public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
 
         runtime.NextSpawnIn = 0f;
         return runtime;
-    }
-
-    private void TryRegisterWithRewindManager()
-    {
-        var manager = TimeRewindManager.Instance;
-        if (manager == null)
-        {
-            return;
-        }
-
-        if (!registeredWithManager)
-        {
-            manager.Register(this);
-            registeredWithManager = true;
-        }
-
-        if (buffer == null)
-        {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
-        }
     }
 
     private void AdvanceEmitter(EmitterRuntime runtime, float deltaTime)
@@ -586,49 +527,58 @@ public sealed class CloudPlatformV2Visual : MonoBehaviour, IRewindable
         }
     }
 
-    private static EmitterSnapshot CaptureEmitter(EmitterRuntime runtime)
+    private static void WriteEmitterState(EmitterRuntime runtime, RewindStateWriter writer)
     {
-        if (runtime == null)
+        var pieceCount = runtime?.Pieces.Length ?? 0;
+        writer.WriteSingle(runtime?.NextSpawnIn ?? 0f);
+        writer.WriteInt32(unchecked((int)(runtime?.RandomState ?? 0u)));
+        writer.WriteInt32(pieceCount);
+        for (var i = 0; i < pieceCount; i++)
         {
-            return default;
+            var state = runtime.Pieces[i].State;
+            writer.WriteBool(state.Active);
+            writer.WriteInt32(state.SpriteIndex);
+            writer.WriteVector2(state.LocalPosition);
+            writer.WriteSingle(state.RelativeOpposingSpeed);
+            writer.WriteSingle(state.Age);
+            writer.WriteSingle(state.Lifetime);
+            writer.WriteSingle(state.Scale);
         }
-
-        var pieces = new PieceState[runtime.Pieces.Length];
-        for (var i = 0; i < runtime.Pieces.Length; i++)
-        {
-            pieces[i] = runtime.Pieces[i].State;
-        }
-
-        return new EmitterSnapshot
-        {
-            NextSpawnIn = runtime.NextSpawnIn,
-            RandomState = runtime.RandomState,
-            Pieces = pieces
-        };
     }
 
-    private void ApplySnapshot(in Snapshot snapshot)
+    private static void ReadEmitterState(EmitterRuntime runtime, ref RewindStateReader reader)
     {
-        ApplyEmitterSnapshot(middleRuntime, snapshot.Middle);
-        ApplyEmitterSnapshot(bottomRuntime, snapshot.Bottom);
-        ApplyEmitterSnapshot(ambientRuntime, snapshot.Ambient);
-        ApplyVisualState();
-    }
-
-    private static void ApplyEmitterSnapshot(EmitterRuntime runtime, EmitterSnapshot snapshot)
-    {
-        if (runtime == null)
+        var nextSpawnIn = reader.ReadSingle();
+        var randomState = unchecked((uint)reader.ReadInt32());
+        var recordedCount = Mathf.Max(0, reader.ReadInt32());
+        if (runtime != null)
         {
-            return;
+            runtime.NextSpawnIn = nextSpawnIn;
+            runtime.RandomState = randomState == 0 ? 0x6D2B79F5u : randomState;
         }
 
-        runtime.NextSpawnIn = snapshot.NextSpawnIn;
-        runtime.RandomState = snapshot.RandomState;
-        for (var i = 0; i < runtime.Pieces.Length; i++)
+        var runtimeCount = runtime?.Pieces.Length ?? 0;
+        for (var i = 0; i < recordedCount; i++)
         {
-            runtime.Pieces[i].State = snapshot.Pieces != null && i < snapshot.Pieces.Length
-                ? snapshot.Pieces[i]
-                : default;
+            var state = new PieceState
+            {
+                Active = reader.ReadBool(),
+                SpriteIndex = reader.ReadInt32(),
+                LocalPosition = reader.ReadVector2(),
+                RelativeOpposingSpeed = reader.ReadSingle(),
+                Age = reader.ReadSingle(),
+                Lifetime = reader.ReadSingle(),
+                Scale = reader.ReadSingle()
+            };
+            if (i < runtimeCount)
+            {
+                runtime.Pieces[i].State = state;
+            }
+        }
+
+        for (var i = recordedCount; i < runtimeCount; i++)
+        {
+            runtime.Pieces[i].State = default;
         }
     }
 

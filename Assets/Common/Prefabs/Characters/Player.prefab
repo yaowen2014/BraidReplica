@@ -233,6 +233,7 @@ MonoBehaviour:
   minimumStompVerticalSpeed: 6.8
   stompBounceSpeedThreshold: 5.8
   highSpeedStompVerticalSpeed: 8.75
+  deathLaunchVerticalSpeed: 7.5
   groundCheckDistance: 0.12
   verticalConnectivityTolerance: 0.1
   verticalConnectivityProbeInset: 0.05
@@ -470,10 +471,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 1ae0dc2c919abc042b11151b386facdb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::RewindableAnimator
-  animator: {fileID: 4439644659642177477}
-  controlledRenderer: {fileID: 4041397674488185256}
-  playbackSpeed: 1
-  layerIndex: 0
 --- !u!114 &4339053557253048651
 MonoBehaviour:
   m_ObjectHideFlags: 0

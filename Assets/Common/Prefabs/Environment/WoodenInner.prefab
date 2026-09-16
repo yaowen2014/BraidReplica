@@ -89,7 +89,7 @@ SpriteRenderer:
   m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
+  m_WasSpriteAssigned: 0
   m_SpriteSortPoint: 0
 --- !u!1 &2383560330479887979
 GameObject:
@@ -101,6 +101,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8263768881613040480}
   - component: {fileID: 3978579669961620882}
+  - component: {fileID: 8954624593837206301}
   m_Layer: 0
   m_Name: WoodenInner
   m_TagString: Untagged
@@ -139,10 +140,25 @@ MonoBehaviour:
   widthPixels: 480
   heightPixels: 80
   fragmentWidthPixels: 80
+  fragmentColor: {r: 1, g: 1, b: 1, a: 1}
   minimumHorizontalOverlapPixels: 1
   maximumHorizontalOverlapPixels: 3
   generatedFragmentsRoot: {fileID: 1590062426882174375}
+  generatedSpriteLibrary: {fileID: 0}
   lastGenerationSeed: -780934235
+--- !u!210 &8954624593837206301
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2383560330479887979}
+  m_Enabled: 1
+  m_SortingLayerID: 2
+  m_SortingLayer: 3
+  m_SortingOrder: 0
+  m_SortAtRoot: 0
+  m_Sort3DAs2D: 0
 --- !u!1 &3345798194198844442
 GameObject:
   m_ObjectHideFlags: 0
@@ -232,7 +248,7 @@ SpriteRenderer:
   m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
+  m_WasSpriteAssigned: 0
   m_SpriteSortPoint: 0
 --- !u!1 &6648901774386193977
 GameObject:
@@ -323,7 +339,7 @@ SpriteRenderer:
   m_Size: {x: 0.16250001, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
+  m_WasSpriteAssigned: 0
   m_SpriteSortPoint: 0
 --- !u!1 &6796544845351717577
 GameObject:
@@ -414,7 +430,7 @@ SpriteRenderer:
   m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
+  m_WasSpriteAssigned: 0
   m_SpriteSortPoint: 0
 --- !u!1 &7421150517288496455
 GameObject:
@@ -543,7 +559,7 @@ SpriteRenderer:
   m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
+  m_WasSpriteAssigned: 0
   m_SpriteSortPoint: 0
 --- !u!1 &8492606785504743644
 GameObject:
@@ -634,7 +650,7 @@ SpriteRenderer:
   m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
+  m_WasSpriteAssigned: 0
   m_SpriteSortPoint: 0
 --- !u!1 &8663808622732587484
 GameObject:
@@ -725,5 +741,5 @@ SpriteRenderer:
   m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
   m_SpriteTileMode: 0
-  m_WasSpriteAssigned: 1
+  m_WasSpriteAssigned: 0
   m_SpriteSortPoint: 0

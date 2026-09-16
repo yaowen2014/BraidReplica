@@ -60,7 +60,13 @@ public sealed class PlayerDeathWorldFreezeController : MonoBehaviour
         }
 
         deathElapsedSeconds += Time.unscaledDeltaTime;
-        if (deathElapsedSeconds > freezeDelaySeconds)
+        // Do not freeze the world at the apex of the player's death launch.
+        // The configured delay remains a lower bound, while the player supplies
+        // the physically required time for the visible up-and-down motion.
+        var requiredPresentationSeconds = Mathf.Max(
+            freezeDelaySeconds,
+            player.MinimumDeathPresentationSeconds);
+        if (deathElapsedSeconds > requiredPresentationSeconds)
         {
             manager.SetDeathFreezeActive(true);
         }

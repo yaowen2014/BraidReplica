@@ -1,24 +1,9 @@
 using UnityEngine;
 
 [RequireComponent(typeof(Collider2D), typeof(Rigidbody2D))]
-public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSurface2D
+public sealed class CloudPlatform : MonoBehaviour, IMovingSupportSurface2D, IRewindEntityStateChannel, IRewindPostRestore, IRewindTimeControlListener
 {
     private const float MinRuntimeVisibleLength = 0.01f;
-
-    private struct Snapshot
-    {
-        public Vector3 Position;
-        public Quaternion Rotation;
-        public Vector2 LinearVelocity;
-        public float AngularVelocity;
-        public float GenerationElapsedSeconds;
-        public float SolidObstacleFadeElapsedSeconds;
-        public bool IsLifecyclePresent;
-        public bool IsFadingOutOnSolidObstacle;
-        public bool Simulated;
-    }
-    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
-    { public string CodecId=>"cloud-platform/v1"; public int Version=>1; public int KeyframeInterval=>300; public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.Position==b.Position&&a.Rotation==b.Rotation&&a.LinearVelocity==b.LinearVelocity&&a.AngularVelocity==b.AngularVelocity&&a.GenerationElapsedSeconds==b.GenerationElapsedSeconds&&a.SolidObstacleFadeElapsedSeconds==b.SolidObstacleFadeElapsedSeconds&&a.IsLifecyclePresent==b.IsLifecyclePresent&&a.IsFadingOutOnSolidObstacle==b.IsFadingOutOnSolidObstacle&&a.Simulated==b.Simulated; public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){W(in a,w);W(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w); public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=R(ref r);var b=R(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f); private static void W(in Snapshot s,RewindStateWriter w){w.WriteVector3(s.Position);w.WriteQuaternion(s.Rotation);w.WriteVector2(s.LinearVelocity);w.WriteSingle(s.AngularVelocity);w.WriteSingle(s.GenerationElapsedSeconds);w.WriteSingle(s.SolidObstacleFadeElapsedSeconds);w.WriteBool(s.IsLifecyclePresent);w.WriteBool(s.IsFadingOutOnSolidObstacle);w.WriteBool(s.Simulated);} private static Snapshot R(ref RewindStateReader r)=>new(){Position=r.ReadVector3(),Rotation=r.ReadQuaternion(),LinearVelocity=r.ReadVector2(),AngularVelocity=r.ReadSingle(),GenerationElapsedSeconds=r.ReadSingle(),SolidObstacleFadeElapsedSeconds=r.ReadSingle(),IsLifecyclePresent=r.ReadBool(),IsFadingOutOnSolidObstacle=r.ReadBool(),Simulated=r.ReadBool()}; }
 
     [SerializeField] private Vector2 initialMoveDirection = Vector2.right;
     [SerializeField, Min(0f)] private float initialVisibleLength;
@@ -43,11 +28,9 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
 
     private Rigidbody2D body;
     private Collider2D bodyCollider;
-    private RewindStateTimeline<Snapshot> history;
     private bool isSpawnedInTimeline = true;
     private bool isLifecyclePresent = true;
     private bool isFadingOutOnSolidObstacle;
-    private bool rewindEndSimulatedState;
     private bool referencesInitialized;
     private float generationElapsedSeconds;
     private float solidObstacleFadeElapsedSeconds;
@@ -69,16 +52,49 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
     public float FullVisibleLength => GetTargetFullVisibleLength();
     public float CurrentVisualAlpha => GetFadeOutAlphaMultiplier();
     public int CurrentDirectionSign => GetHorizontalSign();
+    public string ChannelId => "game.cloud-platform/v1";
+    public int Version => 1;
+
+    public void WriteFullState(RewindStateWriter writer)
+    {
+        writer.WriteSingle(generationElapsedSeconds);
+        writer.WriteSingle(solidObstacleFadeElapsedSeconds);
+        writer.WriteBool(isSpawnedInTimeline);
+        writer.WriteBool(isLifecyclePresent);
+        writer.WriteBool(isFadingOutOnSolidObstacle);
+        writer.WriteVector2(moveDirection);
+    }
+
+    public void ApplyFullState(ref RewindStateReader reader)
+    {
+        generationElapsedSeconds = reader.ReadSingle();
+        solidObstacleFadeElapsedSeconds = reader.ReadSingle();
+        isSpawnedInTimeline = reader.ReadBool();
+        isLifecyclePresent = reader.ReadBool();
+        isFadingOutOnSolidObstacle = reader.ReadBool();
+        moveDirection = reader.ReadVector2();
+        NormalizeRestoredDirection();
+    }
+
+    public void SynchronizeRewindDerivedState()
+    {
+        EnsureReferences();
+        ApplyRuntimeState();
+    }
+
+    public void OnRewindTimeControlStarted() => ApplyTimeControlPauseState();
+
+    public void OnRewindTimeControlEnded() => SynchronizeRewindDerivedState();
     public Vector2 CurrentVelocity => IsActiveSupportSurface
         ? new Vector2(GetHorizontalSign() * moveSpeed, 0f)
         : Vector2.zero;
 
     private void Awake()
     {
+        RewindFrameworkChannelBootstrap.EnsureRigidbody2DChannel(gameObject);
         EnsureReferences();
         SyncSourceSpriteConfiguration();
         NormalizeDirection();
-        EnsureHistory();
         ApplyRuntimeState();
     }
 
@@ -86,22 +102,12 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
     {
         EnsureReferences();
         SyncSourceSpriteConfiguration();
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            manager.Register(this);
-            EnsureHistory();
-        }
     }
 
     private void OnDisable()
     {
         DestroyGeneratedVisibleSprite();
 
-        if (TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
     }
 
     private void FixedUpdate()
@@ -182,65 +188,6 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         ApplyRuntimeState();
     }
 
-    public void CaptureSnapshot()
-    {
-        EnsureReferences();
-        EnsureHistory(); if (history == null)
-        {
-            return;
-        }
-
-        history.Capture(CreateSnapshot());
-    }
-
-    public void StepBackward()
-    {
-        EnsureReferences();
-        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(true,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        EnsureReferences();
-        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(false,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-        EnsureReferences();
-        ApplyTimeControlPauseState();
-    }
-
-    public void OnRewindEnd()
-    {
-        EnsureReferences();
-        ApplyRuntimeState();
-    }
-
-    private void ApplySnapshot(in Snapshot snapshot)
-    {
-        transform.SetPositionAndRotation(snapshot.Position, snapshot.Rotation);
-        body.linearVelocity = snapshot.LinearVelocity;
-        body.angularVelocity = snapshot.AngularVelocity;
-        generationElapsedSeconds = snapshot.GenerationElapsedSeconds;
-        solidObstacleFadeElapsedSeconds = snapshot.SolidObstacleFadeElapsedSeconds;
-        isLifecyclePresent = snapshot.IsLifecyclePresent;
-        isFadingOutOnSolidObstacle = snapshot.IsFadingOutOnSolidObstacle;
-        rewindEndSimulatedState = snapshot.Simulated;
-        ApplyRuntimeState();
-    }
-
     private void DeactivateLifecycle()
     {
         if (!isLifecyclePresent)
@@ -252,6 +199,22 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         solidObstacleFadeElapsedSeconds = 0f;
         isLifecyclePresent = false;
         ApplyRuntimeState();
+
+        // A cannon-spawned platform is factory-owned, so its historical
+        // presence can be materialized from the global timeline. Keep the
+        // scene-object fallback for any authored platform without a factory.
+        var rewindEntity = GetComponent<RewindEntity>();
+        if (rewindEntity != null && !string.IsNullOrWhiteSpace(rewindEntity.RebuildRecipe.FactoryKey))
+        {
+            if (Application.isPlaying)
+            {
+                Destroy(gameObject);
+            }
+            else
+            {
+                DestroyImmediate(gameObject);
+            }
+        }
     }
 
     private void ApplyTimeControlPauseState()
@@ -291,7 +254,6 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
 
         var manager = TimeRewindManager.Instance;
         body.simulated = shouldSupport &&
-            rewindEndSimulatedState &&
             (manager == null || manager.ShouldAdvanceWorldSimulation(this));
     }
 
@@ -594,24 +556,14 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         moveDirection = initialMoveDirection.x < 0f ? Vector2.left : Vector2.right;
     }
 
+    private void NormalizeRestoredDirection()
+    {
+        moveDirection = moveDirection.x < 0f ? Vector2.left : Vector2.right;
+    }
+
     private float GetTargetFullVisibleLength()
     {
         return Mathf.Max(MinRuntimeVisibleLength, fullVisibleLength);
-    }
-
-    private Snapshot CreateSnapshot()=>new(){Position=transform.position,Rotation=transform.rotation,LinearVelocity=body.linearVelocity,AngularVelocity=body.angularVelocity,GenerationElapsedSeconds=generationElapsedSeconds,SolidObstacleFadeElapsedSeconds=solidObstacleFadeElapsedSeconds,IsLifecyclePresent=isLifecyclePresent,IsFadingOutOnSolidObstacle=isFadingOutOnSolidObstacle,Simulated=body.simulated};
-    private void EnsureHistory()
-    {
-        if (history != null)
-        {
-            return;
-        }
-
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
-        }
     }
 
     private void EnsureReferences()
@@ -650,11 +602,6 @@ public sealed class CloudPlatform : MonoBehaviour, IRewindable, IMovingSupportSu
         if (fullSprite == null && spriteRenderer != null)
         {
             fullSprite = spriteRenderer.sprite;
-        }
-
-        if (body != null)
-        {
-            rewindEndSimulatedState = body.simulated;
         }
 
         referencesInitialized = true;

@@ -2,7 +2,8 @@ using UnityEngine;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D))]
-public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
+[RewindState("game.ambush-rabbit-enemy/v1")]
+public sealed partial class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindEntityReferenceResolver, IRewindPostRestore
 {
     private const float MinGroundContactNormalY = 0.2f;
 
@@ -98,16 +99,16 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly ContactPoint2D[] groundContacts = new ContactPoint2D[8];
     private readonly Collider2D[] overlapResults = new Collider2D[8];
-    private RewindStateTimeline<Snapshot> history;
+    private RewindEntity rewindEntity;
     private PlayerController player;
     private bool referencesInitialized;
-    private State currentState = State.Hidden;
-    private float stateElapsed;
-    private float attackCooldownRemaining;
-    private float groundedDecisionLockRemaining;
-    private FacingDirection facingDirection = FacingDirection.Right;
-    private bool hasLeftGroundSinceJumpStart;
-    private int groundJumpAnimationReplayVersion;
+    [RewindField] private State currentState = State.Hidden;
+    [RewindField] private float stateElapsed;
+    [RewindField] private float attackCooldownRemaining;
+    [RewindField] private float groundedDecisionLockRemaining;
+    [RewindField] private FacingDirection facingDirection = FacingDirection.Right;
+    [RewindField] private bool hasLeftGroundSinceJumpStart;
+    [RewindField] private int groundJumpAnimationReplayVersion;
 
     public override bool IsDead => currentState == State.Dead;
     public override bool SupportsPlayerStomp => currentState != State.Hidden &&
@@ -134,7 +135,7 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     {
         EnsureReferences();
         EnsureDebugDisplay();
-        EnsureHistory();
+        EnsureCentralizedRewindEntity();
         ApplyDetectionRadius();
         ApplyFacingVisual();
         ConfigureRuntimeState(resetVelocity: true);
@@ -143,23 +144,9 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
     private void OnEnable()
     {
         EnsureReferences();
-        EnsureHistory();
+        EnsureCentralizedRewindEntity();
         ApplyDetectionRadius();
-        ConfigureRuntimeState(resetVelocity: true);
-
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            manager.Register(this);
-        }
-    }
-
-    private void OnDisable()
-    {
-        if (TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
+        ConfigureRuntimeState(resetVelocity: false);
     }
 
     private void Reset()
@@ -198,6 +185,8 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
             ApplyTimeControlPauseState();
             return;
         }
+
+        ConfigureRuntimeState(resetVelocity: false);
 
         if (!body.simulated)
         {
@@ -309,87 +298,10 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
         body.WakeUp();
     }
 
-    public void CaptureSnapshot()
+    public void ResolveRewindEntityReferences(RewindEntityRegistry entityRegistry)
     {
-        EnsureReferences();
-        EnsureHistory();
-        if (history == null)
-        {
-            return;
-        }
-
-        history.Capture(CreateSnapshot());
-    }
-
-    public void StepBackward()
-    {
-        EnsureReferences();
-        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(true,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        EnsureReferences();
-        var snapshot=CreateSnapshot(); if (history == null || !history.Restore(false,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-        ApplyTimeControlPauseState();
-    }
-
-    public void OnRewindEnd()
-    {
-        EnsureReferences();
-        var manager = TimeRewindManager.Instance;
-        body.simulated = manager == null || manager.ShouldAdvanceWorldSimulation(this);
-    }
-
-    private void ApplySnapshot(in Snapshot snapshot)
-    {
-        EnsureReferences();
-        transform.position = snapshot.Position;
-        transform.rotation = snapshot.Rotation;
-        currentState = snapshot.CurrentState;
-        stateElapsed = snapshot.StateElapsed;
-        attackCooldownRemaining = snapshot.AttackCooldownRemaining;
-        groundedDecisionLockRemaining = snapshot.GroundedDecisionLockRemaining;
-        facingDirection = snapshot.FacingDirection;
-        hasLeftGroundSinceJumpStart = snapshot.HasLeftGroundSinceJumpStart;
-        groundJumpAnimationReplayVersion = snapshot.GroundJumpAnimationReplayVersion;
-        body.linearVelocity = snapshot.LinearVelocity;
-        body.angularVelocity = snapshot.AngularVelocity;
-        body.gravityScale = snapshot.GravityScale;
-        body.constraints = snapshot.Constraints;
-        body.simulated = snapshot.Simulated;
-
-        if (bodyCollider != null)
-        {
-            bodyCollider.enabled = snapshot.ColliderEnabled;
-        }
-
-        if (detectionZone != null)
-        {
-            detectionZone.enabled = snapshot.DetectionEnabled;
-        }
-
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.enabled = snapshot.SpriteVisible;
-        }
-
         ApplyFacingVisual();
+        ConfigureRuntimeState(resetVelocity: false);
     }
 
     private void EnsureReferences()
@@ -444,19 +356,12 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
 #endif
     }
 
-    private Snapshot CreateSnapshot()=>new(){Position=transform.position,Rotation=transform.rotation,LinearVelocity=body.linearVelocity,AngularVelocity=body.angularVelocity,GravityScale=body.gravityScale,Constraints=body.constraints,CurrentState=currentState,StateElapsed=stateElapsed,AttackCooldownRemaining=attackCooldownRemaining,GroundedDecisionLockRemaining=groundedDecisionLockRemaining,FacingDirection=facingDirection,HasLeftGroundSinceJumpStart=hasLeftGroundSinceJumpStart,GroundJumpAnimationReplayVersion=groundJumpAnimationReplayVersion,ColliderEnabled=bodyCollider!=null&&bodyCollider.enabled,DetectionEnabled=detectionZone!=null&&detectionZone.enabled,SpriteVisible=spriteRenderer!=null&&spriteRenderer.enabled,Simulated=body.simulated};
-
-    private void EnsureHistory()
+    private void EnsureCentralizedRewindEntity()
     {
-        if (history != null)
+        rewindEntity ??= RewindFrameworkChannelBootstrap.EnsureRigidbody2DChannel(gameObject);
+        if (TimeRewindManager.Instance != null)
         {
-            return;
-        }
-
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
+            TimeRewindManager.Instance.RegisterEntity(rewindEntity);
         }
     }
 
@@ -650,6 +555,11 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
             }
         }
 
+        if (TimeRewindManager.Instance != null && TimeRewindManager.Instance.IsTimeControlActive)
+        {
+            body.simulated = false;
+        }
+
         ApplyFacingVisual();
     }
 
@@ -710,6 +620,13 @@ public sealed class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindable
         {
             spriteRenderer.flipX = facingDirection == FacingDirection.Left;
         }
+    }
+
+    public void SynchronizeRewindDerivedState()
+    {
+        EnsureReferences();
+        ApplyDetectionRadius();
+        ApplyFacingVisual();
     }
 
     private void StopHorizontalMotion()

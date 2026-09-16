@@ -2,31 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D), typeof(SpriteRenderer))]
-public sealed class KeyPickup : MonoBehaviour, IRewindable
+[RewindState("game.key-pickup/v1")]
+public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceResolver, IRewindPhysicsIgnoreRelationProvider, IRewindPostRestore
 {
-    private struct Snapshot
-    {
-        public bool IsCollected;
-        public bool PhysicsColliderEnabled;
-        public bool PickupTriggerEnabled;
-        public bool SpriteVisible;
-        public Vector3 Position;
-        public Quaternion Rotation;
-        public Vector2 LinearVelocity;
-        public float AngularVelocity;
-        public bool BodySimulated;
-        public long EnemyHolderObjectId;
-    }
-
-    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
-    {
-        public string CodecId => "key-pickup/v1"; public int Version => 1; public int KeyframeInterval => 300;
-        public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.IsCollected==b.IsCollected&&a.PhysicsColliderEnabled==b.PhysicsColliderEnabled&&a.PickupTriggerEnabled==b.PickupTriggerEnabled&&a.SpriteVisible==b.SpriteVisible&&a.Position==b.Position&&a.Rotation==b.Rotation&&a.LinearVelocity==b.LinearVelocity&&a.AngularVelocity==b.AngularVelocity&&a.BodySimulated==b.BodySimulated&&a.EnemyHolderObjectId==b.EnemyHolderObjectId;
-        public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){Write(in a,w);Write(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w){WriteKeyframe(in a,in b,w);}
-        public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=Read(ref r);var b=Read(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f);
-        private static void Write(in Snapshot s,RewindStateWriter w){w.WriteBool(s.IsCollected);w.WriteBool(s.PhysicsColliderEnabled);w.WriteBool(s.PickupTriggerEnabled);w.WriteBool(s.SpriteVisible);w.WriteVector3(s.Position);w.WriteQuaternion(s.Rotation);w.WriteVector2(s.LinearVelocity);w.WriteSingle(s.AngularVelocity);w.WriteBool(s.BodySimulated);w.WriteInt64(s.EnemyHolderObjectId);} private static Snapshot Read(ref RewindStateReader r)=>new(){IsCollected=r.ReadBool(),PhysicsColliderEnabled=r.ReadBool(),PickupTriggerEnabled=r.ReadBool(),SpriteVisible=r.ReadBool(),Position=r.ReadVector3(),Rotation=r.ReadQuaternion(),LinearVelocity=r.ReadVector2(),AngularVelocity=r.ReadSingle(),BodySimulated=r.ReadBool(),EnemyHolderObjectId=r.ReadInt64()};
-    }
-
     [SerializeField, Min(0f)] private float dropGroundSearchDistance = 8f;
     [SerializeField, Min(0f)] private float dropGroundProbeHeight = 0.5f;
     [SerializeField, Min(0f)] private float dropGroundSurfacePadding = 0.02f;
@@ -35,174 +13,124 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
     [SerializeField] private AudioClip playerExemptPickupClip;
     [SerializeField] private AudioClip enemyPickupClip;
 
-    private RewindStateTimeline<Snapshot> history;
     private Rigidbody2D body;
     private Collider2D physicsCollider;
     private Collider2D pickupTrigger;
     private SpriteRenderer spriteRenderer;
+    private RewindEntity rewindEntity;
     private EnemyKeyState enemyHolder;
     private readonly HashSet<Collider2D> ignoredDynamicColliders = new();
-    private bool rewindEndSimulatedState;
 
-    public bool IsCollected { get; private set; }
+    [RewindField] private bool isCollected;
+    [RewindEntityRef] private long enemyHolderEntityId;
+
+    public bool IsCollected => isCollected;
     public EnemyKeyState EnemyHolder => enemyHolder;
 
     private void Awake()
     {
         ResolveReferences();
-        rewindEndSimulatedState = body != null && body.simulated;
-        EnsureHistory();
+        EnsureCentralizedRewindEntity();
+        SynchronizePhysicsState();
+        SynchronizeVisualState();
     }
 
     private void OnEnable()
     {
         ResolveReferences();
-        rewindEndSimulatedState = body != null && body.simulated;
+        EnsureCentralizedRewindEntity();
+        SynchronizePhysicsState();
+        SynchronizeVisualState();
+    }
 
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            manager.Register(this);
-            EnsureHistory();
-        }
+    private void FixedUpdate()
+    {
+        // Collider state must be ready before the next physics simulation.
+        SynchronizePhysicsState();
+    }
 
-        SyncDynamicCollisionIgnores();
+    private void Update()
+    {
+        SynchronizeVisualState();
+        SynchronizeNormalTimeCollisionIgnores();
     }
 
     private void OnDisable()
     {
         RestoreIgnoredDynamicCollisions();
+    }
 
-        if (TimeRewindManager.Instance != null)
+    private void Reset()
+    {
+        ResolveReferences();
+        ApplyEditorDefaults();
+        SynchronizePhysicsState();
+        SynchronizeVisualState();
+    }
+
+    private void OnValidate()
+    {
+        ResolveReferences();
+        ApplyEditorDefaults();
+        if (!Application.isPlaying)
         {
-            TimeRewindManager.Instance.Unregister(this);
+            SynchronizePhysicsState();
+            SynchronizeVisualState();
         }
     }
 
-    private void Update()
-    {
-        SyncDynamicCollisionIgnores();
-    }
-
-    private void OnTriggerEnter2D(Collider2D other)
-    {
-        TryCollect(other);
-    }
-
-    private void OnTriggerStay2D(Collider2D other)
-    {
-        TryCollect(other);
-    }
-
-    public void CaptureSnapshot()
-    {
-        EnsureHistory();
-        if (history == null)
-        {
-            return;
-        }
-
-        history.Capture(CreateSnapshot());
-    }
-
-    public void StepBackward()
-    {
-        var snapshot = CreateSnapshot();
-        if (history == null || !history.Restore(true, ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        var snapshot = CreateSnapshot();
-        if (history == null || !history.Restore(false, ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-        if (body == null)
-        {
-            return;
-        }
-
-        body.linearVelocity = Vector2.zero;
-        body.angularVelocity = 0f;
-        body.simulated = false;
-    }
-
-    public void OnRewindEnd()
-    {
-        if (body == null)
-        {
-            return;
-        }
-
-        body.simulated = rewindEndSimulatedState;
-        SyncDynamicCollisionIgnores();
-    }
+    private void OnTriggerEnter2D(Collider2D other) => TryCollect(other);
+    private void OnTriggerStay2D(Collider2D other) => TryCollect(other);
 
     public void ReleaseToScene(Vector3 preferredWorldPosition)
     {
         ResolveReferences();
-
         enemyHolder = null;
-        IsCollected = false;
+        enemyHolderEntityId = 0;
+        isCollected = false;
         transform.SetPositionAndRotation(ResolveDropPosition(preferredWorldPosition), Quaternion.identity);
-
         if (body != null)
         {
             body.linearVelocity = Vector2.zero;
             body.angularVelocity = 0f;
         }
 
-        rewindEndSimulatedState = true;
-        SetVisibility(true);
-        SetColliderStates(true, true);
-        SetBodySimulated(true);
-        SyncDynamicCollisionIgnores();
+        SynchronizePhysicsState();
+        SynchronizeVisualState();
+        SynchronizeNormalTimeCollisionIgnores();
     }
 
-    private void ApplySnapshot(in Snapshot snapshot)
+    public void ResolveRewindEntityReferences(RewindEntityRegistry entityRegistry)
     {
-        ResolveReferences();
+        enemyHolder = entityRegistry.TryGetComponent<EnemyKeyState>(enemyHolderEntityId, out var holder)
+            ? holder
+            : null;
+        SynchronizePhysicsState();
+        SynchronizeVisualState();
+    }
 
-        IsCollected = snapshot.IsCollected;
-        enemyHolder = ResolveEnemyHolder(snapshot.EnemyHolderObjectId);
-        transform.SetPositionAndRotation(snapshot.Position, snapshot.Rotation);
-
-        if (body != null)
+    public void CollectIgnoredEntityIds(List<long> destination)
+    {
+        if (isCollected || rewindEntity == null || physicsCollider == null || !physicsCollider.enabled)
         {
-            body.linearVelocity = snapshot.LinearVelocity;
-            body.angularVelocity = snapshot.AngularVelocity;
+            return;
         }
 
-        rewindEndSimulatedState = snapshot.BodySimulated;
-        SetColliderStates(snapshot.PhysicsColliderEnabled, snapshot.PickupTriggerEnabled);
-        SetVisibility(snapshot.SpriteVisible);
-        SetBodySimulated(false);
-        SyncDynamicCollisionIgnores();
+        AddEntityIds<PlayerController>(destination);
+        AddEntityIds<EnemyPatrol>(destination);
+        AddEntityIds<AmbushRabbitEnemy>(destination);
+        AddEntityIds<CannonProjectile>(destination);
     }
 
     private void TryCollect(Collider2D other)
     {
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && !manager.ShouldAdvanceWorldSimulation(this)) || IsCollected)
+        if ((manager != null && !manager.ShouldAdvanceWorldSimulation(this)) || isCollected)
         {
             return;
         }
 
         var ignoreTimeRewind = GetComponent<IgnoreTimeRewind>() != null;
-
         var playerKeyState = ResolvePlayerKeyState(other);
         if (playerKeyState != null && playerKeyState.TryAcquireKey(ignoreTimeRewind))
         {
@@ -211,45 +139,84 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         }
 
         var enemyKeyState = ResolveEnemyKeyState(other);
-        if (enemyKeyState == null || !enemyKeyState.TryAcquireKey(this, ignoreTimeRewind))
+        if (enemyKeyState != null && enemyKeyState.TryAcquireKey(this, ignoreTimeRewind))
         {
-            return;
+            CollectForEnemy(enemyKeyState);
         }
-
-        CollectForEnemy(enemyKeyState);
     }
 
     private void CollectForPlayer(bool ignoreTimeRewind)
     {
         PlayPickupClip(ignoreTimeRewind ? playerExemptPickupClip : playerPickupClip);
-        IsCollected = true;
+        isCollected = true;
         enemyHolder = null;
-        rewindEndSimulatedState = false;
-        SetVisibility(false);
-        SetColliderStates(false, false);
-        SetBodySimulated(false);
-        SyncDynamicCollisionIgnores();
+        enemyHolderEntityId = 0;
+        SynchronizePhysicsState();
+        SynchronizeVisualState();
     }
 
     private void CollectForEnemy(EnemyKeyState keyState)
     {
         PlayPickupClip(enemyPickupClip);
-        IsCollected = true;
+        isCollected = true;
         enemyHolder = keyState;
-        rewindEndSimulatedState = false;
-        SetVisibility(false);
-        SetColliderStates(false, false);
-        SetBodySimulated(false);
-        SyncDynamicCollisionIgnores();
+        enemyHolderEntityId = keyState.GetComponent<RewindEntity>()?.EntityId ?? 0;
+        SynchronizePhysicsState();
+        SynchronizeVisualState();
+    }
+
+    private void SynchronizePhysicsState()
+    {
+        var shouldExistInWorld = !isCollected;
+        SetColliderStates(shouldExistInWorld, shouldExistInWorld);
+        if (body != null)
+        {
+            var manager = TimeRewindManager.Instance;
+            body.simulated = shouldExistInWorld && (manager == null || !manager.IsTimeControlActive);
+        }
+
+        if (!shouldExistInWorld)
+        {
+            RestoreIgnoredDynamicCollisions();
+        }
+    }
+
+    private void SynchronizeVisualState()
+    {
+        if (spriteRenderer != null)
+        {
+            spriteRenderer.enabled = !isCollected;
+        }
+    }
+
+    public void SynchronizeRewindDerivedState()
+    {
+        SynchronizePhysicsState();
+        SynchronizeVisualState();
+    }
+
+    private void SynchronizeNormalTimeCollisionIgnores()
+    {
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && manager.IsTimeControlActive)
+        {
+            return;
+        }
+
+        if (!isCollected && physicsCollider != null && physicsCollider.enabled)
+        {
+            RefreshIgnoredDynamicColliders();
+        }
+        else
+        {
+            RestoreIgnoredDynamicCollisions();
+        }
     }
 
     private Vector3 ResolveDropPosition(Vector3 preferredWorldPosition)
     {
-        ResolveReferences();
-
         var resolvedPosition = preferredWorldPosition;
         resolvedPosition.z = transform.position.z;
-
         var origin = preferredWorldPosition + Vector3.up * dropGroundProbeHeight;
         var hit = Physics2D.Raycast(origin, Vector2.down, dropGroundSearchDistance + dropGroundProbeHeight);
         if (hit.collider == null || hit.collider == pickupTrigger || hit.collider == physicsCollider || hit.collider.isTrigger)
@@ -257,12 +224,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
             return resolvedPosition;
         }
 
-        var halfHeight = 0f;
-        if (physicsCollider != null)
-        {
-            halfHeight = Mathf.Max(halfHeight, physicsCollider.bounds.extents.y);
-        }
-
+        var halfHeight = physicsCollider != null ? physicsCollider.bounds.extents.y : 0f;
         if (spriteRenderer != null)
         {
             halfHeight = Mathf.Max(halfHeight, spriteRenderer.bounds.extents.y);
@@ -274,38 +236,23 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
 
     private void ResolveReferences()
     {
-        if (body == null)
-        {
-            body = GetComponent<Rigidbody2D>();
-        }
-
+        body ??= GetComponent<Rigidbody2D>();
         if (physicsCollider == null || pickupTrigger == null)
         {
-            var colliders = GetComponents<Collider2D>();
-            for (var i = 0; i < colliders.Length; i++)
+            foreach (var candidate in GetComponents<Collider2D>())
             {
-                var collider = colliders[i];
-                if (collider == null)
+                if (candidate.isTrigger)
                 {
-                    continue;
-                }
-
-                if (collider.isTrigger)
-                {
-                    pickupTrigger ??= collider;
+                    pickupTrigger ??= candidate;
                 }
                 else
                 {
-                    physicsCollider ??= collider;
+                    physicsCollider ??= candidate;
                 }
             }
         }
 
-        if (spriteRenderer == null)
-        {
-            spriteRenderer = GetComponent<SpriteRenderer>();
-        }
-
+        spriteRenderer ??= GetComponent<SpriteRenderer>();
         if (audioSource == null)
         {
             audioSource = GetComponent<AudioSource>();
@@ -322,6 +269,11 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
             SpatialSfxAudio.Apply(audioSource);
         }
 
+        ApplyEditorDefaults();
+    }
+
+    private void ApplyEditorDefaults()
+    {
         if (physicsCollider != null)
         {
             physicsCollider.isTrigger = false;
@@ -331,16 +283,6 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         {
             pickupTrigger.isTrigger = true;
         }
-    }
-
-    private void PlayPickupClip(AudioClip clip)
-    {
-        if (audioSource == null || clip == null)
-        {
-            return;
-        }
-
-        audioSource.PlayOneShot(clip);
     }
 
     private void SetColliderStates(bool physicsEnabled, bool pickupEnabled)
@@ -356,116 +298,70 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
         }
     }
 
-    private void SetVisibility(bool visible)
-    {
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.enabled = visible;
-        }
-    }
-
-    private void SetBodySimulated(bool simulated)
-    {
-        if (body != null)
-        {
-            body.simulated = simulated;
-        }
-    }
-
-    private void SyncDynamicCollisionIgnores()
-    {
-        if (physicsCollider != null && physicsCollider.enabled)
-        {
-            RefreshIgnoredDynamicColliders();
-            return;
-        }
-
-        RestoreIgnoredDynamicCollisions();
-    }
-
     private void RefreshIgnoredDynamicColliders()
     {
-        if (physicsCollider == null)
-        {
-            return;
-        }
+        var activeColliders = new HashSet<Collider2D>();
+        AddColliders<PlayerController>(activeColliders);
+        AddColliders<EnemyPatrol>(activeColliders);
+        AddColliders<AmbushRabbitEnemy>(activeColliders);
+        AddColliders<CannonProjectile>(activeColliders);
 
-        var activeDynamicColliders = new HashSet<Collider2D>();
-
-        var players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
-        for (var i = 0; i < players.Length; i++)
+        foreach (var collider in ignoredDynamicColliders)
         {
-            AddIgnoredDynamicCollider(players[i] != null ? players[i].GetComponent<Collider2D>() : null, activeDynamicColliders);
-        }
-
-        var enemies = FindObjectsByType<EnemyPatrol>(FindObjectsSortMode.None);
-        for (var i = 0; i < enemies.Length; i++)
-        {
-            AddIgnoredDynamicCollider(enemies[i] != null ? enemies[i].GetComponent<Collider2D>() : null, activeDynamicColliders);
-        }
-
-        var ambushRabbits = FindObjectsByType<AmbushRabbitEnemy>(FindObjectsSortMode.None);
-        for (var i = 0; i < ambushRabbits.Length; i++)
-        {
-            AddIgnoredDynamicCollider(ambushRabbits[i] != null ? ambushRabbits[i].GetComponent<Collider2D>() : null, activeDynamicColliders);
-        }
-
-        var projectiles = FindObjectsByType<CannonProjectile>(FindObjectsSortMode.None);
-        for (var i = 0; i < projectiles.Length; i++)
-        {
-            AddIgnoredDynamicCollider(projectiles[i] != null ? projectiles[i].GetComponent<Collider2D>() : null, activeDynamicColliders);
-        }
-
-        var staleColliders = new List<Collider2D>();
-        foreach (var ignoredCollider in ignoredDynamicColliders)
-        {
-            if (activeDynamicColliders.Contains(ignoredCollider))
+            if (collider != null && !activeColliders.Contains(collider))
             {
-                continue;
+                Physics2D.IgnoreCollision(physicsCollider, collider, false);
             }
-
-            if (ignoredCollider != null)
-            {
-                Physics2D.IgnoreCollision(physicsCollider, ignoredCollider, false);
-            }
-
-            staleColliders.Add(ignoredCollider);
         }
 
-        for (var i = 0; i < staleColliders.Count; i++)
+        ignoredDynamicColliders.RemoveWhere(collider => collider == null || !activeColliders.Contains(collider));
+        foreach (var collider in activeColliders)
         {
-            ignoredDynamicColliders.Remove(staleColliders[i]);
+            if (ignoredDynamicColliders.Add(collider))
+            {
+                Physics2D.IgnoreCollision(physicsCollider, collider, true);
+            }
         }
     }
 
     private void RestoreIgnoredDynamicCollisions()
     {
-        if (physicsCollider == null)
+        if (physicsCollider != null)
         {
-            ignoredDynamicColliders.Clear();
-            return;
-        }
-
-        foreach (var ignoredCollider in ignoredDynamicColliders)
-        {
-            if (ignoredCollider != null)
+            foreach (var collider in ignoredDynamicColliders)
             {
-                Physics2D.IgnoreCollision(physicsCollider, ignoredCollider, false);
+                if (collider != null)
+                {
+                    Physics2D.IgnoreCollision(physicsCollider, collider, false);
+                }
             }
         }
 
         ignoredDynamicColliders.Clear();
     }
 
-    private void AddIgnoredDynamicCollider(Collider2D collider, HashSet<Collider2D> activeDynamicColliders)
+    private void AddColliders<T>(HashSet<Collider2D> destination) where T : Component
     {
-        if (collider == null || physicsCollider == null || !activeDynamicColliders.Add(collider))
+        foreach (var component in FindObjectsByType<T>(FindObjectsSortMode.None))
         {
-            return;
+            var collider = component.GetComponent<Collider2D>();
+            if (collider != null && collider.enabled && collider != physicsCollider)
+            {
+                destination.Add(collider);
+            }
         }
+    }
 
-        Physics2D.IgnoreCollision(physicsCollider, collider, true);
-        ignoredDynamicColliders.Add(collider);
+    private void AddEntityIds<T>(List<long> destination) where T : Component
+    {
+        foreach (var component in FindObjectsByType<T>(FindObjectsSortMode.None))
+        {
+            var entity = component.GetComponent<RewindEntity>();
+            if (entity != null && entity.EntityId > 0 && entity.EntityId != rewindEntity.EntityId)
+            {
+                destination.Add(entity.EntityId);
+            }
+        }
     }
 
     private static PlayerKeyState ResolvePlayerKeyState(Collider2D other)
@@ -475,23 +371,7 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
             return null;
         }
 
-        var keyState = other.GetComponent<PlayerKeyState>();
-        if (keyState != null)
-        {
-            return keyState;
-        }
-
-        var attachedBody = other.attachedRigidbody;
-        if (attachedBody != null)
-        {
-            keyState = attachedBody.GetComponent<PlayerKeyState>();
-            if (keyState != null)
-            {
-                return keyState;
-            }
-        }
-
-        return other.GetComponentInParent<PlayerKeyState>();
+        return other.GetComponent<PlayerKeyState>() ?? other.attachedRigidbody?.GetComponent<PlayerKeyState>() ?? other.GetComponentInParent<PlayerKeyState>();
     }
 
     private static EnemyKeyState ResolveEnemyKeyState(Collider2D other)
@@ -501,69 +381,30 @@ public sealed class KeyPickup : MonoBehaviour, IRewindable
             return null;
         }
 
-        var keyState = other.GetComponent<EnemyKeyState>();
+        var keyState = other.GetComponent<EnemyKeyState>() ?? other.attachedRigidbody?.GetComponent<EnemyKeyState>() ?? other.GetComponentInParent<EnemyKeyState>();
         if (keyState != null)
         {
             return keyState;
         }
 
-        var attachedBody = other.attachedRigidbody;
-        if (attachedBody != null)
-        {
-            keyState = attachedBody.GetComponent<EnemyKeyState>();
-            if (keyState != null)
-            {
-                return keyState;
-            }
-        }
-
-        keyState = other.GetComponentInParent<EnemyKeyState>();
-        if (keyState != null)
-        {
-            return keyState;
-        }
-
-        var enemyPatrol = other.GetComponent<EnemyPatrol>();
-        if (enemyPatrol == null && attachedBody != null)
-        {
-            enemyPatrol = attachedBody.GetComponent<EnemyPatrol>();
-        }
-
-        if (enemyPatrol == null)
-        {
-            enemyPatrol = other.GetComponentInParent<EnemyPatrol>();
-        }
-
-        return enemyPatrol != null && Application.isPlaying
-            ? enemyPatrol.gameObject.AddComponent<EnemyKeyState>()
-            : null;
+        var enemy = other.GetComponent<EnemyPatrol>() ?? other.attachedRigidbody?.GetComponent<EnemyPatrol>() ?? other.GetComponentInParent<EnemyPatrol>();
+        return enemy != null && Application.isPlaying ? enemy.gameObject.AddComponent<EnemyKeyState>() : null;
     }
 
-    private Snapshot CreateSnapshot()
+    private void EnsureCentralizedRewindEntity()
     {
-        var holderId = 0L;
-        var manager = TimeRewindManager.Instance;
-        if (enemyHolder != null && manager != null) manager.HistoryStore.TryGetObjectId(enemyHolder, out holderId);
-        return new Snapshot { IsCollected=IsCollected, PhysicsColliderEnabled=physicsCollider!=null&&physicsCollider.enabled, PickupTriggerEnabled=pickupTrigger!=null&&pickupTrigger.enabled, SpriteVisible=spriteRenderer!=null&&spriteRenderer.enabled, Position=transform.position, Rotation=transform.rotation, LinearVelocity=body!=null?body.linearVelocity:Vector2.zero, AngularVelocity=body!=null?body.angularVelocity:0f, BodySimulated=body!=null&&body.simulated, EnemyHolderObjectId=holderId };
-    }
-
-    private static EnemyKeyState ResolveEnemyHolder(long objectId)
-    {
-        var manager = TimeRewindManager.Instance;
-        return manager != null && objectId != 0 && manager.HistoryStore.TryGetRewindable(objectId, out var rewindable) ? rewindable as EnemyKeyState : null;
-    }
-
-    private void EnsureHistory()
-    {
-        if (history != null)
+        rewindEntity ??= RewindFrameworkChannelBootstrap.EnsureRigidbody2DChannel(gameObject);
+        if (TimeRewindManager.Instance != null)
         {
-            return;
+            TimeRewindManager.Instance.RegisterEntity(rewindEntity);
         }
+    }
 
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
+    private void PlayPickupClip(AudioClip clip)
+    {
+        if (audioSource != null && clip != null)
         {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
+            audioSource.PlayOneShot(clip);
         }
     }
 }

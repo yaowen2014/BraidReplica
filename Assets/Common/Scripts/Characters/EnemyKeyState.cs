@@ -1,52 +1,15 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(EnemyPatrol))]
-public sealed class EnemyKeyState : MonoBehaviour, IRewindable
+[RewindState("game.enemy-key-state/v1")]
+public sealed partial class EnemyKeyState : MonoBehaviour, IRewindEntityReferenceResolver, IRewindPostRestore
 {
-    private struct Snapshot
-    {
-        public long HeldRewindableKeyObjectId;
-    }
-
-    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
-    {
-        public string CodecId => "enemy-key-state/v1";
-        public int Version => 1;
-        public int KeyframeInterval => 600;
-
-        public bool StatesEqual(in Snapshot before, in Snapshot after) =>
-            before.HeldRewindableKeyObjectId == after.HeldRewindableKeyObjectId;
-
-        public void WriteKeyframe(in Snapshot before, in Snapshot after, RewindStateWriter writer)
-        {
-            writer.WriteInt64(before.HeldRewindableKeyObjectId);
-            writer.WriteInt64(after.HeldRewindableKeyObjectId);
-        }
-
-        public void WriteDifference(in Snapshot before, in Snapshot after, RewindStateWriter writer)
-        {
-            writer.WriteInt64(before.HeldRewindableKeyObjectId);
-            writer.WriteInt64(after.HeldRewindableKeyObjectId);
-        }
-
-        public void ApplyKeyframe(ref Snapshot state, ref RewindStateReader reader, bool forward) =>
-            state.HeldRewindableKeyObjectId = ReadPair(ref reader, forward);
-
-        public void ApplyDifference(ref Snapshot state, ref RewindStateReader reader, bool forward) =>
-            state.HeldRewindableKeyObjectId = ReadPair(ref reader, forward);
-
-        private static long ReadPair(ref RewindStateReader reader, bool forward)
-        {
-            var before = reader.ReadInt64();
-            var after = reader.ReadInt64();
-            return forward ? after : before;
-        }
-    }
-
     [SerializeField] private EnemyHeldKeyVisual heldKeyVisual;
 
-    private RewindStateTimeline<Snapshot> history;
+    private RewindEntity rewindEntity;
+    [RewindEntityRef] private long heldRewindableKeyEntityId;
     private KeyPickup heldRewindableKey;
     private KeyPickup heldIgnoreTimeRewindKey;
 
@@ -56,30 +19,20 @@ public sealed class EnemyKeyState : MonoBehaviour, IRewindable
     private void Awake()
     {
         ResolveHeldKeyVisual();
-        EnsureBuffer();
+        EnsureCentralizedRewindEntity();
         ApplyVisuals();
     }
 
     private void OnEnable()
     {
         ResolveHeldKeyVisual();
-
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            manager.Register(this);
-            EnsureBuffer();
-        }
-
+        EnsureCentralizedRewindEntity();
         ApplyVisuals();
     }
 
-    private void OnDisable()
+    private void Update()
     {
-        if (TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
+        ApplyVisuals();
     }
 
     public bool TryAcquireKey(KeyPickup keyPickup, bool ignoreTimeRewind)
@@ -93,10 +46,13 @@ public sealed class EnemyKeyState : MonoBehaviour, IRewindable
         {
             heldIgnoreTimeRewindKey = keyPickup;
             heldRewindableKey = null;
+            heldRewindableKeyEntityId = 0;
         }
         else
         {
             heldRewindableKey = keyPickup;
+            heldIgnoreTimeRewindKey = null;
+            heldRewindableKeyEntityId = keyPickup.GetComponent<RewindEntity>()?.EntityId ?? 0;
         }
 
         ApplyVisuals();
@@ -113,56 +69,24 @@ public sealed class EnemyKeyState : MonoBehaviour, IRewindable
 
         heldIgnoreTimeRewindKey = null;
         heldRewindableKey = null;
+        heldRewindableKeyEntityId = 0;
         keyPickup.ReleaseToScene(worldPosition);
         ApplyVisuals();
         return true;
     }
 
-    public void CaptureSnapshot()
+    public void ResolveRewindEntityReferences(RewindEntityRegistry entityRegistry)
     {
-        EnsureBuffer();
-        if (history == null)
+        if (heldIgnoreTimeRewindKey != null)
         {
+            heldRewindableKey = null;
+            ApplyVisuals();
             return;
         }
 
-        history.Capture(CreateSnapshot());
-    }
-
-    public void StepBackward()
-    {
-        var snapshot = CreateSnapshot();
-        if (history == null || !history.Restore(stepBackward: true, ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        var snapshot = CreateSnapshot();
-        if (history == null || !history.Restore(stepBackward: false, ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-    }
-
-    public void OnRewindEnd()
-    {
-    }
-
-    private void ApplySnapshot(in Snapshot snapshot)
-    {
-        heldRewindableKey = heldIgnoreTimeRewindKey != null ? null : ResolveRewindableKey(snapshot.HeldRewindableKeyObjectId);
+        heldRewindableKey = entityRegistry.TryGetComponent<KeyPickup>(heldRewindableKeyEntityId, out var keyPickup)
+            ? keyPickup
+            : null;
         ApplyVisuals();
     }
 
@@ -196,37 +120,22 @@ public sealed class EnemyKeyState : MonoBehaviour, IRewindable
         heldKeyVisual.SetVisible(heldKey != null);
     }
 
-    private void EnsureBuffer()
+    public void SynchronizeRewindDerivedState()
     {
-        if (history != null)
-        {
-            return;
-        }
-
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
-        }
+        ApplyVisuals();
     }
 
-    private Snapshot CreateSnapshot()
+    private void EnsureCentralizedRewindEntity()
     {
-        var manager = TimeRewindManager.Instance;
-        var objectId = 0L;
-        if (heldRewindableKey != null && manager != null)
+        rewindEntity = rewindEntity != null ? rewindEntity : GetComponent<RewindEntity>();
+        if (rewindEntity == null)
         {
-            manager.HistoryStore.TryGetObjectId(heldRewindableKey, out objectId);
+            rewindEntity = gameObject.AddComponent<RewindEntity>();
         }
 
-        return new Snapshot { HeldRewindableKeyObjectId = objectId };
-    }
-
-    private static KeyPickup ResolveRewindableKey(long objectId)
-    {
-        var manager = TimeRewindManager.Instance;
-        return manager != null && objectId != 0 && manager.HistoryStore.TryGetRewindable(objectId, out var rewindable)
-            ? rewindable as KeyPickup
-            : null;
+        if (TimeRewindManager.Instance != null)
+        {
+            TimeRewindManager.Instance.RegisterEntity(rewindEntity);
+        }
     }
 }

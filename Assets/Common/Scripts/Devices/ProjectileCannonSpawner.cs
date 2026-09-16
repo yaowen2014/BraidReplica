@@ -1,15 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewindRestorePriority
+public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindEntityStateChannel, IRewindEntityFactory, IRewindPostRestore, IRewindTimeControlListener
 {
-    private struct Snapshot
-    {
-        public float CycleElapsedTime;
-        public bool HasFiredAtLeastOnce;
-        public long SpawnedProjectileSequence;
-    }
-
     private sealed class ProjectileLedgerEntry
     {
         public long LogicalEntityId;
@@ -22,6 +15,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
     [SerializeField, Min(0.1f)] private float spawnInterval = 2f;
     [SerializeField, Min(0f)] private float windupDuration = 0.75f;
     [SerializeField, Min(0f)] private float projectileSpeed = 8f;
+    [SerializeField, Min(0f)] private float projectileMaxTravelDistance;
     [SerializeField] private CannonEjectionSettings ejectionSettings = new()
     {
         distance = 0.42f,
@@ -38,20 +32,21 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
     [SerializeField] private AudioSource fireAudioSource;
     [SerializeField] private AudioClip[] fireClips;
 
-    // Entries are intentionally kept after their instance has been reclaimed so
-    // retained snapshots can still address creation order by sequence number.
+    // The global timeline owns historical lifecycle records. This list only
+    // tracks materialized instances belonging to the current runtime branch.
     private readonly List<ProjectileLedgerEntry> projectileLedger = new();
     private readonly List<CannonMuzzleSmokeEffect> activeSmokeEffects = new();
 
-    private RewindBuffer<Snapshot> buffer;
+    private RewindEntity rewindEntity;
     private bool hasFiredAtLeastOnce;
     private bool isPreparingToFire;
-    private bool registeredWithManager;
     private float cycleElapsedTime;
     private long spawnedProjectileSequence;
     private long activeTimelineProjectileSequence;
 
-    public int RestorePriority => -100;
+    public string ChannelId => "game.projectile-cannon-spawner/v1";
+    public int Version => 1;
+    private string RuntimeFactoryKey => $"projectile-cannon:{GetInstanceID()}";
     public int LogicalProjectileCount => projectileLedger.Count;
     public int LiveProjectileInstanceCount
     {
@@ -72,7 +67,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
 
     private void Awake()
     {
-        TryInitializeRewind();
+        EnsureCentralizedRewindComponents();
         ResolveReferences();
         RefreshPreparingState();
         SyncFuseVisualState();
@@ -80,7 +75,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
 
     private void OnEnable()
     {
-        TryInitializeRewind();
+        EnsureCentralizedRewindComponents();
         ResolveReferences();
         RefreshPreparingState();
         SyncFuseVisualState();
@@ -95,17 +90,11 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
             fuseController.HideFuseImmediate();
         }
 
-        if (registeredWithManager && TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
-
-        registeredWithManager = false;
     }
 
     private void FixedUpdate()
     {
-        TryInitializeRewind();
+        EnsureCentralizedRewindComponents();
         ResolveReferences();
         CleanupSpawnedProjectiles();
         CleanupSpawnedSmokeEffects();
@@ -113,6 +102,14 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
         var manager = TimeRewindManager.Instance;
         if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
         {
+            // Smoke is a one-shot derived visual, not authoritative rewind
+            // state. Clear it while time is controlled so an effect emitted
+            // in a discarded future cannot remain visible.
+            if (manager.IsRewinding)
+            {
+                DestroyActiveSmokeEffects();
+            }
+
             return;
         }
 
@@ -124,66 +121,37 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
         AdvanceShotCycle(Time.fixedDeltaTime);
     }
 
-    public void CaptureSnapshot()
+    public void WriteFullState(RewindStateWriter writer)
     {
-        TryInitializeRewind();
-        // TimeRewindManager is currently iterating its participant list. Do not
-        // unregister/destroy a projectile from this capture callback.
-        CleanupSpawnedProjectiles(allowReclaim: false);
-        if (buffer == null)
-        {
-            return;
-        }
-
-        buffer.Push(new Snapshot
-        {
-            CycleElapsedTime = cycleElapsedTime,
-            HasFiredAtLeastOnce = hasFiredAtLeastOnce,
-            SpawnedProjectileSequence = activeTimelineProjectileSequence
-        });
+        writer.WriteSingle(cycleElapsedTime);
+        writer.WriteBool(hasFiredAtLeastOnce);
+        writer.WriteInt64(spawnedProjectileSequence);
+        writer.WriteInt64(activeTimelineProjectileSequence);
     }
 
-    public void StepBackward()
+    public void ApplyFullState(ref RewindStateReader reader)
     {
-        CleanupSpawnedProjectiles(allowReclaim: false);
-        if (buffer == null || !buffer.TryStepBackward(out var snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
+        cycleElapsedTime = reader.ReadSingle();
+        hasFiredAtLeastOnce = reader.ReadBool();
+        spawnedProjectileSequence = reader.ReadInt64();
+        activeTimelineProjectileSequence = reader.ReadInt64();
     }
 
-    public void StepForward()
+    public void SynchronizeRewindDerivedState()
     {
-        CleanupSpawnedProjectiles(allowReclaim: false);
-        if (buffer == null || !buffer.TryStepForward(out var snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
+        RefreshPreparingState();
+        SyncFuseVisualState();
     }
 
-    public void OnRewindStart()
+    public void OnRewindTimeControlStarted()
     {
         DestroyActiveSmokeEffects();
     }
 
-    public void OnRewindEnd()
+    public void OnRewindTimeControlEnded()
     {
         DiscardHiddenFutureProjectiles();
-        SyncFuseVisualState();
-    }
-
-    private void ApplySnapshot(in Snapshot snapshot)
-    {
-        cycleElapsedTime = snapshot.CycleElapsedTime;
-        hasFiredAtLeastOnce = snapshot.HasFiredAtLeastOnce;
-        activeTimelineProjectileSequence = snapshot.SpawnedProjectileSequence;
-        SyncSpawnedProjectilePresence(activeTimelineProjectileSequence);
-        RefreshPreparingState();
-        SyncFuseVisualState();
+        SynchronizeRewindDerivedState();
     }
 
     private void OnValidate()
@@ -207,22 +175,31 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
         var instance = Instantiate(projectilePrefab, spawnPosition, rotation);
         instance.name = projectilePrefab.name;
         IgnoreTimeRewindInheritanceUtility.ApplyFromSpawner(this, instance.gameObject);
-        instance.BeginCannonLaunch(transform, muzzleTransform, direction, projectileSpeed, ejectionSettings);
-        var manager = TimeRewindManager.Instance;
-        var logicalEntityId = 0L;
-        if (manager != null)
-        {
-            manager.HistoryStore.TryGetObjectId(instance, out logicalEntityId);
-        }
-
-        var spawnFrameId = manager != null ? manager.NextTimelineFrameId : -1;
-        if (manager != null)
-        {
-            manager.HistoryStore.RecordLifecycle(instance, spawnFrameId, RewindHistoryStore.LifecycleKind.Spawned);
-        }
 
         spawnedProjectileSequence++;
         activeTimelineProjectileSequence = spawnedProjectileSequence;
+        var manager = TimeRewindManager.Instance;
+        var projectileEntity = instance.GetComponent<RewindEntity>();
+        if (projectileEntity != null)
+        {
+            projectileEntity.ConfigureRuntimeRebuildRecipe(new RebuildRecipe(
+                RuntimeFactoryKey,
+                projectilePrefab.name,
+                rewindEntity != null ? rewindEntity.EntityId : 0,
+                0,
+                (int)spawnedProjectileSequence));
+            manager?.RegisterEntity(projectileEntity);
+        }
+
+        instance.BeginCannonLaunch(
+            transform,
+            muzzleTransform,
+            direction,
+            projectileSpeed,
+            ejectionSettings,
+            projectileMaxTravelDistance);
+        var logicalEntityId = projectileEntity != null ? projectileEntity.EntityId : 0L;
+        var spawnFrameId = manager != null ? manager.NextTimelineFrameId : -1;
         projectileLedger.Add(new ProjectileLedgerEntry
         {
             LogicalEntityId = logicalEntityId,
@@ -327,19 +304,6 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
         return Mathf.Clamp01(cycleElapsedTime / currentCycleDuration);
     }
 
-    private void SyncSpawnedProjectilePresence(long targetSequence)
-    {
-        CleanupSpawnedProjectiles();
-        for (var i = 0; i < projectileLedger.Count; i++)
-        {
-            var projectile = projectileLedger[i].Instance;
-            if (projectile != null)
-            {
-                projectile.SetTimelinePresence(projectileLedger[i].SpawnSequence <= targetSequence);
-            }
-        }
-    }
-
     private void DiscardHiddenFutureProjectiles()
     {
         CleanupSpawnedProjectiles();
@@ -365,32 +329,14 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
         spawnedProjectileSequence = activeTimelineProjectileSequence;
     }
 
-    private void CleanupSpawnedProjectiles(bool allowReclaim = true)
+    private void CleanupSpawnedProjectiles()
     {
-        var manager = TimeRewindManager.Instance;
-        var canReclaim = allowReclaim && manager != null && manager.IsNormalTimeFlowActive &&
-            manager.OldestTimelineFrameId >= 0;
         for (var i = projectileLedger.Count - 1; i >= 0; i--)
         {
             var entry = projectileLedger[i];
-            var projectile = entry.Instance;
-            if (projectile == null)
+            if (entry.Instance == null)
             {
                 projectileLedger.RemoveAt(i);
-                continue;
-            }
-
-            // A reclaimed projectile must be inactive throughout every retained
-            // frame. Live, unbounded projectiles are deliberately never culled.
-            if (canReclaim && !projectile.IsActiveInTimeline && projectile.LifecycleEndedFrameId >= 0 &&
-                projectile.LifecycleEndedFrameId < manager.OldestTimelineFrameId)
-            {
-                manager.HistoryStore.RecordLifecycle(
-                    projectile,
-                    manager.NextTimelineFrameId,
-                    RewindHistoryStore.LifecycleKind.Reclaimed);
-                entry.Instance = null;
-                DestroyProjectileInstance(projectile);
             }
         }
     }
@@ -404,7 +350,6 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
 
         if (Application.isPlaying)
         {
-            projectile.gameObject.SetActive(false);
             Destroy(projectile.gameObject);
         }
         else
@@ -513,23 +458,69 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindable, IRewin
         return CannonFacingUtility.GetWorldRight(muzzleTransform);
     }
 
-    private void TryInitializeRewind()
+    public RewindEntity Create(in RebuildRecipe recipe)
     {
+        if (projectilePrefab == null)
+        {
+            return null;
+        }
+
+        var instance = Instantiate(projectilePrefab, Vector3.zero, Quaternion.identity);
+        instance.name = projectilePrefab.name;
+        var entity = instance.GetComponent<RewindEntity>();
+        if (entity == null)
+        {
+            entity = instance.gameObject.AddComponent<RewindEntity>();
+        }
+
+        if (instance.GetComponent<RewindTransformStateChannel>() == null)
+        {
+            instance.gameObject.AddComponent<RewindTransformStateChannel>();
+        }
+
+        if (instance.GetComponent<RewindRigidbody2DStateChannel>() == null)
+        {
+            instance.gameObject.AddComponent<RewindRigidbody2DStateChannel>();
+        }
+
+        entity.ConfigureRuntimeRebuildRecipe(recipe);
+        projectileLedger.Add(new ProjectileLedgerEntry
+        {
+            LogicalEntityId = 0,
+            SpawnFrameId = -1,
+            SpawnSequence = recipe.SpawnSequence,
+            Instance = instance
+        });
+        instance.gameObject.SetActive(false);
+        return entity;
+    }
+
+    public void Release(RewindEntity entity)
+    {
+        if (entity != null)
+        {
+            entity.gameObject.SetActive(false);
+        }
+    }
+
+    private void EnsureCentralizedRewindComponents()
+    {
+        rewindEntity = rewindEntity != null ? rewindEntity : GetComponent<RewindEntity>();
+        if (rewindEntity == null)
+        {
+            rewindEntity = gameObject.AddComponent<RewindEntity>();
+        }
+
+        if (GetComponent<RewindTransformStateChannel>() == null)
+        {
+            gameObject.AddComponent<RewindTransformStateChannel>();
+        }
+
         var manager = TimeRewindManager.Instance;
-        if (manager == null)
+        if (manager != null)
         {
-            return;
-        }
-
-        if (!registeredWithManager)
-        {
-            manager.Register(this);
-            registeredWithManager = true;
-        }
-
-        if (buffer == null)
-        {
-            buffer = new RewindBuffer<Snapshot>(manager.BufferCapacity);
+            manager.RegisterEntity(rewindEntity);
+            manager.RegisterEntityFactory(RuntimeFactoryKey, this);
         }
     }
 

@@ -5,7 +5,8 @@ using System.Collections.Generic;
 using System.Collections;
 
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D), typeof(RewindableRigidbody2D))]
-public sealed class PlayerController : MonoBehaviour, IRewindable
+[RewindState("game.player-controller/v1")]
+public sealed partial class PlayerController : MonoBehaviour, IRewindEntityReferenceResolver, IRewindPostRestore
 {
     private enum BottomSupportSurfaceType
     {
@@ -25,29 +26,6 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private const float GroundingVerticalVelocityTolerance = 0.01f;
     private const float GroundNormalTolerance = 0.0001f;
 
-    private struct Snapshot
-    {
-        public bool IsDead;
-        public bool ColliderEnabled;
-        public bool SpriteVisible;
-        public float PlayerDrivenHorizontalVelocity;
-        public bool IsClimbing;
-        public int ActiveClimbZoneId;
-        public bool IsGrounded;
-        public bool HasObservedAirborneDescent;
-        public float MaxFallSpeedSinceUngrounded;
-        public float ClimbReattachCooldownRemaining;
-    }
-
-    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
-    {
-        public string CodecId => "player-controller/v1"; public int Version => 1; public int KeyframeInterval => 300;
-        public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.IsDead==b.IsDead&&a.ColliderEnabled==b.ColliderEnabled&&a.SpriteVisible==b.SpriteVisible&&a.PlayerDrivenHorizontalVelocity==b.PlayerDrivenHorizontalVelocity&&a.IsClimbing==b.IsClimbing&&a.ActiveClimbZoneId==b.ActiveClimbZoneId&&a.IsGrounded==b.IsGrounded&&a.HasObservedAirborneDescent==b.HasObservedAirborneDescent&&a.MaxFallSpeedSinceUngrounded==b.MaxFallSpeedSinceUngrounded&&a.ClimbReattachCooldownRemaining==b.ClimbReattachCooldownRemaining;
-        public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){Write(in a,w);Write(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w);
-        public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool forward){var a=Read(ref r);var b=Read(ref r);s=forward?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool forward)=>ApplyKeyframe(ref s,ref r,forward);
-        private static void Write(in Snapshot s,RewindStateWriter w){w.WriteBool(s.IsDead);w.WriteBool(s.ColliderEnabled);w.WriteBool(s.SpriteVisible);w.WriteSingle(s.PlayerDrivenHorizontalVelocity);w.WriteBool(s.IsClimbing);w.WriteInt32(s.ActiveClimbZoneId);w.WriteBool(s.IsGrounded);w.WriteBool(s.HasObservedAirborneDescent);w.WriteSingle(s.MaxFallSpeedSinceUngrounded);w.WriteSingle(s.ClimbReattachCooldownRemaining);} private static Snapshot Read(ref RewindStateReader r)=>new(){IsDead=r.ReadBool(),ColliderEnabled=r.ReadBool(),SpriteVisible=r.ReadBool(),PlayerDrivenHorizontalVelocity=r.ReadSingle(),IsClimbing=r.ReadBool(),ActiveClimbZoneId=r.ReadInt32(),IsGrounded=r.ReadBool(),HasObservedAirborneDescent=r.ReadBool(),MaxFallSpeedSinceUngrounded=r.ReadSingle(),ClimbReattachCooldownRemaining=r.ReadSingle()};
-    }
-
     [SerializeField] private float moveSpeed = 6.5f;
     [SerializeField, Min(0f)] private float horizontalAcceleration = 30f;
     [SerializeField, Min(0f)] private float horizontalDeceleration = 40f;
@@ -57,6 +35,8 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     [SerializeField] private float minimumStompVerticalSpeed = 6.5f;
     [SerializeField, Min(0f)] private float stompBounceSpeedThreshold = 8f;
     [SerializeField, Min(0f)] private float highSpeedStompVerticalSpeed = 9.5f;
+    [Header("Death")]
+    [SerializeField, Min(0f)] private float deathLaunchVerticalSpeed = 7.5f;
     [SerializeField] private float groundCheckDistance = 0.12f;
     [SerializeField] private float verticalConnectivityTolerance = 4f;
     [SerializeField] private float verticalConnectivityProbeInset = 0.05f;
@@ -93,23 +73,25 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private Collider2D bodyCollider;
     private SpriteRenderer spriteRenderer;
     private PlatformRider2D platformRider;
-    private RewindStateTimeline<Snapshot> history;
+    private RewindEntity rewindEntity;
     private float horizontalInput;
     private float verticalInput;
-    private float playerDrivenHorizontalVelocity;
+    [RewindField] private float playerDrivenHorizontalVelocity;
     private bool jumpQueued;
-    private bool isDead;
-    private bool isClimbing;
+    [RewindField] private bool isDead;
+    [RewindField] private bool isClimbing;
     private bool detachFromClimbQueued;
     private int detachDirection;
     private float defaultGravityScale;
     private ClimbableZone activeClimbZone;
-    private float climbReattachCooldownRemaining;
+    // Climb zones are scene-static; this scene-local key is resolved after fields restore.
+    [RewindField] private int activeClimbZoneId;
+    [RewindField] private float climbReattachCooldownRemaining;
     private ClimbableZone climbAlignmentAssistZone;
     private float climbAlignmentAssistDirection;
     private float climbAlignmentAssistTargetX;
-    private bool isGrounded;
-    private bool hasObservedAirborneDescent;
+    [RewindField] private bool isGrounded;
+    [RewindField] private bool hasObservedAirborneDescent;
     private bool lastHasBottomGroundContact;
     private bool? lastIsContactAtOrBelowFeet;
     private int groundStepTraversalCount;
@@ -118,7 +100,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private bool isStandingOnRewindImmunitySupportSurface;
     private RewindImmunitySupportSurface rewindImmunitySupportSurface;
     private Collider2D rewindImmunitySupportCollider;
-    private float maxFallSpeedSinceUngrounded;
+    [RewindField] private float maxFallSpeedSinceUngrounded;
     private float lastClimbBoundsCenterX;
     private bool hasLastClimbBoundsCenterX;
     private bool isEnterDoorLocked;
@@ -127,6 +109,18 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     private static readonly int EnterDoorTrigger = Animator.StringToHash("EnterDoor");
 
     public bool IsDead => isDead;
+    /// <summary>Minimum time needed for the configured death launch to return to its launch height.</summary>
+    public float MinimumDeathPresentationSeconds
+    {
+        get
+        {
+            var gravityScale = body != null ? body.gravityScale : defaultGravityScale;
+            var effectiveGravity = Mathf.Abs(Physics2D.gravity.y * gravityScale);
+            return effectiveGravity > Mathf.Epsilon
+                ? 2f * deathLaunchVerticalSpeed / effectiveGravity
+                : 0f;
+        }
+    }
 
     /// <summary>
     /// Returns whether <paramref name="collider"/> is the player's gameplay body collider.
@@ -157,38 +151,26 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         EnsureDebugDisplay();
 
         defaultGravityScale = body.gravityScale;
-        EnsureHistory();
+        EnsureCentralizedRewindEntity();
+        SynchronizeLifecycleDerivedState();
         RememberCurrentClimbBoundsCenterX();
     }
 
     private void OnEnable()
     {
         RememberCurrentClimbBoundsCenterX();
-        hasObservedAirborneDescent = false;
         ClearGroundConnectivityDebugState();
         hasObservedLandingGroundState = false;
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            manager.Register(this);
-            EnsureHistory();
-        }
+        EnsureCentralizedRewindEntity();
+        SynchronizeLifecycleDerivedState();
     }
 
     private void OnDisable()
     {
-        climbReattachCooldownRemaining = 0f;
         ResetClimbBoundsCenterHistory();
-        ResetAirborneFallSpeedCache();
-        hasObservedAirborneDescent = false;
         ClearGroundConnectivityDebugState();
         ClearRewindImmunitySupportSurface();
         RestoreIgnoredOneWayPlatformCollisions();
-
-        if (TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
     }
 
     private void Update()
@@ -250,6 +232,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
 
     private void FixedUpdate()
     {
+        SynchronizeLifecycleDerivedState();
         // Values are refreshed only by the normal ground-state decision below.
         // Clear first so special paths cannot display stale physics data.
         ClearGroundConnectivityDebugState();
@@ -268,6 +251,11 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
 
         var manager = TimeRewindManager.Instance;
+        if (manager != null && manager.IsTimeControlActive)
+        {
+            RestoreIgnoredOneWayPlatformCollisions();
+        }
+
         if (manager != null && manager.IsRewinding &&
             isStandingOnRewindImmunitySupportSurface &&
             UpdateRewindImmunitySupportRider())
@@ -565,6 +553,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
     {
         ClearClimbAlignmentAssist();
         activeClimbZone = zone;
+        activeClimbZoneId = SceneClimbZoneRewindRegistry.GetId(zone);
         isClimbing = true;
         detachFromClimbQueued = false;
         detachDirection = 0;
@@ -587,6 +576,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
             $"StopClimbing active={GetZoneName(activeClimbZone)} playerPos={transform.position}");
         isClimbing = false;
         activeClimbZone = null;
+        activeClimbZoneId = 0;
         playerDrivenHorizontalVelocity = 0f;
         ClearClimbAlignmentAssist();
         ResetAirborneFallSpeedCache();
@@ -1217,87 +1207,22 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         DieFromEnemyCollision();
     }
 
-    public void CaptureSnapshot()
+    public void ResolveRewindEntityReferences(RewindEntityRegistry entityRegistry)
     {
-        EnsureHistory();
-        if (history == null)
+        activeClimbZone = isClimbing ? SceneClimbZoneRewindRegistry.Resolve(activeClimbZoneId) : null;
+        if (isClimbing && activeClimbZone == null)
         {
-            return;
+            // The scene-static zone is unavailable only after a scene transition;
+            // do not leave a restored player in an invalid climbing state.
+            isClimbing = false;
+            activeClimbZoneId = 0;
         }
 
-        history.Capture(CreateSnapshot());
-    }
-
-    public void StepBackward()
-    {
-        var snapshot=CreateSnapshot();
-        if (history == null || !history.Restore(true,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        var snapshot=CreateSnapshot();
-        if (history == null || !history.Restore(false,ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    private void ApplySnapshot(in Snapshot snapshot)
-    {
-        isDead = snapshot.IsDead;
-        playerDrivenHorizontalVelocity = snapshot.PlayerDrivenHorizontalVelocity;
-        var restoredClimbZone = SceneClimbZoneRewindRegistry.Resolve(snapshot.ActiveClimbZoneId);
-        isClimbing = snapshot.IsClimbing && restoredClimbZone != null;
-        activeClimbZone = isClimbing ? restoredClimbZone : null;
-        isGrounded = snapshot.IsGrounded;
-        hasObservedAirborneDescent = snapshot.HasObservedAirborneDescent;
-        SetLandingGroundStateWithoutSound(snapshot.IsGrounded);
-        maxFallSpeedSinceUngrounded = snapshot.MaxFallSpeedSinceUngrounded;
-        climbReattachCooldownRemaining = snapshot.ClimbReattachCooldownRemaining;
         detachFromClimbQueued = false;
         detachDirection = 0;
         ClearClimbAlignmentAssist();
-
-        if (bodyCollider != null)
-        {
-            bodyCollider.enabled = snapshot.ColliderEnabled;
-        }
-
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.enabled = snapshot.SpriteVisible;
-        }
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-        horizontalInput = 0f;
-        verticalInput = 0f;
-        jumpQueued = false;
-        playerDrivenHorizontalVelocity = 0f;
-        detachFromClimbQueued = false;
-        ClearClimbAlignmentAssist();
-        isGrounded = false;
-        hasObservedAirborneDescent = false;
-        ResetClimbBoundsCenterHistory();
-        ResetAirborneFallSpeedCache();
-        RestoreIgnoredOneWayPlatformCollisions();
-    }
-
-    public void OnRewindEnd()
-    {
-        ClearRewindExitInputState();
-        ClearClimbAlignmentAssist();
-        ResetClimbBoundsCenterHistory();
+        SetLandingGroundStateWithoutSound(isGrounded);
+        SynchronizeLifecycleDerivedState();
         RestoreIgnoredOneWayPlatformCollisions();
     }
 
@@ -1720,6 +1645,7 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         playerDrivenHorizontalVelocity = 0f;
         isClimbing = false;
         activeClimbZone = null;
+        activeClimbZoneId = 0;
         detachFromClimbQueued = false;
         detachDirection = 0;
         climbReattachCooldownRemaining = 0f;
@@ -1729,7 +1655,9 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         ResetClimbBoundsCenterHistory();
         ResetAirborneFallSpeedCache();
         RestoreIgnoredOneWayPlatformCollisions();
-        body.linearVelocity = Vector2.zero;
+        // The disabled collider prevents repeat hits, while the Rigidbody stays
+        // physical so the death animation is visibly launched and falls back.
+        body.linearVelocity = new Vector2(0f, deathLaunchVerticalSpeed);
         body.angularVelocity = 0f;
         body.gravityScale = defaultGravityScale;
         body.simulated = true;
@@ -1741,19 +1669,38 @@ public sealed class PlayerController : MonoBehaviour, IRewindable
         }
     }
 
-    private Snapshot CreateSnapshot()=>new(){IsDead=isDead,ColliderEnabled=bodyCollider!=null&&bodyCollider.enabled,SpriteVisible=spriteRenderer!=null&&spriteRenderer.enabled,PlayerDrivenHorizontalVelocity=playerDrivenHorizontalVelocity,IsClimbing=isClimbing,ActiveClimbZoneId=SceneClimbZoneRewindRegistry.GetId(activeClimbZone),IsGrounded=isGrounded,HasObservedAirborneDescent=hasObservedAirborneDescent,MaxFallSpeedSinceUngrounded=maxFallSpeedSinceUngrounded,ClimbReattachCooldownRemaining=climbReattachCooldownRemaining};
-
-    private void EnsureHistory()
+    private void SynchronizeLifecycleDerivedState()
     {
-        if (history != null)
+        if (bodyCollider != null)
         {
-            return;
+            bodyCollider.enabled = !isDead;
         }
 
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
+        if (spriteRenderer != null)
         {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
+            // Death is a player state, not an entity-lifecycle disappearance.
+            // PlayerAnimationValidationDriver owns the Dead animation parameter.
+            spriteRenderer.enabled = true;
+        }
+
+        if (body != null)
+        {
+            var manager = TimeRewindManager.Instance;
+            body.simulated = manager == null || !manager.IsTimeControlActive;
+        }
+    }
+
+    public void SynchronizeRewindDerivedState()
+    {
+        SynchronizeLifecycleDerivedState();
+    }
+
+    private void EnsureCentralizedRewindEntity()
+    {
+        rewindEntity ??= RewindFrameworkChannelBootstrap.EnsureRigidbody2DChannel(gameObject);
+        if (TimeRewindManager.Instance != null)
+        {
+            TimeRewindManager.Instance.RegisterEntity(rewindEntity);
         }
     }
 

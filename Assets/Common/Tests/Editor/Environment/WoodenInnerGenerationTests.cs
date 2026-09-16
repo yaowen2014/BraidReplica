@@ -8,6 +8,41 @@ public sealed class WoodenInnerGenerationTests
     private const string TemporaryPrefabPath = "Assets/Common/Tests/Editor/Environment/WoodenInnerGenerationTests_Temporary.prefab";
 
     [Test]
+    public void GeneratingFragmentsUsesConfiguredColor()
+    {
+        GameObject prefabContents = null;
+        string libraryPath = null;
+        var configuredColor = new Color(0.18f, 0.6f, 0.95f, 0.7f);
+        try
+        {
+            CreateTemporaryPrefab();
+            prefabContents = PrefabUtility.LoadPrefabContents(TemporaryPrefabPath);
+            var woodenInner = prefabContents.GetComponentsInChildren<WoodenInner>()
+                .Single(current => current.name == "Wooden Inner First");
+
+            Assert.That(woodenInner.FragmentColor, Is.EqualTo(Color.white));
+            SetFragmentColor(woodenInner, configuredColor);
+            WoodenInnerEditorUtility.Generate(woodenInner);
+            libraryPath = AssetDatabase.GetAssetPath(woodenInner.GeneratedSpriteLibrary);
+
+            var renderers = woodenInner.GeneratedFragmentsRoot.GetComponentsInChildren<SpriteRenderer>();
+            Assert.That(renderers, Is.Not.Empty);
+            Assert.That(renderers.All(renderer => renderer.color == configuredColor), Is.True);
+        }
+        finally
+        {
+            if (prefabContents != null)
+            {
+                PrefabUtility.UnloadPrefabContents(prefabContents);
+            }
+
+            DeleteAssetIfPresent(libraryPath);
+            DeleteAssetIfPresent(TemporaryPrefabPath);
+            AssetDatabase.SaveAssets();
+        }
+    }
+
+    [Test]
     public void GeneratingSecondInstanceDoesNotInvalidateFirstInstanceSprites()
     {
         GameObject prefabContents = null;
@@ -71,6 +106,13 @@ public sealed class WoodenInnerGenerationTests
         {
             Object.DestroyImmediate(root);
         }
+    }
+
+    private static void SetFragmentColor(WoodenInner woodenInner, Color color)
+    {
+        var serializedObject = new SerializedObject(woodenInner);
+        serializedObject.FindProperty("fragmentColor").colorValue = color;
+        serializedObject.ApplyModifiedPropertiesWithoutUndo();
     }
 
     private static void DeleteAssetIfPresent(string assetPath)

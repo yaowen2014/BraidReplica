@@ -1,29 +1,14 @@
 using UnityEngine;
 
 [RequireComponent(typeof(PlayerController))]
-public sealed class PlayerKeyState : MonoBehaviour, IRewindable
+[RewindState("game.player-key-state/v1")]
+public sealed partial class PlayerKeyState : MonoBehaviour, IRewindPostRestore
 {
-    private struct Snapshot
-    {
-        public bool HasRewindableKey;
-    }
-
-    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
-    {
-        public string CodecId => "player-key-state/v1";
-        public int Version => 1;
-        public int KeyframeInterval => 600;
-        public bool StatesEqual(in Snapshot before, in Snapshot after) => before.HasRewindableKey == after.HasRewindableKey;
-        public void WriteKeyframe(in Snapshot before, in Snapshot after, RewindStateWriter writer) { writer.WriteBool(before.HasRewindableKey); writer.WriteBool(after.HasRewindableKey); }
-        public void WriteDifference(in Snapshot before, in Snapshot after, RewindStateWriter writer) { WriteKeyframe(in before, in after, writer); }
-        public void ApplyKeyframe(ref Snapshot state, ref RewindStateReader reader, bool forward) { var before = reader.ReadBool(); var after = reader.ReadBool(); state.HasRewindableKey = forward ? after : before; }
-        public void ApplyDifference(ref Snapshot state, ref RewindStateReader reader, bool forward) => ApplyKeyframe(ref state, ref reader, forward);
-    }
-
     [SerializeField] private PlayerHeldKeyVisual heldKeyVisual;
 
-    private RewindStateTimeline<Snapshot> history;
-    private bool hasRewindableKey;
+    private RewindEntity rewindEntity;
+    [RewindField] private bool hasRewindableKey;
+    // IgnoreTimeRewind keys intentionally remain outside the rewind timeline.
     private bool hasIgnoreTimeRewindKey;
 
     public bool HasKey => hasRewindableKey || hasIgnoreTimeRewindKey;
@@ -31,30 +16,15 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
     private void Awake()
     {
         ResolveHeldKeyVisual();
-        EnsureHistory();
+        EnsureCentralizedRewindEntity();
         ApplyVisuals();
     }
 
     private void OnEnable()
     {
         ResolveHeldKeyVisual();
-
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
-        {
-            manager.Register(this);
-            EnsureHistory();
-        }
-
+        EnsureCentralizedRewindEntity();
         ApplyVisuals();
-    }
-
-    private void OnDisable()
-    {
-        if (TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
     }
 
     public bool TryAcquireKey(bool ignoreTimeRewind)
@@ -81,7 +51,6 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
     public bool TryConsumeKey(out bool consumedIgnoreTimeRewind)
     {
         consumedIgnoreTimeRewind = false;
-
         if (hasIgnoreTimeRewindKey)
         {
             consumedIgnoreTimeRewind = true;
@@ -101,56 +70,10 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
         return true;
     }
 
-    public void CaptureSnapshot()
+    private void Update()
     {
-        EnsureHistory();
-        if (history == null)
-        {
-            return;
-        }
-
-        var snapshot = new Snapshot
-        {
-            HasRewindableKey = hasRewindableKey
-        };
-        history.Capture(snapshot);
-    }
-
-    public void StepBackward()
-    {
-        var snapshot = CreateSnapshot();
-        if (history == null || !history.Restore(stepBackward: true, ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        var snapshot = CreateSnapshot();
-        if (history == null || !history.Restore(stepBackward: false, ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    private void ApplySnapshot(in Snapshot snapshot)
-    {
-        hasRewindableKey = hasIgnoreTimeRewindKey ? false : snapshot.HasRewindableKey;
+        // Normal derived sync also runs while gameplay input is paused.
         ApplyVisuals();
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-    }
-
-    public void OnRewindEnd()
-    {
     }
 
     private void ResolveHeldKeyVisual()
@@ -177,19 +100,22 @@ public sealed class PlayerKeyState : MonoBehaviour, IRewindable
         heldKeyVisual.SetVisible(HasKey);
     }
 
-    private Snapshot CreateSnapshot() => new() { HasRewindableKey = hasRewindableKey };
-
-    private void EnsureHistory()
+    public void SynchronizeRewindDerivedState()
     {
-        if (history != null)
+        ApplyVisuals();
+    }
+
+    private void EnsureCentralizedRewindEntity()
+    {
+        rewindEntity = rewindEntity != null ? rewindEntity : GetComponent<RewindEntity>();
+        if (rewindEntity == null)
         {
-            return;
+            rewindEntity = gameObject.AddComponent<RewindEntity>();
         }
 
-        var manager = TimeRewindManager.Instance;
-        if (manager != null)
+        if (TimeRewindManager.Instance != null)
         {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
+            TimeRewindManager.Instance.RegisterEntity(rewindEntity);
         }
     }
 }

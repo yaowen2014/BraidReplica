@@ -4,7 +4,8 @@ using UnityEngine.InputSystem;
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Collider2D))]
 [SelectionBase]
-public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
+[RewindState("game.lever-switch/v1")]
+public sealed partial class LeverSwitch2D : MonoBehaviour, IRewindPostRestore
 {
     private const float LeftTiltAngle = 38f;
     private const float RightTiltAngle = -38f;
@@ -21,26 +22,6 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         OneShot = 1
     }
 
-    private struct Snapshot
-    {
-        public LeverDirection CurrentDirection;
-        public bool HasBeenUsed;
-    }
-
-    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
-    {
-        public string CodecId => "lever-switch/v1";
-        public int Version => 1;
-        public int KeyframeInterval => 300;
-        public bool StatesEqual(in Snapshot a, in Snapshot b) => a.CurrentDirection == b.CurrentDirection && a.HasBeenUsed == b.HasBeenUsed;
-        public void WriteKeyframe(in Snapshot a, in Snapshot b, RewindStateWriter w) { Write(in a, w); Write(in b, w); }
-        public void WriteDifference(in Snapshot a, in Snapshot b, RewindStateWriter w) => WriteKeyframe(in a, in b, w);
-        public void ApplyKeyframe(ref Snapshot s, ref RewindStateReader r, bool forward) { var a = Read(ref r); var b = Read(ref r); s = forward ? b : a; }
-        public void ApplyDifference(ref Snapshot s, ref RewindStateReader r, bool forward) => ApplyKeyframe(ref s, ref r, forward);
-        private static void Write(in Snapshot s, RewindStateWriter w) { w.WriteInt32((int)s.CurrentDirection); w.WriteBool(s.HasBeenUsed); }
-        private static Snapshot Read(ref RewindStateReader r) => new() { CurrentDirection = (LeverDirection)r.ReadInt32(), HasBeenUsed = r.ReadBool() };
-    }
-
     private const Key InteractionKey = Key.W;
 
     [SerializeField] private LeverDirection defaultDirection = LeverDirection.Left;
@@ -54,13 +35,12 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
     [SerializeField] private Transform unusedHandlePivot;
     [SerializeField] private Transform usedHandlePivot;
 
-    private RewindStateTimeline<Snapshot> history;
+    private RewindEntity rewindEntity;
     private Collider2D triggerCollider;
     private PlayerController overlappingPlayer;
-    private LeverDirection currentDirection;
-    private bool hasBeenUsed;
+    [RewindField] private LeverDirection currentDirection;
+    [RewindField] private bool hasBeenUsed;
     private bool missingPlatformLogged;
-    private bool registeredWithManager;
 
     public LeverDirection CurrentDirection => currentDirection;
     public InteractionMode Mode => interactionMode;
@@ -69,7 +49,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 
     private void Awake()
     {
-        TryInitializeRewind();
+        EnsureCentralizedRewindEntity();
         ResolveVisualReferences();
         ResolveAudioSource();
         triggerCollider = GetComponent<Collider2D>();
@@ -86,7 +66,7 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 
     private void OnEnable()
     {
-        TryInitializeRewind();
+        EnsureCentralizedRewindEntity();
         ResolveVisualReferences();
         ResolveAudioSource();
         currentDirection = defaultDirection;
@@ -97,17 +77,14 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
 
     private void OnDisable()
     {
-        if (registeredWithManager && TimeRewindManager.Instance != null)
-        {
-            TimeRewindManager.Instance.Unregister(this);
-        }
-
-        registeredWithManager = false;
     }
 
     private void Update()
     {
-        TryInitializeRewind();
+        // Visual state is derived from the two authoritative fields and must
+        // remain valid on a restore frame even while normal interaction is
+        // paused by the time controller.
+        ApplyVisualState();
         if (overlappingPlayer == null)
         {
             return;
@@ -255,6 +232,11 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         }
     }
 
+    public void SynchronizeRewindDerivedState()
+    {
+        ApplyVisualState();
+    }
+
     private void ResolveVisualReferences()
     {
         ResolveHandlePivot();
@@ -353,85 +335,18 @@ public sealed class LeverSwitch2D : MonoBehaviour, IRewindable
         IgnoreTimeRewindInheritanceUtility.ApplyForLeverSwitch(this);
     }
 
-    public void CaptureSnapshot()
+    private void EnsureCentralizedRewindEntity()
     {
-        TryInitializeRewind();
-        if (history == null)
+        rewindEntity = rewindEntity != null ? rewindEntity : GetComponent<RewindEntity>();
+        if (rewindEntity == null)
         {
-            return;
-        }
-
-        history.Capture(CreateSnapshot());
-    }
-
-    public void StepBackward()
-    {
-        var snapshot = CreateSnapshot();
-        if (history == null || !history.Restore(true, ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void StepForward()
-    {
-        var snapshot = CreateSnapshot();
-        if (history == null || !history.Restore(false, ref snapshot))
-        {
-            return;
-        }
-
-        ApplySnapshot(snapshot);
-    }
-
-    public void OnRewindStart()
-    {
-        history?.BeginRestore(TimeRewindManager.Instance != null ? TimeRewindManager.Instance.CurrentTimelineFrameId : -1);
-    }
-
-    public void OnRewindEnd()
-    {
-    }
-
-    private void ApplySnapshot(in Snapshot snapshot)
-    {
-        currentDirection = snapshot.CurrentDirection;
-        hasBeenUsed = snapshot.HasBeenUsed;
-        ApplyVisualState();
-    }
-
-    private Snapshot CreateSnapshot() => new() { CurrentDirection = currentDirection, HasBeenUsed = hasBeenUsed };
-
-    private void EnsureBuffer()
-    {
-        if (history != null)
-        {
-            return;
+            rewindEntity = gameObject.AddComponent<RewindEntity>();
         }
 
         var manager = TimeRewindManager.Instance;
         if (manager != null)
         {
-            history = new RewindStateTimeline<Snapshot>(this, manager.HistoryStore, new SnapshotCodec());
+            manager.RegisterEntity(rewindEntity);
         }
-    }
-
-    private void TryInitializeRewind()
-    {
-        var manager = TimeRewindManager.Instance;
-        if (manager == null)
-        {
-            return;
-        }
-
-        if (!registeredWithManager)
-        {
-            manager.Register(this);
-            registeredWithManager = true;
-        }
-
-        EnsureBuffer();
     }
 }

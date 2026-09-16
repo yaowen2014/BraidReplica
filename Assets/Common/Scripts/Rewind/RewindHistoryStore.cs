@@ -154,6 +154,7 @@ public sealed class RewindHistoryStore
     private readonly List<StateRecord> stateRecords = new();
     private readonly List<PayloadPage> payloadPages = new();
     private readonly Stack<PayloadPage> payloadPagePool = new();
+    private readonly RewindGlobalTimeline globalTimeline = new();
     private long nextObjectId = 1;
     private long retainedPayloadBytes;
     private long reservedPayloadBytes;
@@ -170,6 +171,20 @@ public sealed class RewindHistoryStore
     public int LifecycleEventCount => lifecycleEvents.Count;
     public int StateRecordCount => stateRecords.Count;
     public Statistics CurrentStatistics => new(this);
+    /// <summary>
+    /// New entity-level timeline used during the staged migration. The legacy
+    /// component record APIs above remain available until all channels move.
+    /// </summary>
+    public RewindGlobalTimeline GlobalTimeline => globalTimeline;
+
+    /// <summary>
+    /// Read-only diagnostic access to one global frame. The returned data is
+    /// detached from this store and is safe for debugger UI consumption.
+    /// </summary>
+    public bool TryInspectGlobalFrame(long frameId, out RewindFrameInspection inspection)
+    {
+        return globalTimeline.TryInspectFrame(frameId, out inspection);
+    }
 
     public void BeginCaptureFrame(long frameId)
     {
@@ -389,6 +404,8 @@ public sealed class RewindHistoryStore
 
     public void PruneBefore(long earliestFrameId)
     {
+        globalTimeline.PruneBefore(earliestFrameId);
+
         var lifecycleCount = CountBefore(lifecycleEvents, earliestFrameId);
         if (lifecycleCount > 0)
         {
@@ -414,6 +431,8 @@ public sealed class RewindHistoryStore
 
     public void DiscardAfter(long frameId)
     {
+        globalTimeline.DiscardAfter(frameId);
+
         var lifecycleCount = CountLifecycleAfter(frameId);
         if (lifecycleCount > 0)
         {

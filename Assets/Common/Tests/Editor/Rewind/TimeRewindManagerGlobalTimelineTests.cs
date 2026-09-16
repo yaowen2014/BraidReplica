@@ -1,0 +1,427 @@
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEngine;
+
+[TestFixture]
+public sealed class TimeRewindManagerGlobalTimelineTests
+{
+    [Test]
+    public void GlobalCaptureStartsNewKeyframeSegmentsAtTheConfiguredFrameInterval()
+    {
+        var managerObject = new GameObject("Global Timeline Manager Test");
+        var entityObject = new GameObject("Global Timeline Entity Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var entity = entityObject.AddComponent<RewindEntity>();
+            entityObject.AddComponent<RewindTransformStateChannel>();
+            manager.RegisterEntity(entity);
+            SetPrivateField(manager, "keyframeIntervalFrames", 2);
+
+            entityObject.transform.localPosition = new Vector3(10f, 0f, 0f);
+            CaptureGlobalFrame(manager, 10);
+            entityObject.transform.localPosition = new Vector3(11f, 0f, 0f);
+            CaptureGlobalFrame(manager, 11);
+            entityObject.transform.localPosition = new Vector3(12f, 0f, 0f);
+            CaptureGlobalFrame(manager, 12);
+
+            var timeline = manager.HistoryStore.GlobalTimeline;
+            Assert.That(timeline.SegmentCount, Is.EqualTo(2));
+            Assert.That(timeline.NewestKeyframeFrameId, Is.EqualTo(12));
+            Assert.That(timeline.TryResolveFrame(11, out var beforeSecondKeyframe), Is.True);
+            Assert.That(beforeSecondKeyframe.KeyframeFrameId, Is.EqualTo(10));
+            Assert.That(ReadLocalPositionX(beforeSecondKeyframe.Entities[0]), Is.EqualTo(11f));
+            Assert.That(timeline.TryResolveFrame(12, out var secondKeyframe), Is.True);
+            Assert.That(secondKeyframe.KeyframeFrameId, Is.EqualTo(12));
+            Assert.That(ReadLocalPositionX(secondKeyframe.Entities[0]), Is.EqualTo(12f));
+        }
+        finally
+        {
+            Object.DestroyImmediate(entityObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void GlobalCaptureExcludesEntitiesMarkedToIgnoreTimeRewind()
+    {
+        var managerObject = new GameObject("Ignored Global Timeline Manager Test");
+        var ignoredObject = new GameObject("Ignored Global Timeline Entity Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var entity = ignoredObject.AddComponent<RewindEntity>();
+            ignoredObject.AddComponent<IgnoreTimeRewind>();
+            ignoredObject.AddComponent<RewindTransformStateChannel>();
+            manager.RegisterEntity(entity);
+
+            CaptureGlobalFrame(manager, 10);
+
+            Assert.That(manager.HistoryStore.GlobalTimeline.SegmentCount, Is.EqualTo(0));
+        }
+        finally
+        {
+            Object.DestroyImmediate(ignoredObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void GlobalDifferenceCaptureDoesNotCreateIgnoredEntities()
+    {
+        var managerObject = new GameObject("Ignored Difference Manager Test");
+        var trackedObject = new GameObject("Tracked Difference Entity Test");
+        var ignoredObject = new GameObject("Ignored Difference Entity Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var trackedEntity = trackedObject.AddComponent<RewindEntity>();
+            trackedObject.AddComponent<RewindTransformStateChannel>();
+            manager.RegisterEntity(trackedEntity);
+            CaptureGlobalFrame(manager, 10);
+
+            var ignoredEntity = ignoredObject.AddComponent<RewindEntity>();
+            ignoredObject.AddComponent<IgnoreTimeRewind>();
+            ignoredObject.AddComponent<RewindTransformStateChannel>();
+            manager.RegisterEntity(ignoredEntity);
+            CaptureGlobalFrame(manager, 11);
+
+            Assert.That(manager.HistoryStore.GlobalTimeline.TryResolveFrame(11, out var resolvedFrame), Is.True);
+            Assert.That(resolvedFrame.Entities.Any(entity => entity.EntityId == ignoredEntity.EntityId), Is.False);
+            Assert.That(resolvedFrame.Entities.Any(entity => entity.EntityId == trackedEntity.EntityId), Is.True);
+        }
+        finally
+        {
+            Object.DestroyImmediate(ignoredObject);
+            Object.DestroyImmediate(trackedObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void ManagerRestoreUsesTheTargetGlobalFrameAndRunsDerivedSyncAfterChannels()
+    {
+        var managerObject = new GameObject("Global Direct Restore Manager Test");
+        var entityObject = new GameObject("Global Direct Restore Entity Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var entity = entityObject.AddComponent<RewindEntity>();
+            entityObject.AddComponent<RewindTransformStateChannel>();
+            var probe = entityObject.AddComponent<DirectRestoreProbe>();
+            manager.RegisterEntity(entity);
+
+            entityObject.transform.localPosition = new Vector3(10f, 0f, 0f);
+            probe.Value = 10;
+            CaptureGlobalFrame(manager, 10);
+
+            entityObject.transform.localPosition = new Vector3(11f, 0f, 0f);
+            probe.Value = 11;
+            CaptureGlobalFrame(manager, 11);
+
+            entityObject.transform.localPosition = new Vector3(99f, 0f, 0f);
+            probe.Value = 99;
+            RestoreGlobalFrame(manager, 11);
+
+            Assert.That(entityObject.transform.localPosition.x, Is.EqualTo(11f));
+            Assert.That(probe.Value, Is.EqualTo(11));
+            Assert.That(probe.DerivedValue, Is.EqualTo(22));
+        }
+        finally
+        {
+            Object.DestroyImmediate(entityObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void ManagerInspectionRejectsFramesDiscardedByANewTimelineBranch()
+    {
+        var managerObject = new GameObject("Global Branch Inspection Manager Test");
+        var entityObject = new GameObject("Global Branch Inspection Entity Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var entity = entityObject.AddComponent<RewindEntity>();
+            entityObject.AddComponent<RewindTransformStateChannel>();
+            manager.RegisterEntity(entity);
+
+            entityObject.transform.localPosition = new Vector3(10f, 0f, 0f);
+            CaptureTimelineFixedFrame(manager);
+            var originalFrameId = manager.CurrentTimelineFrameId;
+            entityObject.transform.localPosition = new Vector3(11f, 0f, 0f);
+            CaptureTimelineFixedFrame(manager);
+            var discardedFrameId = manager.CurrentTimelineFrameId;
+
+            Assert.That(manager.TryRestoreGlobalFrame(originalFrameId), Is.True);
+            manager.SetRewinding(false);
+            entityObject.transform.localPosition = new Vector3(12f, 0f, 0f);
+            CaptureTimelineFixedFrame(manager);
+
+            Assert.That(manager.TryInspectGlobalFrame(originalFrameId, out _), Is.True);
+            Assert.That(manager.TryInspectGlobalFrame(discardedFrameId, out _), Is.False);
+        }
+        finally
+        {
+            Object.DestroyImmediate(entityObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void ProjectileCannonVerticalSliceDoesNotRetainTheLegacyParticipantContract()
+    {
+        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(ProjectileCannonSpawner)), Is.False);
+        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(CannonProjectile)), Is.False);
+        Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(ProjectileCannonSpawner)), Is.True);
+        Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(CannonProjectile)), Is.True);
+    }
+
+    [Test]
+    public void CannonSpawnerUsesTheCentralizedGeneratorContract()
+    {
+        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(CannonSpawner)), Is.False);
+        Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(CannonSpawner)), Is.True);
+        Assert.That(typeof(IRewindEntityFactory).IsAssignableFrom(typeof(CannonSpawner)), Is.True);
+        Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(CannonSpawner)), Is.True);
+    }
+
+    [Test]
+    public void EnemyPatrolUsesCentralizedStateAndBoundaryContracts()
+    {
+        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(EnemyPatrol)), Is.False);
+        Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(EnemyPatrol)), Is.True);
+        Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(EnemyPatrol)), Is.True);
+        Assert.That(typeof(IRewindTimeControlListener).IsAssignableFrom(typeof(EnemyPatrol)), Is.True);
+    }
+
+    [Test]
+    public void EnvironmentAndDoorParticipantsUseCentralizedStateContracts()
+    {
+        var timeControlledTypes = new[]
+        {
+            typeof(SolidMovingPlatform),
+            typeof(CloudPlatform)
+        };
+
+        for (var i = 0; i < timeControlledTypes.Length; i++)
+        {
+            Assert.That(typeof(IRewindable).IsAssignableFrom(timeControlledTypes[i]), Is.False);
+            Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(timeControlledTypes[i]), Is.True);
+            Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(timeControlledTypes[i]), Is.True);
+            Assert.That(typeof(IRewindTimeControlListener).IsAssignableFrom(timeControlledTypes[i]), Is.True);
+        }
+
+        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(EnemyClearUnlockDoor)), Is.False);
+        Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(EnemyClearUnlockDoor)), Is.True);
+        Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(EnemyClearUnlockDoor)), Is.True);
+    }
+
+    [Test]
+    public void CloudPlatformCannonUsesTheCentralizedFactoryAndBoundaryContracts()
+    {
+        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(CloudPlatformCannonSpawner)), Is.False);
+        Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(CloudPlatformCannonSpawner)), Is.True);
+        Assert.That(typeof(IRewindEntityFactory).IsAssignableFrom(typeof(CloudPlatformCannonSpawner)), Is.True);
+        Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(CloudPlatformCannonSpawner)), Is.True);
+        Assert.That(typeof(IRewindTimeControlListener).IsAssignableFrom(typeof(CloudPlatformCannonSpawner)), Is.True);
+    }
+
+    [Test]
+    public void PresentationParticipantsUseCentralizedStateContracts()
+    {
+        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(ParallaxLayer)), Is.False);
+        Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(ParallaxLayer)), Is.True);
+
+        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(BackgroundMusicRewindPlayer)), Is.False);
+        Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(BackgroundMusicRewindPlayer)), Is.True);
+        Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(BackgroundMusicRewindPlayer)), Is.True);
+        Assert.That(typeof(IRewindTimeControlListener).IsAssignableFrom(typeof(BackgroundMusicRewindPlayer)), Is.True);
+    }
+
+    [Test]
+    public void CloudPlatformVisualUsesCentralizedVariableLengthState()
+    {
+        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(CloudPlatformV2Visual)), Is.False);
+        Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(CloudPlatformV2Visual)), Is.True);
+        Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(CloudPlatformV2Visual)), Is.True);
+        Assert.That(typeof(IRewindTimeControlListener).IsAssignableFrom(typeof(CloudPlatformV2Visual)), Is.True);
+    }
+
+    [Test]
+    public void CloudPlatformVisualRestoresItsPresentationChannelFromTheGlobalFrame()
+    {
+        var managerObject = new GameObject("Cloud Visual Timeline Manager Test");
+        var visualObject = new GameObject("Cloud Visual Timeline Entity Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var entity = visualObject.AddComponent<RewindEntity>();
+            visualObject.AddComponent<RewindTransformStateChannel>();
+            var visual = visualObject.AddComponent<CloudPlatformV2Visual>();
+            manager.RegisterEntity(entity);
+
+            visual.SetFacing(CloudPlatformV2Visual.Facing.Left);
+            CaptureGlobalFrame(manager, 10);
+            visual.SetFacing(CloudPlatformV2Visual.Facing.Right);
+            RestoreGlobalFrame(manager, 10);
+
+            Assert.That(visual.CurrentFacing, Is.EqualTo(CloudPlatformV2Visual.Facing.Left));
+        }
+        finally
+        {
+            Object.DestroyImmediate(visualObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void KC062GeneratedSceneAssetExists()
+    {
+        const string scenePath = "Assets/KnowledgeChecks/Checks/KC062_TimeRewindAuthoritativeWorldState/Scenes/KC062_TimeRewindAuthoritativeWorldState.unity";
+        Assert.That(UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEditor.SceneAsset>(scenePath), Is.Not.Null,
+            "Build KC062 with Tools/KC062/Build Authoritative World State Scene before running this validation.");
+    }
+
+    [Test]
+    public void ManagerNotifiesCentralizedTimeControlListenersWithoutRegisteringLegacyParticipants()
+    {
+        var managerObject = new GameObject("Global Time Control Manager Test");
+        var entityObject = new GameObject("Global Time Control Entity Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var entity = entityObject.AddComponent<RewindEntity>();
+            var probe = entityObject.AddComponent<TimeControlProbe>();
+            manager.RegisterEntity(entity);
+
+            manager.SetRewinding(true);
+            manager.SetRewinding(false);
+
+            Assert.That(probe.StartCount, Is.EqualTo(1));
+            Assert.That(probe.EndCount, Is.EqualTo(1));
+        }
+        finally
+        {
+            Object.DestroyImmediate(entityObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void DeclarativeBusinessChannelsProvidePostRestoreDerivedSynchronization()
+    {
+        var declarativeTypes = new[]
+        {
+            typeof(PlayerController),
+            typeof(AmbushRabbitEnemy),
+            typeof(PipePlantEnemy),
+            typeof(EnemyKeyState),
+            typeof(PlayerKeyState),
+            typeof(KeyPickup),
+            typeof(KeyDoor),
+            typeof(UsedKeyDrop),
+            typeof(LeverSwitch2D)
+        };
+
+        for (var i = 0; i < declarativeTypes.Length; i++)
+        {
+            Assert.That(
+                typeof(IRewindPostRestore).IsAssignableFrom(declarativeTypes[i]),
+                Is.True,
+                $"{declarativeTypes[i].Name} must rebuild derived state after global restore.");
+        }
+    }
+
+    private static void CaptureGlobalFrame(TimeRewindManager manager, long frameId)
+    {
+        var method = typeof(TimeRewindManager).GetMethod(
+            "CaptureGlobalStateFrame",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null, "Missing global state capture method.");
+        method.Invoke(manager, new object[] { frameId });
+    }
+
+    private static void CaptureTimelineFixedFrame(TimeRewindManager manager)
+    {
+        var method = typeof(TimeRewindManager).GetMethod(
+            "FixedUpdate",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null, "Missing timeline capture method.");
+        method.Invoke(manager, null);
+    }
+
+    private static void RestoreGlobalFrame(TimeRewindManager manager, long frameId)
+    {
+        var method = typeof(TimeRewindManager).GetMethod(
+            "RestoreTimelineFrame",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null, "Missing global restore method.");
+        method.Invoke(manager, new object[] { frameId, false });
+    }
+
+    private static void SetPrivateField(TimeRewindManager manager, string fieldName, object value)
+    {
+        var field = typeof(TimeRewindManager).GetField(fieldName, BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(field, Is.Not.Null, $"Missing field '{fieldName}'.");
+        field.SetValue(manager, value);
+    }
+
+    private static float ReadLocalPositionX(RewindResolvedEntityState state)
+    {
+        for (var i = 0; i < state.Channels.Count; i++)
+        {
+            if (state.Channels[i].ChannelId != "unity.transform/v1")
+            {
+                continue;
+            }
+
+            var reader = new RewindStateReader(new System.ArraySegment<byte>(state.Channels[i].Payload));
+            return reader.ReadVector3().x;
+        }
+
+        Assert.Fail("The resolved entity has no transform channel.");
+        return 0f;
+    }
+
+    private sealed class DirectRestoreProbe : MonoBehaviour, IRewindEntityStateChannel, IRewindPostRestore
+    {
+        public int Value;
+        public int DerivedValue;
+
+        public string ChannelId => "test.direct-restore-probe/v1";
+        public int Version => 1;
+
+        public void WriteFullState(RewindStateWriter writer)
+        {
+            writer.WriteInt32(Value);
+        }
+
+        public void ApplyFullState(ref RewindStateReader reader)
+        {
+            Value = reader.ReadInt32();
+        }
+
+        public void SynchronizeRewindDerivedState()
+        {
+            DerivedValue = Value * 2;
+        }
+    }
+
+    private sealed class TimeControlProbe : MonoBehaviour, IRewindTimeControlListener
+    {
+        public int StartCount;
+        public int EndCount;
+
+        public void OnRewindTimeControlStarted()
+        {
+            StartCount++;
+        }
+
+        public void OnRewindTimeControlEnded()
+        {
+            EndCount++;
+        }
+    }
+}
