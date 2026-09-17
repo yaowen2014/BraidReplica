@@ -61,10 +61,6 @@ public sealed class TimeRewindManager : MonoBehaviour
     [SerializeField, Min(0f)] private float playerRewindMovementEpsilon = 0.0001f;
     [SerializeField, Min(1)] private int keyframeIntervalFrames = 120;
 
-    private readonly List<IRewindable> rewindables = new();
-    private readonly HashSet<IRewindable> timeControlledRewindables = new();
-    private readonly List<IRewindable> rewindablesToStartTimeControl = new();
-    private readonly List<IRewindable> rewindablesToEndTimeControl = new();
     private readonly List<long> timelineFrameIds = new();
     private readonly RewindHistoryStore historyStore = new();
     private readonly RewindEntityRegistry entityRegistry = new();
@@ -163,7 +159,7 @@ public sealed class TimeRewindManager : MonoBehaviour
 
         SetRewinding(true);
         currentTimelineFrameIndex = targetFrameIndex;
-        RestoreTimelineFrame(frameId, stepBackward: true);
+        RestoreTimelineFrame(frameId);
         return true;
     }
     public bool ShouldAdvanceWorldSimulation(Component component)
@@ -205,31 +201,8 @@ public sealed class TimeRewindManager : MonoBehaviour
         RegisterSceneEntities();
     }
 
-    public void Register(IRewindable rewindable)
-    {
-        if (rewindable == null || rewindables.Contains(rewindable))
-        {
-            return;
-        }
-
-        rewindables.Add(rewindable);
-        historyStore.Register(rewindable, nextTimelineFrameId);
-        if (isRewinding)
-        {
-            UpdateRewindableTimeControlState(rewindable);
-        }
-    }
-
-    public void Unregister(IRewindable rewindable)
-    {
-        rewindables.Remove(rewindable);
-        timeControlledRewindables.Remove(rewindable);
-        historyStore.Unregister(rewindable, nextTimelineFrameId);
-    }
-
     /// <summary>
-    /// Registers a logical GameObject identity for the new global rewind model.
-    /// The legacy IRewindable path remains active until state channels migrate.
+    /// Registers a logical GameObject identity for the centralized rewind model.
     /// </summary>
     public long RegisterEntity(RewindEntity entity)
     {
@@ -285,13 +258,11 @@ public sealed class TimeRewindManager : MonoBehaviour
 
         if (isRewinding)
         {
-            SynchronizeRewindableTimeControlStates();
             SetGlobalRigidbodyTimeControlState(true);
             NotifyGlobalTimeControlListeners(started: true);
         }
         else
         {
-            EndTimeControlForRewindables();
             SetGlobalRigidbodyTimeControlState(false);
             NotifyGlobalTimeControlListeners(started: false);
             rewindToImmuneCollisionPairs.Clear();
@@ -348,16 +319,6 @@ public sealed class TimeRewindManager : MonoBehaviour
         RewindTimelineFrameContext.BeginCapture(frameId);
         historyStore.BeginCaptureFrame(frameId);
 
-        for (var i = 0; i < rewindables.Count; i++)
-        {
-            if (ShouldAlwaysIgnore(rewindables[i]))
-            {
-                continue;
-            }
-
-            rewindables[i].CaptureSnapshot();
-        }
-
         CaptureGlobalStateFrame(frameId);
 
         timelineFrameIds.Add(frameId);
@@ -386,8 +347,6 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     private void ApplyTimeControlStep()
     {
-        SynchronizeRewindableTimeControlStates();
-
         var playerMovedDuringStep = false;
         var checkedPlayerPosition = TryGetPlayerPosition(out _);
 
@@ -413,7 +372,6 @@ public sealed class TimeRewindManager : MonoBehaviour
                 currentTimelineFrameIndex--;
                 RestoreTimelineFrameAndCheckPlayerMovement(
                     timelineFrameIds[currentTimelineFrameIndex],
-                    stepBackward: true,
                     ref checkedPlayerPosition,
                     ref playerMovedDuringStep);
                 continue;
@@ -428,7 +386,6 @@ public sealed class TimeRewindManager : MonoBehaviour
             currentTimelineFrameIndex++;
             RestoreTimelineFrameAndCheckPlayerMovement(
                 timelineFrameIds[currentTimelineFrameIndex],
-                stepBackward: false,
                 ref checkedPlayerPosition,
                 ref playerMovedDuringStep);
         }
@@ -438,12 +395,11 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     private void RestoreTimelineFrameAndCheckPlayerMovement(
         long frameId,
-        bool stepBackward,
         ref bool checkedPlayerPosition,
         ref bool playerMovedDuringStep)
     {
         var hasPlayerPositionBeforeRestore = TryGetPlayerPosition(out var playerPositionBeforeRestore);
-        RestoreTimelineFrame(frameId, stepBackward);
+        RestoreTimelineFrame(frameId);
         var hasPlayerPositionAfterRestore = TryGetPlayerPosition(out var playerPositionAfterRestore);
 
         checkedPlayerPosition |= hasPlayerPositionBeforeRestore && hasPlayerPositionAfterRestore;
@@ -522,14 +478,12 @@ public sealed class TimeRewindManager : MonoBehaviour
         return currentTimelineFrameIndex >= 0 && currentTimelineFrameIndex < timelineFrameIds.Count - 1;
     }
 
-    private void RestoreTimelineFrame(long frameId, bool stepBackward)
+    private void RestoreTimelineFrame(long frameId)
     {
         var restoreStartedAt = Time.realtimeSinceStartupAsDouble;
         RewindTimelineFrameContext.BeginRestore(frameId);
         RestoreGlobalEntityLifecycle(frameId);
-        RestoreTimelineFramePhase(stepBackward, structuralOnly: true);
         RestoreGlobalFrameworkChannels(frameId);
-        RestoreTimelineFramePhase(stepBackward, structuralOnly: false);
         ResolveGlobalEntityReferences();
         RebuildGlobalPhysicsIgnoreRelations();
         SynchronizeGlobalDerivedState();
@@ -537,39 +491,10 @@ public sealed class TimeRewindManager : MonoBehaviour
         historyStore.RecordRestoreDuration((Time.realtimeSinceStartupAsDouble - restoreStartedAt) * 1000d);
     }
 
-    private void RestoreTimelineFramePhase(bool stepBackward, bool structuralOnly)
-    {
-        for (var i = 0; i < rewindables.Count; i++)
-        {
-            var rewindable = rewindables[i];
-            if (!timeControlledRewindables.Contains(rewindable))
-            {
-                continue;
-            }
-
-            var isStructural = rewindable is IRewindRestorePriority priority && priority.RestorePriority < 0;
-            if (isStructural != structuralOnly)
-            {
-                continue;
-            }
-
-            if (stepBackward)
-            {
-                rewindable.StepBackward();
-            }
-            else
-            {
-                rewindable.StepForward();
-            }
-        }
-    }
-
     /// <summary>
     /// Captures opt-in RewindEntity state into a shared global frame record.
     /// Difference records deliberately contain absolute values for that exact
     /// frame; a restore therefore never replays an arbitrary delta chain.
-    /// Lifecycle materialization and generated business channels are added in
-    /// later migration phases, while the old IRewindable path stays active.
     /// </summary>
     private void CaptureGlobalStateFrame(long frameId)
     {
@@ -1331,48 +1256,9 @@ public sealed class TimeRewindManager : MonoBehaviour
         rectTransform.anchoredPosition = Vector2.zero;
     }
 
-    private void SynchronizeRewindableTimeControlStates()
-    {
-        rewindablesToStartTimeControl.Clear();
-        rewindablesToEndTimeControl.Clear();
-
-        for (var i = 0; i < rewindables.Count; i++)
-        {
-            var rewindable = rewindables[i];
-            if (rewindable == null)
-            {
-                continue;
-            }
-
-            var shouldBeTimeControlled = !ShouldIgnoreDuringTimeControl(rewindable);
-            var isTimeControlled = timeControlledRewindables.Contains(rewindable);
-            if (shouldBeTimeControlled == isTimeControlled)
-            {
-                continue;
-            }
-
-            (shouldBeTimeControlled ? rewindablesToStartTimeControl : rewindablesToEndTimeControl).Add(rewindable);
-        }
-
-        for (var i = 0; i < rewindablesToEndTimeControl.Count; i++)
-        {
-            var rewindable = rewindablesToEndTimeControl[i];
-            timeControlledRewindables.Remove(rewindable);
-            rewindable.OnRewindEnd();
-        }
-
-        for (var i = 0; i < rewindablesToStartTimeControl.Count; i++)
-        {
-            var rewindable = rewindablesToStartTimeControl[i];
-            timeControlledRewindables.Add(rewindable);
-            rewindable.OnRewindStart();
-        }
-    }
-
     /// <summary>
-    /// Global state channels do not implement IRewindable callbacks. Freeze
-    /// their bodies at the same rewind boundary as legacy participants so
-    /// physics cannot advance before the first restored frame is applied.
+    /// Freeze centralized rigidbody channels at the rewind boundary so physics
+    /// cannot advance before the first restored frame is applied.
     /// </summary>
     private void SetGlobalRigidbodyTimeControlState(bool shouldBeActive)
     {
@@ -1427,41 +1313,6 @@ public sealed class TimeRewindManager : MonoBehaviour
         }
     }
 
-    private void UpdateRewindableTimeControlState(IRewindable rewindable)
-    {
-        if (rewindable == null)
-        {
-            return;
-        }
-
-        if (ShouldIgnoreDuringTimeControl(rewindable))
-        {
-            return;
-        }
-
-        timeControlledRewindables.Add(rewindable);
-        rewindable.OnRewindStart();
-    }
-
-    private void EndTimeControlForRewindables()
-    {
-        for (var i = 0; i < rewindables.Count; i++)
-        {
-            var rewindable = rewindables[i];
-            if (rewindable != null && timeControlledRewindables.Remove(rewindable))
-            {
-                rewindable.OnRewindEnd();
-            }
-        }
-
-        timeControlledRewindables.Clear();
-    }
-
-    private bool ShouldIgnoreDuringTimeControl(IRewindable rewindable)
-    {
-        return rewindable is Component component && ShouldIgnoreDuringTimeControl(component);
-    }
-
     private bool ShouldIgnoreDuringTimeControl(Component component)
     {
         if (ShouldAlwaysIgnore(component))
@@ -1472,11 +1323,6 @@ public sealed class TimeRewindManager : MonoBehaviour
         EnsurePlayerReference();
         return player != null && component != null && component.gameObject == player.gameObject &&
                player.IsStandingOnRewindImmunitySupportSurface;
-    }
-
-    private static bool ShouldAlwaysIgnore(IRewindable rewindable)
-    {
-        return rewindable is Component component && ShouldAlwaysIgnore(component);
     }
 
     private static bool ShouldAlwaysIgnore(Component component)

@@ -2,8 +2,8 @@ using UnityEngine;
 
 /// <summary>
 /// A framework-owned state channel attached to the same GameObject as a
-/// RewindEntity. Business components will later use generated implementations
-/// of this contract instead of IRewindable step methods.
+/// RewindEntity. Business components provide generated implementations of this
+/// contract instead of owning component-local history.
 /// </summary>
 public interface IRewindEntityStateChannel
 {
@@ -66,6 +66,13 @@ public static class RewindFrameworkChannelBootstrap
             gameObject.AddComponent<RewindTransformStateChannel>();
         }
 
+        // Root Animator state belongs to the same logical entity as Transform.
+        // This keeps existing gameplay bootstrap calls sufficient after the
+        // The root owns Animator state; nested visual Animators never acquire
+        // an independent rewind identity.
+        EnsureRootAnimatorChannel(gameObject);
+        EnsureNestedAnimatorPlaybackControllers(gameObject, entity);
+
         Register(entity);
         return entity;
     }
@@ -98,6 +105,37 @@ public static class RewindFrameworkChannelBootstrap
     {
         var entity = gameObject.GetComponent<RewindEntity>();
         return entity != null ? entity : gameObject.AddComponent<RewindEntity>();
+    }
+
+    private static void EnsureRootAnimatorChannel(GameObject gameObject)
+    {
+        if (gameObject.GetComponent<Animator>() != null &&
+            gameObject.GetComponent<RewindAnimatorStateChannel>() == null)
+        {
+            gameObject.AddComponent<RewindAnimatorStateChannel>();
+        }
+    }
+
+    private static void EnsureNestedAnimatorPlaybackControllers(GameObject gameObject, RewindEntity ownerEntity)
+    {
+        var animators = gameObject.GetComponentsInChildren<Animator>(true);
+        for (var i = 0; i < animators.Length; i++)
+        {
+            var animator = animators[i];
+            if (animator == null || animator.gameObject == gameObject ||
+                animator.gameObject.GetComponent<RewindEntity>() != null)
+            {
+                continue;
+            }
+
+            var controller = animator.GetComponent<RewindNestedAnimatorPlaybackController>();
+            if (controller == null)
+            {
+                controller = animator.gameObject.AddComponent<RewindNestedAnimatorPlaybackController>();
+            }
+
+            controller.SetOwner(ownerEntity);
+        }
     }
 
     private static void Register(RewindEntity entity)

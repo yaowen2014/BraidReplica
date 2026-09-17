@@ -117,8 +117,8 @@ Transform:
   m_GameObject: {fileID: -2479139944906205277}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.081207514, y: 0.2704425, z: 0}
-  m_LocalScale: {x: 0.64475614, y: 0.64475614, z: 1}
+  m_LocalPosition: {x: 0.055144787, y: 0.15431654, z: 0}
+  m_LocalScale: {x: 0.5633101, y: 0.5633101, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: -267087531897168152}
@@ -208,8 +208,8 @@ Transform:
   m_GameObject: {fileID: -1468021619777612694}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.081207514, y: -0.23429412, z: 0}
-  m_LocalScale: {x: 0.64475614, y: 0.64475614, z: 1}
+  m_LocalPosition: {x: 0.055144787, y: -0.2187159, z: 0}
+  m_LocalScale: {x: 0.5633101, y: 0.5633101, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: -267087531897168152}
@@ -334,8 +334,8 @@ Transform:
   m_GameObject: {fileID: -1196956468770842846}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.081207514, y: 0.018074185, z: 0}
-  m_LocalScale: {x: 0.64475614, y: 0.78865093, z: 1}
+  m_LocalPosition: {x: 0.055144787, y: -0.03219968, z: 0}
+  m_LocalScale: {x: 0.5633101, y: 0.5828632, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: -267087531897168152}
@@ -480,12 +480,20 @@ PrefabInstance:
       value: KC039_TestPlayer
       objectReference: {fileID: 0}
     - target: {fileID: 8752710947321900002, guid: 28ad975765402ec469569e492161621b, type: 3}
+      propertyPath: m_Size.x
+      value: 0.36051846
+      objectReference: {fileID: 0}
+    - target: {fileID: 8752710947321900002, guid: 28ad975765402ec469569e492161621b, type: 3}
+      propertyPath: m_Size.y
+      value: 0.7335509
+      objectReference: {fileID: 0}
+    - target: {fileID: 8752710947321900002, guid: 28ad975765402ec469569e492161621b, type: 3}
       propertyPath: m_Offset.x
-      value: 0.081207514
+      value: 0.055144787
       objectReference: {fileID: 0}
     - target: {fileID: 8752710947321900002, guid: 28ad975765402ec469569e492161621b, type: 3}
       propertyPath: m_Offset.y
-      value: 0.018074185
+      value: -0.03219968
       objectReference: {fileID: 0}
     m_RemovedComponents:
     - {fileID: 1552884966264723166, guid: 28ad975765402ec469569e492161621b, type: 3}

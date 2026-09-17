@@ -38,35 +38,6 @@ public sealed partial class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindEnt
         Dead = 7
     }
 
-    private struct Snapshot
-    {
-        public Vector3 Position;
-        public Quaternion Rotation;
-        public Vector2 LinearVelocity;
-        public float AngularVelocity;
-        public float GravityScale;
-        public RigidbodyConstraints2D Constraints;
-        public State CurrentState;
-        public float StateElapsed;
-        public float AttackCooldownRemaining;
-        public float GroundedDecisionLockRemaining;
-        public FacingDirection FacingDirection;
-        public bool HasLeftGroundSinceJumpStart;
-        public int GroundJumpAnimationReplayVersion;
-        public bool ColliderEnabled;
-        public bool DetectionEnabled;
-        public bool SpriteVisible;
-        public bool Simulated;
-    }
-
-    private sealed class SnapshotCodec : IRewindStateCodec<Snapshot>
-    {
-        public string CodecId=>"ambush-rabbit-enemy/v1"; public int Version=>1; public int KeyframeInterval=>300;
-        public bool StatesEqual(in Snapshot a,in Snapshot b)=>a.Position==b.Position&&a.Rotation==b.Rotation&&a.LinearVelocity==b.LinearVelocity&&a.AngularVelocity==b.AngularVelocity&&a.GravityScale==b.GravityScale&&a.Constraints==b.Constraints&&a.CurrentState==b.CurrentState&&a.StateElapsed==b.StateElapsed&&a.AttackCooldownRemaining==b.AttackCooldownRemaining&&a.GroundedDecisionLockRemaining==b.GroundedDecisionLockRemaining&&a.FacingDirection==b.FacingDirection&&a.HasLeftGroundSinceJumpStart==b.HasLeftGroundSinceJumpStart&&a.GroundJumpAnimationReplayVersion==b.GroundJumpAnimationReplayVersion&&a.ColliderEnabled==b.ColliderEnabled&&a.DetectionEnabled==b.DetectionEnabled&&a.SpriteVisible==b.SpriteVisible&&a.Simulated==b.Simulated;
-        public void WriteKeyframe(in Snapshot a,in Snapshot b,RewindStateWriter w){Write(in a,w);Write(in b,w);} public void WriteDifference(in Snapshot a,in Snapshot b,RewindStateWriter w)=>WriteKeyframe(in a,in b,w); public void ApplyKeyframe(ref Snapshot s,ref RewindStateReader r,bool f){var a=Read(ref r);var b=Read(ref r);s=f?b:a;} public void ApplyDifference(ref Snapshot s,ref RewindStateReader r,bool f)=>ApplyKeyframe(ref s,ref r,f);
-        private static void Write(in Snapshot s,RewindStateWriter w){w.WriteVector3(s.Position);w.WriteQuaternion(s.Rotation);w.WriteVector2(s.LinearVelocity);w.WriteSingle(s.AngularVelocity);w.WriteSingle(s.GravityScale);w.WriteInt32((int)s.Constraints);w.WriteInt32((int)s.CurrentState);w.WriteSingle(s.StateElapsed);w.WriteSingle(s.AttackCooldownRemaining);w.WriteSingle(s.GroundedDecisionLockRemaining);w.WriteInt32((int)s.FacingDirection);w.WriteBool(s.HasLeftGroundSinceJumpStart);w.WriteInt32(s.GroundJumpAnimationReplayVersion);w.WriteBool(s.ColliderEnabled);w.WriteBool(s.DetectionEnabled);w.WriteBool(s.SpriteVisible);w.WriteBool(s.Simulated);} private static Snapshot Read(ref RewindStateReader r)=>new(){Position=r.ReadVector3(),Rotation=r.ReadQuaternion(),LinearVelocity=r.ReadVector2(),AngularVelocity=r.ReadSingle(),GravityScale=r.ReadSingle(),Constraints=(RigidbodyConstraints2D)r.ReadInt32(),CurrentState=(State)r.ReadInt32(),StateElapsed=r.ReadSingle(),AttackCooldownRemaining=r.ReadSingle(),GroundedDecisionLockRemaining=r.ReadSingle(),FacingDirection=(FacingDirection)r.ReadInt32(),HasLeftGroundSinceJumpStart=r.ReadBool(),GroundJumpAnimationReplayVersion=r.ReadInt32(),ColliderEnabled=r.ReadBool(),DetectionEnabled=r.ReadBool(),SpriteVisible=r.ReadBool(),Simulated=r.ReadBool()};
-    }
-
     [SerializeField, Min(0f)] private float detectionRadius = 2.4f;
     [SerializeField, Min(0.01f)] private float activateAnimationDuration = 0.65f;
     [SerializeField, Min(0f)] private float verticalDistanceThreshold = 1.5f;

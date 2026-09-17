@@ -15,6 +15,8 @@ public static class KC062TimeRewindAuthoritativeWorldStateBuilder
     private const string ProjectileCannonPrefabPath = "Assets/Common/Prefabs/Devices/ProjectileCannon.prefab";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
     private const string EnemyPrefabPath = "Assets/Common/Prefabs/Characters/PatrolEnemy.prefab";
+    private const string AmbushRabbitPrefabPath = "Assets/Common/Prefabs/Characters/AmbushRabbitEnemy.prefab";
+    private const string PipePlantPrefabPath = "Assets/Common/Prefabs/Environment/PipePlantEnemy.prefab";
     private const string KeyPrefabPath = "Assets/Common/Prefabs/Interactables/Key.prefab";
     private const string DoorPrefabPath = "Assets/Common/Prefabs/Interactables/Door.prefab";
     private const string ClearDoorPrefabPath = "Assets/Common/Prefabs/Interactables/EnemyClearUnlockDoor.prefab";
@@ -42,7 +44,7 @@ public static class KC062TimeRewindAuthoritativeWorldStateBuilder
         CreateGround();
         CreateCloudPlatform("CloudPlatform_Right", new Vector3(-2.5f, 0.5f, 0f), Vector2.right);
         CreateCloudPlatform("CloudPlatform_Left", new Vector3(2.5f, 1.5f, 0f), Vector2.left);
-        CreateLifecycleGenerator(CloudPlatformCannonPrefabPath, "Lifecycle_CloudPlatformCannon", new Vector3(-5.5f, -1.8f, 0f));
+        CreateLifecycleGenerator(CloudPlatformCannonPrefabPath, "Lifecycle_CloudPlatformCannon", new Vector3(-5.5f, -1.8f, 0f), ignoreTimeRewind: true);
         CreateLifecycleGenerator(ProjectileCannonPrefabPath, "Lifecycle_ProjectileCannon", new Vector3(5.5f, -1.8f, 0f));
         CreateRelationStation();
         CreatePresentationAndImmunityStation();
@@ -90,24 +92,45 @@ public static class KC062TimeRewindAuthoritativeWorldStateBuilder
             direction.x < 0f ? CloudPlatformV2Visual.Facing.Left : CloudPlatformV2Visual.Facing.Right);
     }
 
-    private static void CreateLifecycleGenerator(string prefabPath, string name, Vector3 position)
+    private static void CreateLifecycleGenerator(string prefabPath, string name, Vector3 position, bool ignoreTimeRewind = false)
     {
         var instance = InstantiateRequiredPrefab(prefabPath, name, position);
         if (instance.GetComponent<RewindEntity>() == null)
         {
             instance.AddComponent<RewindEntity>();
         }
+
+        if (ignoreTimeRewind)
+        {
+            instance.AddComponent<IgnoreTimeRewind>();
+        }
     }
 
     private static void CreateRelationStation()
     {
-        InstantiateRequiredPrefab(PlayerPrefabPath, "Player_RelationStation", new Vector3(-4.4f, -1.6f, 0f));
-        InstantiateRequiredPrefab(EnemyPrefabPath, "Enemy_KeyRelation", new Vector3(-0.8f, -1.5f, 0f));
-        InstantiateRequiredPrefab(KeyPrefabPath, "Key_Relation", new Vector3(-2.6f, -1.5f, 0f));
-        InstantiateRequiredPrefab(DoorPrefabPath, "KeyDoor_Relation", new Vector3(0.9f, -1.35f, 0f));
-        InstantiateRequiredPrefab(ClearDoorPrefabPath, "EnemyClearDoor_Relation", new Vector3(3.1f, -1.35f, 0f));
-        InstantiateRequiredPrefab(LeverPrefabPath, "Lever_Relation", new Vector3(1.9f, -1.65f, 0f));
-        InstantiateRequiredPrefab(MovingPlatformPrefabPath, "MovingPlatform_Relation", new Vector3(0f, 2.7f, 0f));
+        // Keep the player lane free of autonomous enemies.  The stations still
+        // coexist in one world, but the fixed-frame probe can now drive each
+        // interaction without an incidental enemy collision ending the run.
+        InstantiateRequiredPrefab(PlayerPrefabPath, "Player_RelationStation", new Vector3(-5.5f, -1.6f, 0f));
+        InstantiateRequiredPrefab(KeyPrefabPath, "Key_Relation", new Vector3(-4.2f, -1.5f, 0f));
+        InstantiateRequiredPrefab(DoorPrefabPath, "KeyDoor_Relation", new Vector3(-2.8f, -1.35f, 0f));
+        var lever = InstantiateRequiredPrefab(LeverPrefabPath, "Lever_Relation", new Vector3(-1.1f, -1.65f, 0f));
+        var platform = InstantiateRequiredPrefab(MovingPlatformPrefabPath, "MovingPlatform_Relation", new Vector3(0f, 2.7f, 0f));
+        var leverSwitch = lever.GetComponent<LeverSwitch2D>();
+        var movingPlatform = platform.GetComponent<SolidMovingPlatform>();
+        if (leverSwitch == null || movingPlatform == null)
+        {
+            throw new InvalidDataException("KC062 relation station requires a LeverSwitch2D and SolidMovingPlatform.");
+        }
+
+        var serializedLever = new SerializedObject(leverSwitch);
+        serializedLever.FindProperty("boundPlatform").objectReferenceValue = movingPlatform;
+        serializedLever.ApplyModifiedPropertiesWithoutUndo();
+
+        InstantiateRequiredPrefab(EnemyPrefabPath, "Enemy_KeyRelation", new Vector3(3.2f, -1.5f, 0f));
+        InstantiateRequiredPrefab(ClearDoorPrefabPath, "EnemyClearDoor_Relation", new Vector3(1.7f, -1.35f, 0f));
+        InstantiateRequiredPrefab(AmbushRabbitPrefabPath, "AmbushRabbit_RewindStation", new Vector3(4.7f, -1.5f, 0f));
+        InstantiateRequiredPrefab(PipePlantPrefabPath, "PipePlant_RewindStation", new Vector3(6.2f, -2.1f, 0f));
     }
 
     private static void CreatePresentationAndImmunityStation()

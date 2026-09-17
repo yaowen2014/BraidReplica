@@ -4,7 +4,7 @@ using UnityEngine.Serialization;
 using System.Collections.Generic;
 using System.Collections;
 
-[RequireComponent(typeof(Rigidbody2D), typeof(Collider2D), typeof(RewindableRigidbody2D))]
+[RequireComponent(typeof(Rigidbody2D), typeof(Collider2D))]
 [RewindState("game.player-controller/v1")]
 public sealed partial class PlayerController : MonoBehaviour, IRewindEntityReferenceResolver, IRewindPostRestore
 {

@@ -1,177 +1,131 @@
+using System.Linq;
 using NUnit.Framework;
 
 public sealed class RewindHistoryStoreTests
 {
     [Test]
-    public void StatePayloadsArePagedAndTheLatestPayloadCanBeRestored()
+    public void TargetDifferenceOverridesOnlyChangedChannelAndKeepsKeyframeBaseline()
     {
         var store = new RewindHistoryStore();
-        var rewindable = new StubRewindable();
-        var objectId = store.Register(rewindable, 1);
-        store.SetCodec(rewindable, "test.codec", 2);
+        store.GlobalTimeline.CaptureKeyframe(10, new[]
+        {
+            Snapshot(1, true, Channel("state/a", 1), Channel("state/b", 2))
+        });
+        store.GlobalTimeline.CaptureDifference(11, new[]
+        {
+            new RewindEntityDifference(1, new[] { Channel("state/a", 3) })
+        });
 
-        Assert.That(store.WriteState(rewindable, 1, RewindHistoryStore.StateRecordKind.Keyframe, new byte[] { 1, 2 }), Is.True);
-        Assert.That(store.WriteState(rewindable, 3, RewindHistoryStore.StateRecordKind.Difference, new byte[] { 3, 4, 5 }), Is.True);
+        Assert.That(store.GlobalTimeline.TryResolveFrame(11, out var resolved), Is.True);
+        var entity = resolved.Entities.Single();
+        Assert.That(PayloadValue(entity, "state/a"), Is.EqualTo(3));
+        Assert.That(PayloadValue(entity, "state/b"), Is.EqualTo(2));
+    }
 
-        Assert.That(store.TryGetLatestStateInfo(objectId, 2, out var firstInfo), Is.True);
-        Assert.That(firstInfo.Kind, Is.EqualTo(RewindHistoryStore.StateRecordKind.Keyframe));
-        Assert.That(store.TryCopyLatestPayload(objectId, 3, out var latestInfo, out var payload), Is.True);
-        Assert.That(latestInfo.CodecVersion, Is.EqualTo(2));
-        Assert.That(payload, Is.EqualTo(new byte[] { 3, 4, 5 }));
+    [Test]
+    public void LifecycleIntervalsResolveCreatedAndDestroyedEntityWithoutFrameReplay()
+    {
+        var store = new RewindHistoryStore();
+        store.GlobalTimeline.CaptureKeyframe(10, new[] { Snapshot(7, false, Channel("state", 1)) });
+        store.GlobalTimeline.CaptureDifference(12, null, new[]
+        {
+            new RewindEntityLifecycleChange(12, 7, RewindEntityLifecycleKind.Created)
+        });
+        store.GlobalTimeline.CaptureDifference(15, null, new[]
+        {
+            new RewindEntityLifecycleChange(15, 7, RewindEntityLifecycleKind.Destroyed)
+        });
+
+        Assert.That(ExistsAt(store, 11), Is.False);
+        Assert.That(ExistsAt(store, 12), Is.True);
+        Assert.That(ExistsAt(store, 14), Is.True);
+        Assert.That(ExistsAt(store, 15), Is.False);
+    }
+
+    [Test]
+    public void DiscardAfterRemovesFutureDifferenceAndLifecycleRecords()
+    {
+        var store = new RewindHistoryStore();
+        store.GlobalTimeline.CaptureKeyframe(10, new[] { Snapshot(1, true, Channel("state", 1)) });
+        store.GlobalTimeline.CaptureDifference(11, new[]
+        {
+            new RewindEntityDifference(1, new[] { Channel("state", 2) })
+        });
+        store.GlobalTimeline.CaptureDifference(12, null, new[]
+        {
+            new RewindEntityLifecycleChange(12, 1, RewindEntityLifecycleKind.Destroyed)
+        });
+
+        store.DiscardAfter(11);
+
+        Assert.That(store.GlobalTimeline.TryResolveFrame(11, out var retained), Is.True);
+        Assert.That(PayloadValue(retained.Entities.Single(), "state"), Is.EqualTo(2));
+        Assert.That(store.GlobalTimeline.TryResolveFrame(12, out var future), Is.True);
+        Assert.That(future.Entities.Single().IsExist, Is.True);
+    }
+
+    [Test]
+    public void PruningKeepsTheNearestRecoverableKeyframeSegment()
+    {
+        var store = new RewindHistoryStore();
+        store.GlobalTimeline.CaptureKeyframe(0, new[] { Snapshot(1, true, Channel("state", 0)) });
+        store.GlobalTimeline.CaptureKeyframe(10, new[] { Snapshot(1, true, Channel("state", 10)) });
+        store.GlobalTimeline.CaptureKeyframe(20, new[] { Snapshot(1, true, Channel("state", 20)) });
+
+        store.PruneBefore(15);
+
+        Assert.That(store.GlobalTimeline.OldestFrameId, Is.EqualTo(10));
+        Assert.That(store.GlobalTimeline.TryResolveFrame(9, out _), Is.False);
+        Assert.That(store.GlobalTimeline.TryResolveFrame(15, out var retained), Is.True);
+        Assert.That(PayloadValue(retained.Entities.Single(), "state"), Is.EqualTo(10));
+    }
+
+    [Test]
+    public void InspectionIsDetachedFromRetainedGlobalPayloads()
+    {
+        var store = new RewindHistoryStore();
+        store.GlobalTimeline.CaptureKeyframe(10, new[] { Snapshot(1, true, Channel("state", 4)) });
+
+        Assert.That(store.TryInspectGlobalFrame(10, out var inspection), Is.True);
+        inspection.Entities.Single().ResolvedChannels.Single().Payload[0] = 99;
+
+        Assert.That(store.GlobalTimeline.TryResolveFrame(10, out var resolved), Is.True);
+        Assert.That(PayloadValue(resolved.Entities.Single(), "state"), Is.EqualTo(4));
+    }
+
+    [Test]
+    public void StatisticsDescribeOnlyTheCentralizedGlobalTimeline()
+    {
+        var store = new RewindHistoryStore();
+        store.BeginCaptureFrame(10);
+        store.GlobalTimeline.CaptureKeyframe(10, new[] { Snapshot(1, true, Channel("state", 4)) });
+        store.RecordRestoreDuration(1.25d);
 
         var stats = store.CurrentStatistics;
-        Assert.That(stats.PayloadPageCount, Is.EqualTo(1));
-        Assert.That(stats.RetainedPayloadBytes, Is.EqualTo(5));
+        Assert.That(stats.GlobalSegmentCount, Is.EqualTo(1));
+        Assert.That(stats.OldestGlobalFrameId, Is.EqualTo(10));
+        Assert.That(stats.CapturedFrameCount, Is.EqualTo(1));
+        Assert.That(stats.RestoreCount, Is.EqualTo(1));
     }
 
-    [Test]
-    public void PruningAndFutureBranchDiscardReleaseStateRecords()
+    private static RewindEntitySnapshot Snapshot(long id, bool exists, params RewindChannelState[] channels)
     {
-        var store = new RewindHistoryStore();
-        var rewindable = new StubRewindable();
-        var objectId = store.Register(rewindable, 1);
-        store.WriteState(objectId, 1, RewindHistoryStore.StateRecordKind.Keyframe, new byte[] { 1 });
-        store.WriteState(objectId, 2, RewindHistoryStore.StateRecordKind.Difference, new byte[] { 2 });
-        store.WriteState(objectId, 3, RewindHistoryStore.StateRecordKind.Difference, new byte[] { 3 });
-
-        store.DiscardAfter(2);
-        Assert.That(store.StateRecordCount, Is.EqualTo(2));
-        Assert.That(store.TryCopyLatestPayload(objectId, 3, out _, out var branchPayload), Is.True);
-        Assert.That(branchPayload, Is.EqualTo(new byte[] { 2 }));
-
-        store.PruneBefore(2);
-        Assert.That(store.StateRecordCount, Is.EqualTo(1));
-        Assert.That(store.CurrentStatistics.RetainedPayloadBytes, Is.EqualTo(1));
-        Assert.That(store.CurrentStatistics.PrunedStateRecordCount, Is.EqualTo(1));
-        Assert.That(store.CurrentStatistics.DiscardedStateRecordCount, Is.EqualTo(1));
+        return new RewindEntitySnapshot(id, exists, null, default, channels);
     }
 
-    [Test]
-    public void UnregisteredParticipantMetadataLeavesWithItsHistoryWindow()
+    private static RewindChannelState Channel(string id, byte value)
     {
-        var store = new RewindHistoryStore();
-        var rewindable = new StubRewindable();
-        var objectId = store.Register(rewindable, 1);
-        store.Unregister(rewindable, 2);
-
-        store.PruneBefore(3);
-
-        Assert.That(store.TryGetParticipantInfo(objectId, out _), Is.False);
-        Assert.That(store.CurrentStatistics.RetainedParticipantCount, Is.EqualTo(0));
+        return new RewindChannelState(id, 1, new[] { value });
     }
 
-    [Test]
-    public void StateTimelineWritesKeyframesBidirectionalDifferencesAndMergedContinuousRuns()
+    private static bool ExistsAt(RewindHistoryStore store, long frameId)
     {
-        var store = new RewindHistoryStore();
-        var rewindable = new StubRewindable();
-        store.Register(rewindable, 1);
-        var timeline = new RewindStateTimeline<int>(rewindable, store, new IntCodec());
-
-        RewindTimelineFrameContext.BeginCapture(1);
-        timeline.Capture(1);
-        RewindTimelineFrameContext.BeginCapture(2);
-        timeline.Capture(1);
-        RewindTimelineFrameContext.BeginCapture(3);
-        timeline.Capture(4);
-
-        Assert.That(store.TryGetObjectId(rewindable, out var objectId), Is.True);
-        Assert.That(store.TryGetStatePayloadAt(objectId, 1, out var keyframe, out _), Is.True);
-        Assert.That(store.TryGetStatePayloadAt(objectId, 2, out var continuous, out _), Is.True);
-        Assert.That(store.TryGetStatePayloadAt(objectId, 3, out var difference, out _), Is.True);
-        Assert.That(keyframe.Kind, Is.EqualTo(RewindHistoryStore.StateRecordKind.Keyframe));
-        Assert.That(continuous.Kind, Is.EqualTo(RewindHistoryStore.StateRecordKind.Continuous));
-        Assert.That(difference.Kind, Is.EqualTo(RewindHistoryStore.StateRecordKind.Difference));
-
-        var state = 4;
-        timeline.BeginRestore(3);
-        RewindTimelineFrameContext.BeginRestore(2);
-        Assert.That(timeline.Restore(stepBackward: true, ref state), Is.True);
-        Assert.That(state, Is.EqualTo(1));
-        RewindTimelineFrameContext.BeginRestore(3);
-        Assert.That(timeline.Restore(stepBackward: false, ref state), Is.True);
-        Assert.That(state, Is.EqualTo(4));
+        Assert.That(store.GlobalTimeline.TryResolveFrame(frameId, out var frame), Is.True);
+        return frame.Entities.Single().IsExist;
     }
 
-    [Test]
-    public void DifferenceRestoreKeepsUnchangedFieldsFromTheHistoricalBaseline()
+    private static byte PayloadValue(RewindResolvedEntityState entity, string channelId)
     {
-        var store = new RewindHistoryStore();
-        var rewindable = new StubRewindable();
-        store.Register(rewindable, 1);
-        var timeline = new RewindStateTimeline<MotionState>(rewindable, store, new MotionStateCodec());
-
-        RewindTimelineFrameContext.BeginCapture(1);
-        timeline.Capture(new MotionState { Position = 0, Simulated = true });
-        RewindTimelineFrameContext.BeginCapture(2);
-        timeline.Capture(new MotionState { Position = 1, Simulated = true });
-
-        // OnRewindStart is allowed to pause the real rigidbody before the first
-        // difference is restored. The unchanged Simulated field must still be
-        // read from the historical frame, not from this transient value.
-        timeline.BeginRestore(2);
-        var pausedRuntimeState = new MotionState { Position = 1, Simulated = false };
-        RewindTimelineFrameContext.BeginRestore(1);
-        Assert.That(timeline.Restore(stepBackward: true, ref pausedRuntimeState), Is.True);
-        Assert.That(pausedRuntimeState.Position, Is.EqualTo(0));
-        Assert.That(pausedRuntimeState.Simulated, Is.True);
-    }
-
-    private sealed class IntCodec : IRewindStateCodec<int>
-    {
-        public string CodecId => "test.int/v1";
-        public int Version => 1;
-        public int KeyframeInterval => 10;
-        public bool StatesEqual(in int before, in int after) => before == after;
-        public void WriteKeyframe(in int before, in int after, RewindStateWriter writer) { writer.WriteInt32(before); writer.WriteInt32(after); }
-        public void WriteDifference(in int before, in int after, RewindStateWriter writer) { writer.WriteInt32(before); writer.WriteInt32(after); }
-        public void ApplyKeyframe(ref int state, ref RewindStateReader reader, bool forward) => state = ReadPair(ref reader, forward);
-        public void ApplyDifference(ref int state, ref RewindStateReader reader, bool forward) => state = ReadPair(ref reader, forward);
-        private static int ReadPair(ref RewindStateReader reader, bool forward) { var before = reader.ReadInt32(); var after = reader.ReadInt32(); return forward ? after : before; }
-    }
-
-    private struct MotionState
-    {
-        public int Position;
-        public bool Simulated;
-    }
-
-    private sealed class MotionStateCodec : IRewindStateCodec<MotionState>
-    {
-        private const byte PositionMask = 1;
-        private const byte SimulatedMask = 2;
-
-        public string CodecId => "test.motion/v1";
-        public int Version => 1;
-        public int KeyframeInterval => 10;
-        public bool StatesEqual(in MotionState before, in MotionState after) => before.Position == after.Position && before.Simulated == after.Simulated;
-        public void WriteKeyframe(in MotionState before, in MotionState after, RewindStateWriter writer) { WriteState(before, writer); WriteState(after, writer); }
-        public void WriteDifference(in MotionState before, in MotionState after, RewindStateWriter writer)
-        {
-            var mask = (byte)0;
-            if (before.Position != after.Position) mask |= PositionMask;
-            if (before.Simulated != after.Simulated) mask |= SimulatedMask;
-            writer.WriteByte(mask);
-            if ((mask & PositionMask) != 0) { writer.WriteInt32(before.Position); writer.WriteInt32(after.Position); }
-            if ((mask & SimulatedMask) != 0) { writer.WriteBool(before.Simulated); writer.WriteBool(after.Simulated); }
-        }
-        public void ApplyKeyframe(ref MotionState state, ref RewindStateReader reader, bool forward) { var before = ReadState(ref reader); var after = ReadState(ref reader); state = forward ? after : before; }
-        public void ApplyDifference(ref MotionState state, ref RewindStateReader reader, bool forward)
-        {
-            var mask = reader.ReadByte();
-            if ((mask & PositionMask) != 0) { var before = reader.ReadInt32(); var after = reader.ReadInt32(); state.Position = forward ? after : before; }
-            if ((mask & SimulatedMask) != 0) { var before = reader.ReadBool(); var after = reader.ReadBool(); state.Simulated = forward ? after : before; }
-        }
-        private static void WriteState(MotionState state, RewindStateWriter writer) { writer.WriteInt32(state.Position); writer.WriteBool(state.Simulated); }
-        private static MotionState ReadState(ref RewindStateReader reader) => new() { Position = reader.ReadInt32(), Simulated = reader.ReadBool() };
-    }
-
-    private sealed class StubRewindable : IRewindable
-    {
-        public void CaptureSnapshot() { }
-        public void StepBackward() { }
-        public void StepForward() { }
-        public void OnRewindStart() { }
-        public void OnRewindEnd() { }
+        return entity.Channels.Single(channel => channel.ChannelId == channelId).Payload[0];
     }
 }

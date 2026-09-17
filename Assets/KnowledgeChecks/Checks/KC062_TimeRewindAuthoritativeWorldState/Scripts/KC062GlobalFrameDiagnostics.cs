@@ -15,6 +15,13 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
     private readonly Dictionary<long, string> recordedFrameStates = new();
     private long recordedFrameId = -1;
     private long futureFrameId = -1;
+    private long postBaselineProjectileEntityId;
+    private GameObject postBaselineImmuneCloud;
+    private long selectedHistoryEntityId;
+    private Vector2 historyEntityListScroll;
+    private readonly List<Vector3> selectedHistoryTrace = new();
+    private long traceFrameId = long.MinValue;
+    private long traceEntityId;
     private Coroutine automatedScenario;
     private Coroutine branchVerification;
 
@@ -117,6 +124,15 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
     private IEnumerator RunAutomatedScenario()
     {
         manager.SetDeathFreezeActive(false);
+        if (!TryValidateStationCoverage())
+        {
+            automatedScenario = null;
+            yield break;
+        }
+
+        // Let Awake/OnEnable registration settle so the recorded baseline is a
+        // real centralized frame, rather than a scene-load partial frame.
+        yield return new WaitForFixedUpdate();
         RecordCurrentFrame();
         if (recordedFrameId < 0)
         {
@@ -124,11 +140,33 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
             yield break;
         }
 
-        for (var i = 0; i < 12; i++) yield return new WaitForFixedUpdate();
+        yield return RunStationStateTransitions();
+        if (Summary.StartsWith("FAIL", StringComparison.Ordinal))
+        {
+            automatedScenario = null;
+            yield break;
+        }
+
+        yield return WaitForLifecycleAndImmunityTransitions();
+        if (Summary.StartsWith("FAIL", StringComparison.Ordinal))
+        {
+            automatedScenario = null;
+            yield break;
+        }
+
         futureFrameId = manager.NextTimelineFrameId - 1;
         if (!manager.TryRestoreGlobalFrame(recordedFrameId))
         {
             Summary = $"FAIL: automated direct restore of frame {recordedFrameId} failed.";
+            automatedScenario = null;
+            yield break;
+        }
+
+        if (!WasPostBaselineProjectileRemoved() || postBaselineImmuneCloud == null ||
+            !postBaselineImmuneCloud.activeInHierarchy ||
+            postBaselineImmuneCloud.GetComponent<IgnoreTimeRewind>() == null)
+        {
+            Summary = "FAIL: KC062 restore did not preserve immune output and remove post-baseline rewindable output.";
             automatedScenario = null;
             yield break;
         }
@@ -144,9 +182,251 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
         yield return WaitForBranchedCapture();
         var discarded = !manager.TryInspectGlobalFrame(futureFrameId, out _);
         Summary = discarded
-            ? $"PASS: automated direct restore and branch truncation succeeded at frame {recordedFrameId}."
+            ? $"PASS: relations, lifecycle generation, immunity inheritance, direct restore, and branch truncation succeeded at frame {recordedFrameId}."
             : $"FAIL: automated branch retained future frame {futureFrameId}.";
         automatedScenario = null;
+    }
+
+    private IEnumerator RunStationStateTransitions()
+    {
+        var player = FindStation<PlayerController>("Player_RelationStation");
+        var key = FindStation<KeyPickup>("Key_Relation");
+        var keyDoor = FindStation<KeyDoor>("KeyDoor_Relation");
+        var lever = FindStation<LeverSwitch2D>("Lever_Relation");
+        var platform = FindStation<SolidMovingPlatform>("MovingPlatform_Relation");
+        var enemy = FindStation<EnemyPatrol>("Enemy_KeyRelation");
+        var clearDoor = FindStation<EnemyClearUnlockDoor>("EnemyClearDoor_Relation");
+        var playerKeyState = player != null ? player.GetComponent<PlayerKeyState>() : null;
+        if (player == null || key == null || keyDoor == null || lever == null || platform == null ||
+            enemy == null || clearDoor == null || playerKeyState == null)
+        {
+            Summary = "FAIL: KC062 relation station references could not be resolved.";
+            yield break;
+        }
+
+        if (player.IsDead || key.IsCollected || playerKeyState.HasKey || keyDoor.IsOpen || clearDoor.IsUnlocked)
+        {
+            Summary = "FAIL: KC062 relation station did not begin from its required closed state.";
+            yield break;
+        }
+
+        // These are actual gameplay paths: move the physical player through the
+        // pickup and door, then interact with the lever only after its trigger
+        // has registered the same player.
+        TeleportPlayer(player, key.transform.position);
+        yield return new WaitForFixedUpdate();
+        yield return new WaitForFixedUpdate();
+        if (!key.IsCollected || !playerKeyState.HasKey)
+        {
+            Summary = "FAIL: player did not collect the KC062 rewindable key.";
+            yield break;
+        }
+
+        TeleportPlayer(player, keyDoor.transform.position);
+        yield return new WaitForFixedUpdate();
+        yield return new WaitForFixedUpdate();
+        if (!keyDoor.IsOpen || playerKeyState.HasKey)
+        {
+            Summary = "FAIL: player did not consume the KC062 key at its door.";
+            yield break;
+        }
+
+        var previousLeverDirection = lever.CurrentDirection;
+        var previousPlatformDirection = platform.CurrentDirection;
+        TeleportPlayer(player, lever.transform.position);
+        yield return new WaitForFixedUpdate();
+        if (!lever.TryInteract(player) || lever.CurrentDirection == previousLeverDirection ||
+            platform.CurrentDirection == previousPlatformDirection)
+        {
+            Summary = "FAIL: KC062 lever did not reverse its bound moving platform.";
+            yield break;
+        }
+
+        enemy.Die();
+        yield return new WaitForFixedUpdate();
+        if (!enemy.IsDead || !clearDoor.IsUnlocked)
+        {
+            Summary = "FAIL: KC062 enemy-clear door did not unlock after its tracked enemy died.";
+        }
+    }
+
+    private IEnumerator WaitForLifecycleAndImmunityTransitions()
+    {
+        var projectileCannon = FindStation<ProjectileCannonSpawner>("Lifecycle_ProjectileCannon");
+        var cloudCannon = FindStation<CloudPlatformCannonSpawner>("Lifecycle_CloudPlatformCannon");
+        if (projectileCannon == null || cloudCannon == null || cloudCannon.GetComponent<IgnoreTimeRewind>() == null)
+        {
+            Summary = "FAIL: KC062 lifecycle cannon stations are not configured for rewind and immunity coverage.";
+            yield break;
+        }
+
+        var baselineProjectileCount = projectileCannon.LogicalProjectileCount;
+        var baselineImmuneCloudCount = CountRuntimeCloudPlatformsWithImmunity();
+        var baselineProjectileEntityIds = CollectRuntimeEntityIds<CannonProjectile>();
+        var baselineImmuneCloudEntityIds = CollectRuntimeEntityIds<CloudPlatform>(requireImmunity: true);
+        for (var frame = 0; frame < 160; frame++)
+        {
+            yield return new WaitForFixedUpdate();
+            if (projectileCannon.LogicalProjectileCount <= baselineProjectileCount ||
+                CountRuntimeCloudPlatformsWithImmunity() <= baselineImmuneCloudCount)
+            {
+                continue;
+            }
+
+            var projectile = FindNewestRuntimeProjectile(baselineProjectileEntityIds);
+            var projectileEntity = projectile != null ? projectile.GetComponent<RewindEntity>() : null;
+            postBaselineImmuneCloud = FindNewestRuntimeImmuneCloudPlatform(baselineImmuneCloudEntityIds);
+            if (projectileEntity == null || !projectileEntity.IsBound || postBaselineImmuneCloud == null)
+            {
+                Summary = "FAIL: KC062 spawned outputs were missing centralized identities or inherited immunity.";
+                yield break;
+            }
+
+            postBaselineProjectileEntityId = projectileEntity.EntityId;
+            yield break;
+        }
+
+        Summary = "FAIL: KC062 cannons did not produce both rewindable and immune outputs in the fixed-frame window.";
+    }
+
+    private bool WasPostBaselineProjectileRemoved()
+    {
+        if (postBaselineProjectileEntityId <= 0)
+        {
+            return false;
+        }
+
+        return !manager.EntityRegistry.TryGetEntity(postBaselineProjectileEntityId, out var entity) ||
+               entity == null || !entity.gameObject.activeInHierarchy;
+    }
+
+    private static int CountRuntimeCloudPlatformsWithImmunity()
+    {
+        var count = 0;
+        var platforms = FindObjectsByType<CloudPlatform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (var i = 0; i < platforms.Length; i++)
+        {
+            var entity = platforms[i].GetComponent<RewindEntity>();
+            if (entity != null && !entity.IsSceneBound && platforms[i].GetComponent<IgnoreTimeRewind>() != null)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static HashSet<long> CollectRuntimeEntityIds<T>(bool requireImmunity = false) where T : Component
+    {
+        var entityIds = new HashSet<long>();
+        var components = FindObjectsByType<T>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (var i = 0; i < components.Length; i++)
+        {
+            var entity = components[i].GetComponent<RewindEntity>();
+            if (entity != null && !entity.IsSceneBound && entity.IsBound &&
+                (!requireImmunity || components[i].GetComponent<IgnoreTimeRewind>() != null))
+            {
+                entityIds.Add(entity.EntityId);
+            }
+        }
+
+        return entityIds;
+    }
+
+    private static GameObject FindNewestRuntimeImmuneCloudPlatform(HashSet<long> baselineEntityIds)
+    {
+        var platforms = FindObjectsByType<CloudPlatform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        CloudPlatform newest = null;
+        var newestSequence = int.MinValue;
+        for (var i = platforms.Length - 1; i >= 0; i--)
+        {
+            var entity = platforms[i].GetComponent<RewindEntity>();
+            if (entity != null && !entity.IsSceneBound && entity.IsBound &&
+                !baselineEntityIds.Contains(entity.EntityId) &&
+                platforms[i].GetComponent<IgnoreTimeRewind>() != null &&
+                entity.RebuildRecipe.SpawnSequence > newestSequence)
+            {
+                newest = platforms[i];
+                newestSequence = entity.RebuildRecipe.SpawnSequence;
+            }
+        }
+
+        return newest != null ? newest.gameObject : null;
+    }
+
+    private static CannonProjectile FindNewestRuntimeProjectile(HashSet<long> baselineEntityIds)
+    {
+        var projectiles = FindObjectsByType<CannonProjectile>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        CannonProjectile newest = null;
+        var newestSequence = int.MinValue;
+        for (var i = projectiles.Length - 1; i >= 0; i--)
+        {
+            var entity = projectiles[i].GetComponent<RewindEntity>();
+            if (entity != null && !entity.IsSceneBound && entity.IsBound &&
+                !baselineEntityIds.Contains(entity.EntityId) &&
+                projectiles[i].GetComponent<IgnoreTimeRewind>() == null &&
+                entity.RebuildRecipe.SpawnSequence > newestSequence)
+            {
+                newest = projectiles[i];
+                newestSequence = entity.RebuildRecipe.SpawnSequence;
+            }
+        }
+
+        return newest;
+    }
+
+    private static T FindStation<T>(string objectName) where T : Component
+    {
+        var station = GameObject.Find(objectName);
+        return station != null ? station.GetComponent<T>() : null;
+    }
+
+    private static void TeleportPlayer(PlayerController player, Vector3 worldPosition)
+    {
+        player.transform.SetPositionAndRotation(worldPosition, Quaternion.identity);
+        var body = player.GetComponent<Rigidbody2D>();
+        if (body != null)
+        {
+            body.position = worldPosition;
+            body.linearVelocity = Vector2.zero;
+            body.angularVelocity = 0f;
+        }
+    }
+
+    private bool TryValidateStationCoverage()
+    {
+        var missing = new List<string>();
+        RequireStation<PlayerController>("Player", missing);
+        RequireStation<EnemyPatrol>("PatrolEnemy", missing);
+        RequireStation<AmbushRabbitEnemy>("AmbushRabbit", missing);
+        RequireStation<PipePlantEnemy>("PipePlant", missing);
+        RequireStation<KeyPickup>("KeyPickup", missing);
+        RequireStation<KeyDoor>("KeyDoor", missing);
+        RequireStation<EnemyClearUnlockDoor>("EnemyClearDoor", missing);
+        RequireStation<LeverSwitch2D>("Lever", missing);
+        RequireStation<SolidMovingPlatform>("MovingPlatform", missing);
+        RequireStation<CloudPlatform>("CloudPlatform", missing);
+        RequireStation<ProjectileCannonSpawner>("ProjectileCannon", missing);
+        RequireStation<CloudPlatformCannonSpawner>("CloudPlatformCannon", missing);
+        RequireStation<ParallaxLayer>("Parallax", missing);
+        RequireStation<BackgroundMusicRewindPlayer>("BackgroundMusic", missing);
+        RequireStation<IgnoreTimeRewind>("IgnoreTimeRewind", missing);
+
+        if (missing.Count == 0)
+        {
+            return true;
+        }
+
+        Summary = $"FAIL: KC062 station coverage is missing {string.Join(", ", missing)}.";
+        return false;
+    }
+
+    private static void RequireStation<T>(string name, List<string> missing) where T : Component
+    {
+        if (FindFirstObjectByType<T>() == null)
+        {
+            missing.Add(name);
+        }
     }
 
     private IEnumerator WaitForBranchedCapture()
@@ -197,7 +477,167 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
 
     private void OnGUI()
     {
-        GUI.Box(new Rect(16f, 16f, 920f, 50f), "KC062 Global Frame Diagnostics");
+        const float panelX = 16f;
+        const float panelY = 16f;
+        const float panelWidth = 920f;
+        const float panelHeight = 238f;
+        GUI.Box(new Rect(panelX, panelY, panelWidth, panelHeight), "KC062 Global Frame Diagnostics (read-only)");
         GUI.Label(new Rect(30f, 40f, 890f, 22f), Summary);
+
+        if (manager == null || manager.CurrentTimelineFrameId < 0 ||
+            !manager.TryInspectGlobalFrame(manager.CurrentTimelineFrameId, out var inspection))
+        {
+            GUI.Label(new Rect(30f, 66f, 890f, 22f), "Waiting for a captured global frame.");
+            return;
+        }
+
+        GUI.Label(
+            new Rect(30f, 66f, 890f, 22f),
+            $"Frame {inspection.FrameId}  |  Speed {manager.CurrentTimeSpeed}  |  Keyframe {inspection.KeyframeFrameId}  |  Segment offset {inspection.SegmentOffset}");
+        GUI.Label(new Rect(30f, 88f, 320f, 18f), $"Historical entities ({inspection.Entities.Count})");
+
+        var listRect = new Rect(30f, 108f, 330f, 130f);
+        var listContent = new Rect(0f, 0f, 305f, Mathf.Max(1, inspection.Entities.Count) * 22f);
+        historyEntityListScroll = GUI.BeginScrollView(listRect, historyEntityListScroll, listContent);
+        for (var index = 0; index < inspection.Entities.Count; index++)
+        {
+            var entity = inspection.Entities[index];
+            var selected = entity.EntityId == selectedHistoryEntityId;
+            var label = $"{entity.EntityId}: {(entity.IsExist ? "exists" : "absent")}";
+            if (GUI.Toggle(new Rect(0f, index * 22f, 295f, 20f), selected, label, "Button"))
+            {
+                selectedHistoryEntityId = entity.EntityId;
+            }
+        }
+        GUI.EndScrollView();
+
+        DrawSelectedHistoryEntity(inspection);
+    }
+
+    private void DrawSelectedHistoryEntity(RewindFrameInspection inspection)
+    {
+        if (inspection.Entities.Count == 0)
+        {
+            return;
+        }
+
+        RewindEntityFrameInspection selected = null;
+        for (var i = 0; i < inspection.Entities.Count; i++)
+        {
+            if (inspection.Entities[i].EntityId == selectedHistoryEntityId)
+            {
+                selected = inspection.Entities[i];
+                break;
+            }
+        }
+
+        selected ??= inspection.Entities[0];
+        selectedHistoryEntityId = selected.EntityId;
+        var instanceName = selected.GameObjectRef != null
+            ? selected.GameObjectRef.name
+            : "not materialized";
+        GUI.Label(new Rect(380f, 88f, 520f, 20f), $"Selected {selected.EntityId}: {instanceName}");
+        GUI.Label(new Rect(380f, 110f, 520f, 20f), $"Target existence: {selected.IsExist}; lifecycle changes: {selected.LifecycleChanges.Count}");
+        GUI.Label(new Rect(380f, 132f, 520f, 20f), $"Rebuild: {DisplayRecipe(selected.RebuildRecipe)}");
+        if (TryReadTransformPosition(selected, out var position))
+        {
+            GUI.Label(new Rect(380f, 154f, 520f, 20f), $"Historical local position: {position}");
+            GUI.Label(new Rect(380f, 176f, 520f, 20f), "Cyan Scene gizmo: selected historical position and trace.");
+        }
+        else
+        {
+            GUI.Label(new Rect(380f, 154f, 520f, 20f), "No Transform channel in this selected historical entity.");
+        }
+    }
+
+    private void OnDrawGizmos()
+    {
+        if (!Application.isPlaying || manager == null || selectedHistoryEntityId <= 0 ||
+            manager.CurrentTimelineFrameId < 0)
+        {
+            return;
+        }
+
+        RefreshSelectedHistoryTrace();
+        if (selectedHistoryTrace.Count == 0)
+        {
+            return;
+        }
+
+        Gizmos.color = Color.cyan;
+        for (var i = 1; i < selectedHistoryTrace.Count; i++)
+        {
+            Gizmos.DrawLine(selectedHistoryTrace[i - 1], selectedHistoryTrace[i]);
+        }
+
+        Gizmos.DrawWireSphere(selectedHistoryTrace[selectedHistoryTrace.Count - 1], 0.18f);
+    }
+
+    private void RefreshSelectedHistoryTrace()
+    {
+        var currentFrameId = manager.CurrentTimelineFrameId;
+        if (traceFrameId == currentFrameId && traceEntityId == selectedHistoryEntityId)
+        {
+            return;
+        }
+
+        traceFrameId = currentFrameId;
+        traceEntityId = selectedHistoryEntityId;
+        selectedHistoryTrace.Clear();
+        var firstFrame = Math.Max(manager.OldestTimelineFrameId, currentFrameId - 119);
+        for (var frameId = firstFrame; frameId <= currentFrameId; frameId++)
+        {
+            if (!manager.TryInspectGlobalFrame(frameId, out var inspection))
+            {
+                continue;
+            }
+
+            for (var i = 0; i < inspection.Entities.Count; i++)
+            {
+                var entity = inspection.Entities[i];
+                if (entity.EntityId != selectedHistoryEntityId)
+                {
+                    continue;
+                }
+
+                if (entity.IsExist && TryReadTransformPosition(entity, out var position))
+                {
+                    selectedHistoryTrace.Add(position);
+                }
+
+                break;
+            }
+        }
+    }
+
+    private static bool TryReadTransformPosition(RewindEntityFrameInspection entity, out Vector3 position)
+    {
+        position = default;
+        for (var i = 0; i < entity.ResolvedChannels.Count; i++)
+        {
+            var channel = entity.ResolvedChannels[i];
+            if (channel.ChannelId != "unity.transform/v1" || channel.Version != 1 || channel.Payload == null)
+            {
+                continue;
+            }
+
+            var reader = new RewindStateReader(new ArraySegment<byte>(channel.Payload));
+            position = reader.ReadVector3();
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string DisplayRecipe(RebuildRecipe recipe)
+    {
+        if (!string.IsNullOrWhiteSpace(recipe.FactoryKey))
+        {
+            return $"factory {recipe.FactoryKey}, sequence {recipe.SpawnSequence}";
+        }
+
+        return string.IsNullOrWhiteSpace(recipe.AssetOrSceneBindingKey)
+            ? "none"
+            : recipe.AssetOrSceneBindingKey;
     }
 }

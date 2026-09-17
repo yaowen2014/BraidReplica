@@ -44,14 +44,12 @@ GameObject:
   - component: {fileID: 4041397674488185256}
   - component: {fileID: 9003012958495679588}
   - component: {fileID: 7220119092251779360}
-  - component: {fileID: 8407811522396191357}
   - component: {fileID: 482758541474683970}
   - component: {fileID: 3141592653589793238}
   - component: {fileID: 4439644659642177477}
   - component: {fileID: 1552884966264723166}
   - component: {fileID: 773067450331155493}
   - component: {fileID: 6239021993800155987}
-  - component: {fileID: 4173795733170739150}
   - component: {fileID: 4339053557253048651}
   - component: {fileID: -674509064249137962}
   m_Layer: 0
@@ -201,18 +199,6 @@ CapsuleCollider2D:
   m_Offset: {x: 0.055144787, y: -0.03219968}
   m_Size: {x: 0.36051846, y: 0.7335509}
   m_Direction: 0
---- !u!114 &8407811522396191357
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7794869654554752067}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 12e8e2e320c557d4a9a68346e8a49aa6, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RewindableRigidbody2D
 --- !u!114 &482758541474683970
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -459,18 +445,6 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
---- !u!114 &4173795733170739150
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7794869654554752067}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1ae0dc2c919abc042b11151b386facdb, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RewindableAnimator
 --- !u!114 &4339053557253048651
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -13,6 +13,7 @@ public sealed class TimeRewindDebuggerWindow : EditorWindow
     private long inspectedFrameId = -1;
     private long selectedEntityId;
     private Vector2 scrollPosition;
+    private readonly HashSet<string> expandedPayloads = new();
 
     [MenuItem("Window/Time Rewind Debugger")]
     private static void Open()
@@ -118,7 +119,7 @@ public sealed class TimeRewindDebuggerWindow : EditorWindow
         for (var i = 0; i < entities.Count; i++)
         {
             var entity = entities[i];
-            var name = entity.GameObjectRef != null ? entity.GameObjectRef.name : "<destroyed or not materialized>";
+            var name = ResolveStableEntityName(entity);
             labels[i] = $"{entity.EntityId}: {name} ({(entity.IsExist ? "exists" : "absent")})";
             if (entity.EntityId == selectedEntityId)
             {
@@ -131,7 +132,7 @@ public sealed class TimeRewindDebuggerWindow : EditorWindow
         return entities[selectedIndex];
     }
 
-    private static void DrawEntityInspection(RewindEntityFrameInspection entity)
+    private void DrawEntityInspection(RewindEntityFrameInspection entity)
     {
         EditorGUILayout.Space(4f);
         EditorGUILayout.LabelField("Entity", EditorStyles.boldLabel);
@@ -145,9 +146,9 @@ public sealed class TimeRewindDebuggerWindow : EditorWindow
         DrawRecipe(entity.RebuildRecipe);
         DrawExistenceIntervals(entity.ExistenceIntervals);
         DrawLifecycle(entity.LifecycleChanges);
-        DrawChannels("Keyframe baseline", entity.BaselineChannels);
-        DrawChannels("Target-frame difference", entity.TargetDifferenceChannels);
-        DrawChannels("Resolved target state", entity.ResolvedChannels);
+        DrawChannels(entity.EntityId, "Keyframe baseline", entity.BaselineChannels);
+        DrawChannels(entity.EntityId, "Target-frame difference", entity.TargetDifferenceChannels);
+        DrawChannels(entity.EntityId, "Resolved target state", entity.ResolvedChannels);
     }
 
     private static void DrawRecipe(RebuildRecipe recipe)
@@ -196,7 +197,7 @@ public sealed class TimeRewindDebuggerWindow : EditorWindow
         }
     }
 
-    private static void DrawChannels(string title, IReadOnlyList<RewindChannelState> channels)
+    private void DrawChannels(long entityId, string title, IReadOnlyList<RewindChannelState> channels)
     {
         EditorGUILayout.Space(4f);
         EditorGUILayout.LabelField(title, EditorStyles.boldLabel);
@@ -209,23 +210,59 @@ public sealed class TimeRewindDebuggerWindow : EditorWindow
         for (var i = 0; i < channels.Count; i++)
         {
             var channel = channels[i];
-            EditorGUILayout.LabelField(channel.ChannelId, $"v{channel.Version}, {channel.Payload.Length} bytes");
-            EditorGUILayout.SelectableLabel(ToHexPreview(channel.Payload), EditorStyles.textField, GUILayout.Height(EditorGUIUtility.singleLineHeight));
+            var payloadKey = $"{entityId}:{title}:{channel.ChannelId}:{channel.Version}";
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                var expanded = expandedPayloads.Contains(payloadKey);
+                var nextExpanded = EditorGUILayout.Foldout(expanded, channel.ChannelId, true);
+                if (nextExpanded != expanded)
+                {
+                    if (nextExpanded) expandedPayloads.Add(payloadKey);
+                    else expandedPayloads.Remove(payloadKey);
+                }
+
+                EditorGUILayout.LabelField($"v{channel.Version}, {channel.Payload.Length} bytes", GUILayout.Width(120f));
+                if (GUILayout.Button("Copy Base64", GUILayout.Width(96f)))
+                {
+                    EditorGUIUtility.systemCopyBuffer = Convert.ToBase64String(channel.Payload ?? Array.Empty<byte>());
+                }
+            }
+
+            if (expandedPayloads.Contains(payloadKey))
+            {
+                EditorGUILayout.LabelField("Full payload (hex, read-only)");
+                using (new EditorGUI.DisabledScope(true))
+                {
+                    EditorGUILayout.TextArea(ToHexPayload(channel.Payload), EditorStyles.textArea, GUILayout.MinHeight(64f));
+                }
+            }
         }
     }
 
-    private static string ToHexPreview(byte[] payload)
+    private static string ToHexPayload(byte[] payload)
     {
-        const int previewLength = 32;
         if (payload == null || payload.Length == 0)
         {
             return "<empty>";
         }
 
-        var length = Mathf.Min(payload.Length, previewLength);
-        var preview = new byte[length];
-        Buffer.BlockCopy(payload, 0, preview, 0, length);
-        return BitConverter.ToString(preview) + (payload.Length > length ? " …" : string.Empty);
+        return BitConverter.ToString(payload);
+    }
+
+    private static string ResolveStableEntityName(RewindEntityFrameInspection entity)
+    {
+        if (entity.GameObjectRef != null)
+        {
+            return entity.GameObjectRef.name;
+        }
+
+        var recipe = entity.RebuildRecipe;
+        if (!string.IsNullOrWhiteSpace(recipe.AssetOrSceneBindingKey))
+        {
+            return $"<not materialized: {recipe.AssetOrSceneBindingKey}>";
+        }
+
+        return "<destroyed or not materialized>";
     }
 
     private static string DisplayEmpty(string value) => string.IsNullOrEmpty(value) ? "<none>" : value;

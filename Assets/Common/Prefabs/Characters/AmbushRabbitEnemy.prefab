@@ -12,7 +12,6 @@ GameObject:
   - component: {fileID: 1787157443606716881}
   - component: {fileID: 4284900370052304576}
   - component: {fileID: 6072572682523504350}
-  - component: {fileID: 5568946536910558841}
   - component: {fileID: 5581592223128957155}
   - component: {fileID: 7464346978112922450}
   - component: {fileID: 7238722515982660895}
@@ -125,22 +124,6 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
---- !u!114 &5568946536910558841
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1597311024321719804}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1ae0dc2c919abc042b11151b386facdb, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RewindableAnimator
-  animator: {fileID: 6072572682523504350}
-  controlledRenderer: {fileID: 925084330769187618}
-  playbackSpeed: 1
-  layerIndex: 0
 --- !u!114 &5581592223128957155
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -204,7 +187,7 @@ SortingGroup:
   m_GameObject: {fileID: 1597311024321719804}
   m_Enabled: 1
   m_SortingLayerID: 4
-  m_SortingLayer: 5
+  m_SortingLayer: 6
   m_SortingOrder: 0
   m_SortAtRoot: 0
   m_Sort3DAs2D: 0

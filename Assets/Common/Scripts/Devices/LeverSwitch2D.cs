@@ -99,7 +99,7 @@ public sealed partial class LeverSwitch2D : MonoBehaviour, IRewindPostRestore
         var keyboard = Keyboard.current;
         if (keyboard?[InteractionKey]?.wasPressedThisFrame ?? false)
         {
-            TryInteract();
+            TryInteract(overlappingPlayer);
         }
     }
 
@@ -152,11 +152,26 @@ public sealed partial class LeverSwitch2D : MonoBehaviour, IRewindPostRestore
         SyncIgnoreTimeRewindBinding();
     }
 
-    private void TryInteract()
+    /// <summary>
+    /// Attempts the same interaction performed by the player input path.
+    /// The caller must be the player currently inside this lever's trigger.
+    /// </summary>
+    public bool TryInteract(PlayerController player)
     {
+        if (player == null || player != overlappingPlayer)
+        {
+            return false;
+        }
+
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && manager.IsTimeControlActive)
+        {
+            return false;
+        }
+
         if (interactionMode == InteractionMode.OneShot && hasBeenUsed)
         {
-            return;
+            return false;
         }
 
         var previousDirection = currentDirection;
@@ -169,6 +184,7 @@ public sealed partial class LeverSwitch2D : MonoBehaviour, IRewindPostRestore
         ApplyVisualState();
         PlayDirectionClip(previousDirection, currentDirection);
         DispatchDirectionToPlatform();
+        return true;
     }
 
     private void DispatchDirectionToPlatform()

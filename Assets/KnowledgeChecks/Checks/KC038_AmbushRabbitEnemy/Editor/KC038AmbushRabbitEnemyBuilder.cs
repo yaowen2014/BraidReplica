@@ -160,7 +160,6 @@ public static class KC038AmbushRabbitEnemyBuilder
         animator.runtimeAnimatorController = controller;
         animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
-        var rewindableAnimator = root.AddComponent<RewindableAnimator>();
         var ambushRabbitEnemy = root.AddComponent<AmbushRabbitEnemy>();
         var animationDriver = root.AddComponent<AmbushRabbitAnimationDriver>();
 
@@ -210,10 +209,6 @@ public static class KC038AmbushRabbitEnemyBuilder
         rabbitSerialized.FindProperty("spriteRenderer").objectReferenceValue = visualRenderer;
         rabbitSerialized.FindProperty("detectionZone").objectReferenceValue = detectionCollider;
         rabbitSerialized.ApplyModifiedPropertiesWithoutUndo();
-
-        var rewindSerialized = new SerializedObject(rewindableAnimator);
-        rewindSerialized.FindProperty("controlledRenderer").objectReferenceValue = visualRenderer;
-        rewindSerialized.ApplyModifiedPropertiesWithoutUndo();
 
         var driverSerialized = new SerializedObject(animationDriver);
         driverSerialized.FindProperty("ambushRabbitEnemy").objectReferenceValue = ambushRabbitEnemy;

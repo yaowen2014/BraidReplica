@@ -415,7 +415,6 @@ GameObject:
   - component: {fileID: 9078625978302623464}
   - component: {fileID: 8604881099538364412}
   - component: {fileID: 1471113552819834731}
-  - component: {fileID: 5182828067464939557}
   m_Layer: 0
   m_Name: Flame
   m_TagString: Untagged
@@ -519,22 +518,6 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
---- !u!114 &5182828067464939557
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3672693746312238464}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1ae0dc2c919abc042b11151b386facdb, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RewindableAnimator
-  animator: {fileID: 1471113552819834731}
-  controlledRenderer: {fileID: 8604881099538364412}
-  playbackSpeed: 1
-  layerIndex: 0
 --- !u!1 &3931784358944422244
 GameObject:
   m_ObjectHideFlags: 0

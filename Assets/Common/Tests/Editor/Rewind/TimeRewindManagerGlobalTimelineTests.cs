@@ -170,10 +170,8 @@ public sealed class TimeRewindManagerGlobalTimelineTests
     }
 
     [Test]
-    public void ProjectileCannonVerticalSliceDoesNotRetainTheLegacyParticipantContract()
+    public void ProjectileCannonVerticalSliceUsesOnlyCentralizedContracts()
     {
-        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(ProjectileCannonSpawner)), Is.False);
-        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(CannonProjectile)), Is.False);
         Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(ProjectileCannonSpawner)), Is.True);
         Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(CannonProjectile)), Is.True);
     }
@@ -181,7 +179,6 @@ public sealed class TimeRewindManagerGlobalTimelineTests
     [Test]
     public void CannonSpawnerUsesTheCentralizedGeneratorContract()
     {
-        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(CannonSpawner)), Is.False);
         Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(CannonSpawner)), Is.True);
         Assert.That(typeof(IRewindEntityFactory).IsAssignableFrom(typeof(CannonSpawner)), Is.True);
         Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(CannonSpawner)), Is.True);
@@ -190,7 +187,6 @@ public sealed class TimeRewindManagerGlobalTimelineTests
     [Test]
     public void EnemyPatrolUsesCentralizedStateAndBoundaryContracts()
     {
-        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(EnemyPatrol)), Is.False);
         Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(EnemyPatrol)), Is.True);
         Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(EnemyPatrol)), Is.True);
         Assert.That(typeof(IRewindTimeControlListener).IsAssignableFrom(typeof(EnemyPatrol)), Is.True);
@@ -207,13 +203,11 @@ public sealed class TimeRewindManagerGlobalTimelineTests
 
         for (var i = 0; i < timeControlledTypes.Length; i++)
         {
-            Assert.That(typeof(IRewindable).IsAssignableFrom(timeControlledTypes[i]), Is.False);
             Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(timeControlledTypes[i]), Is.True);
             Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(timeControlledTypes[i]), Is.True);
             Assert.That(typeof(IRewindTimeControlListener).IsAssignableFrom(timeControlledTypes[i]), Is.True);
         }
 
-        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(EnemyClearUnlockDoor)), Is.False);
         Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(EnemyClearUnlockDoor)), Is.True);
         Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(EnemyClearUnlockDoor)), Is.True);
     }
@@ -221,7 +215,6 @@ public sealed class TimeRewindManagerGlobalTimelineTests
     [Test]
     public void CloudPlatformCannonUsesTheCentralizedFactoryAndBoundaryContracts()
     {
-        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(CloudPlatformCannonSpawner)), Is.False);
         Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(CloudPlatformCannonSpawner)), Is.True);
         Assert.That(typeof(IRewindEntityFactory).IsAssignableFrom(typeof(CloudPlatformCannonSpawner)), Is.True);
         Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(CloudPlatformCannonSpawner)), Is.True);
@@ -231,10 +224,8 @@ public sealed class TimeRewindManagerGlobalTimelineTests
     [Test]
     public void PresentationParticipantsUseCentralizedStateContracts()
     {
-        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(ParallaxLayer)), Is.False);
         Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(ParallaxLayer)), Is.True);
 
-        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(BackgroundMusicRewindPlayer)), Is.False);
         Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(BackgroundMusicRewindPlayer)), Is.True);
         Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(BackgroundMusicRewindPlayer)), Is.True);
         Assert.That(typeof(IRewindTimeControlListener).IsAssignableFrom(typeof(BackgroundMusicRewindPlayer)), Is.True);
@@ -243,7 +234,6 @@ public sealed class TimeRewindManagerGlobalTimelineTests
     [Test]
     public void CloudPlatformVisualUsesCentralizedVariableLengthState()
     {
-        Assert.That(typeof(IRewindable).IsAssignableFrom(typeof(CloudPlatformV2Visual)), Is.False);
         Assert.That(typeof(IRewindEntityStateChannel).IsAssignableFrom(typeof(CloudPlatformV2Visual)), Is.True);
         Assert.That(typeof(IRewindPostRestore).IsAssignableFrom(typeof(CloudPlatformV2Visual)), Is.True);
         Assert.That(typeof(IRewindTimeControlListener).IsAssignableFrom(typeof(CloudPlatformV2Visual)), Is.True);
@@ -310,6 +300,17 @@ public sealed class TimeRewindManagerGlobalTimelineTests
     }
 
     [Test]
+    public void DirectRestoreBackwardNavigationAndForwardNavigationReachTheSameTargetState()
+    {
+        var direct = RestoreTargetThroughPath(RewindPath.Direct);
+        var backward = RestoreTargetThroughPath(RewindPath.BackwardNavigation);
+        var forward = RestoreTargetThroughPath(RewindPath.ForwardNavigation);
+
+        Assert.That(backward, Is.EqualTo(direct));
+        Assert.That(forward, Is.EqualTo(direct));
+    }
+
+    [Test]
     public void DeclarativeBusinessChannelsProvidePostRestoreDerivedSynchronization()
     {
         var declarativeTypes = new[]
@@ -358,7 +359,76 @@ public sealed class TimeRewindManagerGlobalTimelineTests
             "RestoreTimelineFrame",
             BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.That(method, Is.Not.Null, "Missing global restore method.");
-        method.Invoke(manager, new object[] { frameId, false });
+        method.Invoke(manager, new object[] { frameId });
+    }
+
+    private static string RestoreTargetThroughPath(RewindPath path)
+    {
+        var managerObject = new GameObject($"Global Path Manager {path}");
+        var entityObject = new GameObject($"Global Path Entity {path}");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var entity = entityObject.AddComponent<RewindEntity>();
+            entityObject.AddComponent<RewindTransformStateChannel>();
+            var probe = entityObject.AddComponent<DirectRestoreProbe>();
+            manager.RegisterEntity(entity);
+
+            long targetFrameId = -1;
+            long earliestFrameId = -1;
+            for (var value = 0; value < 5; value++)
+            {
+                entityObject.transform.localPosition = new Vector3(10f + value, 0f, 0f);
+                probe.Value = 10 + value;
+                CaptureTimelineFixedFrame(manager);
+                if (value == 0) earliestFrameId = manager.CurrentTimelineFrameId;
+                if (value == 2) targetFrameId = manager.CurrentTimelineFrameId;
+            }
+
+            switch (path)
+            {
+                case RewindPath.Direct:
+                    entityObject.transform.localPosition = new Vector3(99f, 0f, 0f);
+                    probe.Value = 99;
+                    Assert.That(manager.TryRestoreGlobalFrame(targetFrameId), Is.True);
+                    break;
+                case RewindPath.BackwardNavigation:
+                    manager.SetRewinding(true);
+                    InvokePrivate(manager, "ApplyTimeControlStep");
+                    InvokePrivate(manager, "ApplyTimeControlStep");
+                    break;
+                case RewindPath.ForwardNavigation:
+                    Assert.That(manager.TryRestoreGlobalFrame(earliestFrameId), Is.True);
+                    SetPrivateField(manager, "currentTimeSpeed", 1);
+                    InvokePrivate(manager, "ApplyTimeControlStep");
+                    InvokePrivate(manager, "ApplyTimeControlStep");
+                    break;
+            }
+
+            Assert.That(manager.CurrentTimelineFrameId, Is.EqualTo(targetFrameId));
+            Assert.That(manager.TryInspectGlobalFrame(targetFrameId, out var inspection), Is.True);
+            var entityInspection = inspection.Entities.Single(candidate => candidate.EntityId == entity.EntityId);
+            var payloadSignature = string.Join(",", entityInspection.ResolvedChannels
+                .OrderBy(channel => channel.ChannelId)
+                .Select(channel => $"{channel.ChannelId}:{channel.Version}:{System.Convert.ToBase64String(channel.Payload)}"));
+            // Each isolated fixture has a fresh logical world but shares the
+            // process-wide monotonic EntityId allocator. Compare the target
+            // entity's state and relationship structure, not that incidental
+            // allocator value across fixtures.
+            return $"{entityInspection.IsExist}|{payloadSignature}|{entityObject.transform.localPosition.x}|{probe.Value}|{probe.DerivedValue}";
+        }
+        finally
+        {
+            Object.DestroyImmediate(entityObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    private static void InvokePrivate(TimeRewindManager manager, string methodName)
+    {
+        var method = typeof(TimeRewindManager).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null, $"Missing private method '{methodName}'.");
+        method.Invoke(manager, null);
     }
 
     private static void SetPrivateField(TimeRewindManager manager, string fieldName, object value)
@@ -423,5 +493,12 @@ public sealed class TimeRewindManagerGlobalTimelineTests
         {
             EndCount++;
         }
+    }
+
+    private enum RewindPath
+    {
+        Direct,
+        BackwardNavigation,
+        ForwardNavigation
     }
 }

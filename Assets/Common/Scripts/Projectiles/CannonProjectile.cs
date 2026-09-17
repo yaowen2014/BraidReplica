@@ -417,21 +417,9 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindEntityStateChannel,
 
     private void EnsureCentralizedRewindComponents()
     {
-        rewindEntity = rewindEntity != null ? rewindEntity : GetComponent<RewindEntity>();
-        if (rewindEntity == null)
-        {
-            rewindEntity = gameObject.AddComponent<RewindEntity>();
-        }
-
-        if (GetComponent<RewindTransformStateChannel>() == null)
-        {
-            gameObject.AddComponent<RewindTransformStateChannel>();
-        }
-
-        if (GetComponent<RewindRigidbody2DStateChannel>() == null)
-        {
-            gameObject.AddComponent<RewindRigidbody2DStateChannel>();
-        }
+        // Use the shared root bootstrap so this factory-created entity receives
+        // Transform, Rigidbody2D and (when present) Animator state channels.
+        rewindEntity = RewindFrameworkChannelBootstrap.EnsureRigidbody2DChannel(gameObject);
 
         var manager = TimeRewindManager.Instance;
         if (manager != null)
