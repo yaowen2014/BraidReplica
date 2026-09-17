@@ -524,8 +524,9 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindEntityStateChanne
             return;
         }
 
-        body.linearVelocity = Vector2.zero;
-        body.angularVelocity = 0f;
+        // RewindRigidbody2DStateChannel owns the physics freeze and restores
+        // the target frame's velocity. Clearing it here would run after that
+        // restore on a paused FixedUpdate and erase an airborne cannon launch.
         body.simulated = false;
         isGroundedForAnimation = false;
         hadGroundMovementSupportLastFrame = false;

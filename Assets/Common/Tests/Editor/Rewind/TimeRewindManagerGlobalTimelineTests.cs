@@ -281,6 +281,29 @@ public sealed class TimeRewindManagerGlobalTimelineTests
     }
 
     [Test]
+    public void EnemyPatrolTimeControlPauseKeepsRestoredAirborneVelocity()
+    {
+        var enemyObject = new GameObject("Airborne Cannon Enemy Rewind Test");
+        try
+        {
+            var body = enemyObject.AddComponent<Rigidbody2D>();
+            enemyObject.AddComponent<BoxCollider2D>();
+            enemyObject.AddComponent<EnemyPatrol>();
+            body.linearVelocity = new Vector2(5f, -1.5f);
+            body.angularVelocity = 30f;
+
+            InvokePrivateMethod(enemyObject.GetComponent<EnemyPatrol>(), "ApplyTimeControlPauseState");
+
+            Assert.That(body.linearVelocity, Is.EqualTo(new Vector2(5f, -1.5f)));
+            Assert.That(body.angularVelocity, Is.EqualTo(30f).Within(0.001f));
+        }
+        finally
+        {
+            Object.DestroyImmediate(enemyObject);
+        }
+    }
+
+    [Test]
     public void EnvironmentAndDoorParticipantsUseCentralizedStateContracts()
     {
         var timeControlledTypes = new[]
@@ -559,6 +582,13 @@ public sealed class TimeRewindManagerGlobalTimelineTests
         var method = typeof(TimeRewindManager).GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.That(method, Is.Not.Null, $"Missing private method '{methodName}'.");
         method.Invoke(manager, null);
+    }
+
+    private static void InvokePrivateMethod(object instance, string methodName)
+    {
+        var method = instance.GetType().GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null, $"Missing private method '{methodName}'.");
+        method.Invoke(instance, null);
     }
 
     private static void SetPrivateField(TimeRewindManager manager, string fieldName, object value)
