@@ -27,17 +27,16 @@ public sealed class VariableWidthOneWayPlatformEditor : Editor
         var edgeBevelWidthProperty = serializedObject.FindProperty("edgeBevelWidth");
         var edgeBevelDropProperty = serializedObject.FindProperty("edgeBevelDrop");
 
+        EditorGUI.BeginChangeCheck();
+
         EditorGUILayout.PropertyField(widthProperty);
         DrawSkinPopup(skinsProperty, skinIndexProperty);
         EditorGUILayout.PropertyField(randomSeedProperty);
 
         EditorGUILayout.Space();
         EditorGUILayout.PropertyField(visualRootProperty);
-        var sortingChanged = false;
-        EditorGUI.BeginChangeCheck();
         DrawSortingLayerPopup(sortingLayerNameProperty);
         EditorGUILayout.PropertyField(sortingOrderProperty);
-        sortingChanged = EditorGUI.EndChangeCheck();
         EditorGUILayout.PropertyField(segmentOverlapXProperty, new GUIContent("Segment Overlap (Pixels)"));
         EditorGUILayout.PropertyField(surfaceYProperty, new GUIContent("Surface Y (Pixels)"));
         EditorGUILayout.PropertyField(leftSurfaceStartXProperty, new GUIContent("Left Surface Start (Pixels)"));
@@ -52,11 +51,15 @@ public sealed class VariableWidthOneWayPlatformEditor : Editor
         EditorGUILayout.Space();
         EditorGUILayout.PropertyField(skinsProperty, true);
 
-        serializedObject.ApplyModifiedProperties();
-
-        if (sortingChanged)
+        if (EditorGUI.EndChangeCheck())
         {
-            ApplySortingToTargets();
+            RegisterUndoForTargets("Edit One-Way Platform");
+            serializedObject.ApplyModifiedProperties();
+            RebuildTargets();
+        }
+        else
+        {
+            serializedObject.ApplyModifiedProperties();
         }
 
         EditorGUILayout.Space();
@@ -65,20 +68,22 @@ public sealed class VariableWidthOneWayPlatformEditor : Editor
         {
             if (GUILayout.Button("Rebuild Platform"))
             {
-                var platform = (VariableWidthOneWayPlatform)target;
-                Undo.RegisterFullObjectHierarchyUndo(platform.gameObject, "Rebuild Platform");
-                platform.Rebuild();
-                EditorUtility.SetDirty(platform);
-                EditorUtility.SetDirty(platform.gameObject);
+                RegisterUndoForTargets("Rebuild One-Way Platform");
+                RebuildTargets();
             }
 
             if (GUILayout.Button("Regenerate Variants"))
             {
-                var platform = (VariableWidthOneWayPlatform)target;
-                Undo.RegisterFullObjectHierarchyUndo(platform.gameObject, "Regenerate Platform Variants");
-                platform.RegenerateVariants();
-                EditorUtility.SetDirty(platform);
-                EditorUtility.SetDirty(platform.gameObject);
+                RegisterUndoForTargets("Regenerate One-Way Platform Variants");
+                foreach (var currentTarget in targets)
+                {
+                    if (currentTarget is VariableWidthOneWayPlatform platform)
+                    {
+                        platform.RegenerateVariants();
+                        EditorUtility.SetDirty(platform);
+                        EditorUtility.SetDirty(platform.gameObject);
+                    }
+                }
             }
         }
     }
@@ -131,7 +136,7 @@ public sealed class VariableWidthOneWayPlatformEditor : Editor
         sortingLayerNameProperty.stringValue = layerNames[Mathf.Clamp(newIndex, 0, layerNames.Length - 1)];
     }
 
-    private void ApplySortingToTargets()
+    private void RegisterUndoForTargets(string undoName)
     {
         foreach (var currentTarget in targets)
         {
@@ -140,8 +145,20 @@ public sealed class VariableWidthOneWayPlatformEditor : Editor
                 continue;
             }
 
-            Undo.RegisterFullObjectHierarchyUndo(platform.gameObject, "Apply Platform Sorting");
-            platform.ApplySortingToVisuals();
+            Undo.RegisterFullObjectHierarchyUndo(platform.gameObject, undoName);
+        }
+    }
+
+    private void RebuildTargets()
+    {
+        foreach (var currentTarget in targets)
+        {
+            if (currentTarget is not VariableWidthOneWayPlatform platform)
+            {
+                continue;
+            }
+
+            platform.Rebuild();
             EditorUtility.SetDirty(platform);
             EditorUtility.SetDirty(platform.gameObject);
         }

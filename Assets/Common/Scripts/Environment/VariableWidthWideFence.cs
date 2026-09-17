@@ -38,10 +38,6 @@ public sealed class VariableWidthWideFence : MonoBehaviour
 
     [System.NonSerialized] private Sprite generatedFullSegmentSprite;
 
-#if UNITY_EDITOR
-    [System.NonSerialized] private bool editorRebuildQueued;
-#endif
-
     public int WidthUnits
     {
         get => widthUnits;
@@ -85,12 +81,7 @@ public sealed class VariableWidthWideFence : MonoBehaviour
         if (Application.isPlaying)
         {
             Rebuild();
-            return;
         }
-
-#if UNITY_EDITOR
-        QueueEditorRebuild();
-#endif
     }
 
     private void OnDisable()
@@ -105,19 +96,6 @@ public sealed class VariableWidthWideFence : MonoBehaviour
         heightUnits = Mathf.Clamp(heightUnits, MinHeightUnits, MaxHeightUnits);
         heightUnitWorldSize = Mathf.Max(0.001f, heightUnitWorldSize);
         minBodyHeightPixels = Mathf.Max(1f, minBodyHeightPixels);
-
-        EnsureReferences();
-        TryAssignDefaultSprite();
-
-        if (Application.isPlaying)
-        {
-            Rebuild();
-            return;
-        }
-
-#if UNITY_EDITOR
-        QueueEditorRebuild();
-#endif
     }
 
     [ContextMenu("Rebuild Wide Fence")]
@@ -477,31 +455,6 @@ public sealed class VariableWidthWideFence : MonoBehaviour
     }
 
 #if UNITY_EDITOR
-    private void QueueEditorRebuild()
-    {
-        if (IsPrefabAsset())
-        {
-            return;
-        }
-
-        if (editorRebuildQueued)
-        {
-            return;
-        }
-
-        editorRebuildQueued = true;
-        EditorApplication.delayCall += HandleEditorDelayCall;
-    }
-
-    private void HandleEditorDelayCall()
-    {
-        editorRebuildQueued = false;
-        if (this != null && !IsPrefabAsset())
-        {
-            Rebuild();
-        }
-    }
-
     private bool IsPrefabAsset()
     {
         return EditorUtility.IsPersistent(this);

@@ -50,10 +50,6 @@ public sealed class VariableWidthFence : MonoBehaviour
     [System.NonSerialized] private Sprite generatedBodySprite;
     [System.NonSerialized] private Sprite generatedRightEdgeSprite;
 
-#if UNITY_EDITOR
-    [System.NonSerialized] private bool editorRebuildQueued;
-#endif
-
     public int WidthUnits
     {
         get => widthUnits;
@@ -99,12 +95,7 @@ public sealed class VariableWidthFence : MonoBehaviour
         if (Application.isPlaying)
         {
             Rebuild();
-            return;
         }
-
-#if UNITY_EDITOR
-        QueueEditorRebuild();
-#endif
     }
 
     private void OnDisable()
@@ -122,20 +113,6 @@ public sealed class VariableWidthFence : MonoBehaviour
         heightUnitWorldSize = Mathf.Max(0.001f, heightUnitWorldSize);
         minBodyHeightPixels = Mathf.Max(1f, minBodyHeightPixels);
         climbZoneTopOverflow = Mathf.Max(0f, climbZoneTopOverflow);
-
-        EnsureReferences();
-        TryAssignDefaultSprites();
-        ApplySortingToVisuals();
-
-        if (Application.isPlaying)
-        {
-            Rebuild();
-            return;
-        }
-
-#if UNITY_EDITOR
-        QueueEditorRebuild();
-#endif
     }
 
     [ContextMenu("Rebuild Fence")]
@@ -543,27 +520,4 @@ public sealed class VariableWidthFence : MonoBehaviour
 #endif
     }
 
-#if UNITY_EDITOR
-    private void QueueEditorRebuild()
-    {
-        if (editorRebuildQueued)
-        {
-            return;
-        }
-
-        editorRebuildQueued = true;
-        EditorApplication.delayCall += HandleEditorDelayCall;
-    }
-
-    private void HandleEditorDelayCall()
-    {
-        editorRebuildQueued = false;
-        if (this == null)
-        {
-            return;
-        }
-
-        Rebuild();
-    }
-#endif
 }

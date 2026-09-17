@@ -17,17 +17,17 @@ public sealed class GoldenHighlightSpriteRenderer : MonoBehaviour
     [SerializeField] [Min(0f)] private float emissionStrength;
     [SerializeField] [Range(0f, 1f)] private float alphaMultiplier = 1f;
 
-    [SerializeField] [HideInInspector] private Material originalSharedMaterial;
+    private Material originalSharedMaterial;
     private MaterialPropertyBlock originalPropertyBlock;
     private MaterialPropertyBlock propertyBlock;
-    [SerializeField] [HideInInspector] private bool originalStateCaptured;
+    private bool originalStateCaptured;
     private bool highlightApplied;
 
     public bool IsHighlighted => highlightApplied;
 
     private void Reset()
     {
-        targetRenderer = GetComponent<SpriteRenderer>();
+        AssignTargetRendererIfMissing();
     }
 
     private void Awake()
@@ -40,17 +40,26 @@ public sealed class GoldenHighlightSpriteRenderer : MonoBehaviour
     {
         ResolveTargetRenderer();
         CaptureOriginalState();
-        Refresh();
+        if (Application.isPlaying)
+        {
+            Refresh();
+        }
     }
 
     private void OnDisable()
     {
-        RestoreOriginalState();
+        if (Application.isPlaying)
+        {
+            RestoreOriginalState();
+        }
     }
 
     private void OnDestroy()
     {
-        RestoreOriginalState();
+        if (Application.isPlaying)
+        {
+            RestoreOriginalState();
+        }
     }
 
     private void OnValidate()
@@ -66,7 +75,7 @@ public sealed class GoldenHighlightSpriteRenderer : MonoBehaviour
 
         ResolveTargetRenderer();
         CaptureOriginalState();
-        Refresh();
+        RefreshPreviewProperties();
     }
 
     public void SetHighlighted(bool enabled)
@@ -104,6 +113,30 @@ public sealed class GoldenHighlightSpriteRenderer : MonoBehaviour
             return;
         }
 
+        if (Application.isPlaying && targetRenderer.sharedMaterial != highlightMaterial)
+        {
+            targetRenderer.sharedMaterial = highlightMaterial;
+        }
+
+        if (targetRenderer.sharedMaterial != highlightMaterial)
+        {
+            return;
+        }
+
+        ApplyPropertyBlock();
+        highlightApplied = true;
+    }
+
+    [ContextMenu("Apply Highlight Material")]
+    public void ApplyConfiguredMaterial()
+    {
+        AssignTargetRendererIfMissing();
+        CaptureOriginalState();
+        if (targetRenderer == null || highlightMaterial == null)
+        {
+            return;
+        }
+
         if (targetRenderer.sharedMaterial != highlightMaterial)
         {
             targetRenderer.sharedMaterial = highlightMaterial;
@@ -122,6 +155,14 @@ public sealed class GoldenHighlightSpriteRenderer : MonoBehaviour
     }
 
     private void ResolveTargetRenderer()
+    {
+        if (targetRenderer == null && Application.isPlaying)
+        {
+            targetRenderer = GetComponent<SpriteRenderer>();
+        }
+    }
+
+    private void AssignTargetRendererIfMissing()
     {
         if (targetRenderer == null)
         {
@@ -157,6 +198,14 @@ public sealed class GoldenHighlightSpriteRenderer : MonoBehaviour
         propertyBlock.SetFloat(EmissionStrengthId, emissionStrength);
         propertyBlock.SetFloat(AlphaMultiplierId, alphaMultiplier);
         targetRenderer.SetPropertyBlock(propertyBlock);
+    }
+
+    private void RefreshPreviewProperties()
+    {
+        if (highlightEnabled && targetRenderer != null && targetRenderer.sharedMaterial == highlightMaterial)
+        {
+            ApplyPropertyBlock();
+        }
     }
 
     private void RestoreOriginalState()

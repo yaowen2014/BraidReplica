@@ -12,6 +12,8 @@ public sealed class TimeRewindDebuggerWindow : EditorWindow
 {
     private long inspectedFrameId = -1;
     private long selectedEntityId;
+    private int exportRecentFrameCount = TimeRewindFrameExport.DefaultRecentFrameCount;
+    private string exportStatus;
     private Vector2 scrollPosition;
     private readonly HashSet<string> expandedPayloads = new();
 
@@ -94,6 +96,24 @@ public sealed class TimeRewindDebuggerWindow : EditorWindow
             {
                 inspectedFrameId = manager.CurrentTimelineFrameId;
             }
+        }
+
+        using (new EditorGUILayout.HorizontalScope())
+        {
+            exportRecentFrameCount = Mathf.Max(1, EditorGUILayout.IntField("Export recent frames", exportRecentFrameCount));
+            if (GUILayout.Button("Export JSON", GUILayout.Width(100f)))
+            {
+                var result = TimeRewindFrameExport.ExportRecentFrames(manager, exportRecentFrameCount);
+                exportStatus = result.Succeeded
+                    ? $"Exported {result.FrameIds.Count} frame(s): {result.FilePath}"
+                    : $"Export failed: {result.Error}";
+                if (result.Succeeded) Debug.Log(exportStatus);
+                else Debug.LogError(exportStatus);
+            }
+        }
+        if (!string.IsNullOrEmpty(exportStatus))
+        {
+            EditorGUILayout.HelpBox(exportStatus, exportStatus.StartsWith("Export failed:") ? MessageType.Error : MessageType.Info);
         }
 
         EditorGUILayout.Space(4f);

@@ -14,8 +14,8 @@ public sealed class SpriteColorOverlay : MonoBehaviour
     [SerializeField] private Material overlayMaterial;
     [SerializeField] private Color overlayColor = new(1f, 1f, 1f, 0f);
 
-    [SerializeField] [HideInInspector] private Material originalSharedMaterial;
-    [SerializeField] [HideInInspector] private bool originalStateCaptured;
+    private Material originalSharedMaterial;
+    private bool originalStateCaptured;
 
     private MaterialPropertyBlock originalPropertyBlock;
     private MaterialPropertyBlock propertyBlock;
@@ -35,7 +35,7 @@ public sealed class SpriteColorOverlay : MonoBehaviour
 
     private void Reset()
     {
-        targetRenderer = GetComponent<SpriteRenderer>();
+        AssignTargetRendererIfMissing();
     }
 
     private void Awake()
@@ -48,7 +48,10 @@ public sealed class SpriteColorOverlay : MonoBehaviour
     {
         ResolveTargetRenderer();
         CaptureOriginalState();
-        Refresh();
+        if (Application.isPlaying)
+        {
+            Refresh();
+        }
     }
 
     private void OnValidate()
@@ -60,17 +63,23 @@ public sealed class SpriteColorOverlay : MonoBehaviour
 
         ResolveTargetRenderer();
         CaptureOriginalState();
-        Refresh();
+        RefreshPreviewProperties();
     }
 
     private void OnDisable()
     {
-        RestoreOriginalState();
+        if (Application.isPlaying)
+        {
+            RestoreOriginalState();
+        }
     }
 
     private void OnDestroy()
     {
-        RestoreOriginalState();
+        if (Application.isPlaying)
+        {
+            RestoreOriginalState();
+        }
     }
 
     public void SetOverlay(Color color)
@@ -93,6 +102,33 @@ public sealed class SpriteColorOverlay : MonoBehaviour
             return;
         }
 
+        if (Application.isPlaying && targetRenderer.sharedMaterial != overlayMaterial)
+        {
+            targetRenderer.sharedMaterial = overlayMaterial;
+        }
+
+        if (targetRenderer.sharedMaterial != overlayMaterial)
+        {
+            return;
+        }
+
+        propertyBlock ??= new MaterialPropertyBlock();
+        targetRenderer.GetPropertyBlock(propertyBlock);
+        propertyBlock.SetColor(OverlayColorId, overlayColor);
+        targetRenderer.SetPropertyBlock(propertyBlock);
+        materialApplied = true;
+    }
+
+    [ContextMenu("Apply Overlay Material")]
+    public void ApplyConfiguredMaterial()
+    {
+        AssignTargetRendererIfMissing();
+        CaptureOriginalState();
+        if (targetRenderer == null || overlayMaterial == null)
+        {
+            return;
+        }
+
         if (targetRenderer.sharedMaterial != overlayMaterial)
         {
             targetRenderer.sharedMaterial = overlayMaterial;
@@ -106,6 +142,14 @@ public sealed class SpriteColorOverlay : MonoBehaviour
     }
 
     private void ResolveTargetRenderer()
+    {
+        if (targetRenderer == null && Application.isPlaying)
+        {
+            targetRenderer = GetComponent<SpriteRenderer>();
+        }
+    }
+
+    private void AssignTargetRendererIfMissing()
     {
         if (targetRenderer == null)
         {
@@ -136,5 +180,18 @@ public sealed class SpriteColorOverlay : MonoBehaviour
         targetRenderer.sharedMaterial = originalSharedMaterial;
         targetRenderer.SetPropertyBlock(originalPropertyBlock);
         materialApplied = false;
+    }
+
+    private void RefreshPreviewProperties()
+    {
+        if (targetRenderer == null || targetRenderer.sharedMaterial != overlayMaterial)
+        {
+            return;
+        }
+
+        propertyBlock ??= new MaterialPropertyBlock();
+        targetRenderer.GetPropertyBlock(propertyBlock);
+        propertyBlock.SetColor(OverlayColorId, overlayColor);
+        targetRenderer.SetPropertyBlock(propertyBlock);
     }
 }

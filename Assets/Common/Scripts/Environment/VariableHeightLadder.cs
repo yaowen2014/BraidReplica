@@ -51,10 +51,6 @@ public sealed class VariableHeightLadder : MonoBehaviour
     [SerializeField] private string sortingLayerName = "Default";
     [SerializeField] private int sortingOrder;
 
-#if UNITY_EDITOR
-    [System.NonSerialized] private bool editorRebuildQueued;
-#endif
-
     public int Height
     {
         get => height;
@@ -74,33 +70,10 @@ public sealed class VariableHeightLadder : MonoBehaviour
         Rebuild();
     }
 
-    private void OnEnable()
-    {
-        if (Application.isPlaying)
-        {
-            return;
-        }
-
-#if UNITY_EDITOR
-        QueueEditorRebuild();
-#endif
-    }
-
     private void OnValidate()
     {
         height = Mathf.Max(2, height);
-        TryResolveVisualRoot();
-        TryAssignDefaultSkins();
         ClampSkinIndex();
-
-        if (Application.isPlaying)
-        {
-            return;
-        }
-
-#if UNITY_EDITOR
-        QueueEditorRebuild();
-#endif
     }
 
     [ContextMenu("Rebuild Ladder")]
@@ -350,30 +323,4 @@ public sealed class VariableHeightLadder : MonoBehaviour
 #endif
     }
 
-#if UNITY_EDITOR
-    private void QueueEditorRebuild()
-    {
-        if (editorRebuildQueued || EditorUtility.IsPersistent(this))
-        {
-            return;
-        }
-
-        editorRebuildQueued = true;
-        EditorApplication.delayCall += PerformQueuedEditorRebuild;
-    }
-
-    private void PerformQueuedEditorRebuild()
-    {
-        EditorApplication.delayCall -= PerformQueuedEditorRebuild;
-        editorRebuildQueued = false;
-
-        if (this == null || Application.isPlaying || EditorUtility.IsPersistent(this))
-        {
-            return;
-        }
-
-        EnsureVisualRoot();
-        Rebuild();
-    }
-#endif
 }

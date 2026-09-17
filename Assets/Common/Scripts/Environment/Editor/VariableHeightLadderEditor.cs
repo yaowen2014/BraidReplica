@@ -19,6 +19,8 @@ public sealed class VariableHeightLadderEditor : Editor
         var sortingLayerNameProperty = serializedObject.FindProperty("sortingLayerName");
         var sortingOrderProperty = serializedObject.FindProperty("sortingOrder");
 
+        EditorGUI.BeginChangeCheck();
+
         EditorGUILayout.PropertyField(heightProperty);
         DrawSkinPopup(skinsProperty, skinIndexProperty);
         EditorGUILayout.PropertyField(randomSeedProperty);
@@ -34,7 +36,16 @@ public sealed class VariableHeightLadderEditor : Editor
         EditorGUILayout.Space();
         EditorGUILayout.PropertyField(skinsProperty, true);
 
-        serializedObject.ApplyModifiedProperties();
+        if (EditorGUI.EndChangeCheck())
+        {
+            RegisterUndoForTargets("Edit Variable Height Ladder");
+            serializedObject.ApplyModifiedProperties();
+            RebuildTargets();
+        }
+        else
+        {
+            serializedObject.ApplyModifiedProperties();
+        }
 
         EditorGUILayout.Space();
 
@@ -42,20 +53,22 @@ public sealed class VariableHeightLadderEditor : Editor
         {
             if (GUILayout.Button("Rebuild Ladder"))
             {
-                var ladder = (VariableHeightLadder)target;
-                Undo.RegisterFullObjectHierarchyUndo(ladder.gameObject, "Rebuild Ladder");
-                ladder.Rebuild();
-                EditorUtility.SetDirty(ladder);
-                EditorUtility.SetDirty(ladder.gameObject);
+                RegisterUndoForTargets("Rebuild Variable Height Ladder");
+                RebuildTargets();
             }
 
             if (GUILayout.Button("Regenerate Variants"))
             {
-                var ladder = (VariableHeightLadder)target;
-                Undo.RegisterFullObjectHierarchyUndo(ladder.gameObject, "Regenerate Ladder Variants");
-                ladder.RegenerateVariants();
-                EditorUtility.SetDirty(ladder);
-                EditorUtility.SetDirty(ladder.gameObject);
+                RegisterUndoForTargets("Regenerate Variable Height Ladder Variants");
+                foreach (var currentTarget in targets)
+                {
+                    if (currentTarget is VariableHeightLadder ladder)
+                    {
+                        ladder.RegenerateVariants();
+                        EditorUtility.SetDirty(ladder);
+                        EditorUtility.SetDirty(ladder.gameObject);
+                    }
+                }
             }
         }
     }
@@ -80,5 +93,31 @@ public sealed class VariableHeightLadderEditor : Editor
 
         var clampedIndex = Mathf.Clamp(skinIndexProperty.intValue, 0, options.Length - 1);
         skinIndexProperty.intValue = EditorGUILayout.Popup("Skin", clampedIndex, options);
+    }
+
+    private void RegisterUndoForTargets(string undoName)
+    {
+        foreach (var currentTarget in targets)
+        {
+            if (currentTarget is VariableHeightLadder ladder)
+            {
+                Undo.RegisterFullObjectHierarchyUndo(ladder.gameObject, undoName);
+            }
+        }
+    }
+
+    private void RebuildTargets()
+    {
+        foreach (var currentTarget in targets)
+        {
+            if (currentTarget is not VariableHeightLadder ladder)
+            {
+                continue;
+            }
+
+            ladder.Rebuild();
+            EditorUtility.SetDirty(ladder);
+            EditorUtility.SetDirty(ladder.gameObject);
+        }
     }
 }

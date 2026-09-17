@@ -7,6 +7,7 @@ public sealed class SolidMovingPlatformEditor : Editor
     public override void OnInspectorGUI()
     {
         serializedObject.Update();
+        EditorGUI.BeginChangeCheck();
 
         var movementAxisProperty = serializedObject.FindProperty("movementAxis");
         var defaultHorizontalDirectionProperty = serializedObject.FindProperty("defaultHorizontalDirection");
@@ -34,21 +35,47 @@ public sealed class SolidMovingPlatformEditor : Editor
 
         EditorGUILayout.PropertyField(moveSpeedProperty);
 
-        serializedObject.ApplyModifiedProperties();
+        if (EditorGUI.EndChangeCheck())
+        {
+            RegisterUndoForTargets("Edit Solid Moving Platform");
+            serializedObject.ApplyModifiedProperties();
+            RebuildTargets();
+        }
+        else
+        {
+            serializedObject.ApplyModifiedProperties();
+        }
 
         if (GUILayout.Button("Rebuild Visuals"))
         {
-            foreach (var targetObject in targets)
-            {
-                if (targetObject is not SolidMovingPlatform platform)
-                {
-                    continue;
-                }
+            RegisterUndoForTargets("Rebuild Solid Moving Platform Visuals");
+            RebuildTargets();
+        }
+    }
 
-                platform.RebuildVisuals();
-                EditorUtility.SetDirty(platform);
-                EditorUtility.SetDirty(platform.gameObject);
+    private void RegisterUndoForTargets(string undoName)
+    {
+        foreach (var targetObject in targets)
+        {
+            if (targetObject is SolidMovingPlatform platform)
+            {
+                Undo.RegisterFullObjectHierarchyUndo(platform.gameObject, undoName);
             }
+        }
+    }
+
+    private void RebuildTargets()
+    {
+        foreach (var targetObject in targets)
+        {
+            if (targetObject is not SolidMovingPlatform platform)
+            {
+                continue;
+            }
+
+            platform.RebuildVisuals();
+            EditorUtility.SetDirty(platform);
+            EditorUtility.SetDirty(platform.gameObject);
         }
     }
 

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -127,6 +128,22 @@ public sealed class TimeRewindManager : MonoBehaviour
     // Objects spawned after this physics capture become visible in this next frame.
     public long NextTimelineFrameId => nextTimelineFrameId;
     public bool IsRewindingFor(Component component) => isRewinding && !ShouldIgnoreDuringTimeControl(component);
+
+    /// <summary>
+    /// Copies the retained, actually captured timeline frame IDs in chronological
+    /// order. The destination is caller-owned so diagnostics cannot mutate the
+    /// manager's branch-authoritative frame list.
+    /// </summary>
+    public void CopyRetainedTimelineFrameIds(List<long> destination)
+    {
+        if (destination == null)
+        {
+            throw new ArgumentNullException(nameof(destination));
+        }
+
+        destination.Clear();
+        destination.AddRange(timelineFrameIds);
+    }
 
     /// <summary>Exposes detached global history data for read-only diagnostics.</summary>
     public bool TryInspectGlobalFrame(long frameId, out RewindFrameInspection inspection)

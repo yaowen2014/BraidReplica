@@ -91,10 +91,6 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
     [SerializeField, Min(0f)] private float edgeBevelDrop = 0.35f;
     [SerializeField, HideInInspector] private int serializedDataVersion;
 
-#if UNITY_EDITOR
-    [NonSerialized] private bool editorRebuildQueued;
-#endif
-
     public int Width
     {
         get => width;
@@ -116,38 +112,12 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
         Rebuild();
     }
 
-    private void OnEnable()
-    {
-        if (Application.isPlaying)
-        {
-            return;
-        }
-
-#if UNITY_EDITOR
-        QueueEditorRebuild();
-#endif
-    }
-
     private void OnValidate()
     {
         width = Mathf.Max(2, width);
-        TryResolveVisualRoot();
-        TryAssignDefaultSkins();
-        MigrateLegacyMeasurementsIfNeeded();
         ClampSkinIndex();
         ClampSurfaceRanges();
         ClampEdgeSettings();
-        ConfigureRequiredComponents();
-        ApplySortingToVisuals();
-
-        if (Application.isPlaying)
-        {
-            return;
-        }
-
-#if UNITY_EDITOR
-        QueueEditorRebuild();
-#endif
     }
 
     [ContextMenu("Rebuild Platform")]
@@ -658,30 +628,4 @@ public sealed class VariableWidthOneWayPlatform : MonoBehaviour
         return collectedSprites.ToArray();
     }
 
-#if UNITY_EDITOR
-    private void QueueEditorRebuild()
-    {
-        if (editorRebuildQueued || EditorUtility.IsPersistent(this))
-        {
-            return;
-        }
-
-        editorRebuildQueued = true;
-        EditorApplication.delayCall += PerformQueuedEditorRebuild;
-    }
-
-    private void PerformQueuedEditorRebuild()
-    {
-        EditorApplication.delayCall -= PerformQueuedEditorRebuild;
-        editorRebuildQueued = false;
-
-        if (this == null || Application.isPlaying || EditorUtility.IsPersistent(this))
-        {
-            return;
-        }
-
-        EnsureVisualRoot();
-        Rebuild();
-    }
-#endif
 }

@@ -18,17 +18,25 @@ public sealed class CannonFacingController : MonoBehaviour
 
     private void Awake()
     {
-        ApplyFacing();
+        if (Application.isPlaying)
+        {
+            ApplyFacing();
+        }
     }
 
     private void OnEnable()
     {
-        ApplyFacing();
+        if (Application.isPlaying)
+        {
+            ApplyFacing();
+        }
     }
 
     private void OnValidate()
     {
-        ApplyFacing();
+        facingDirection = facingDirection == FacingDirection.Left
+            ? FacingDirection.Left
+            : FacingDirection.Right;
     }
 
     public void SetFacingDirection(FacingDirection direction)
@@ -37,7 +45,8 @@ public sealed class CannonFacingController : MonoBehaviour
         ApplyFacing();
     }
 
-    private void ApplyFacing()
+    [ContextMenu("Apply Facing")]
+    public void ApplyFacing()
     {
         ApplyLocalMirror(transform.Find(FacingRootPath));
     }

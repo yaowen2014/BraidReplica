@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
@@ -161,6 +163,92 @@ public sealed class TimeRewindManagerGlobalTimelineTests
 
             Assert.That(manager.TryInspectGlobalFrame(originalFrameId, out _), Is.True);
             Assert.That(manager.TryInspectGlobalFrame(discardedFrameId, out _), Is.False);
+        }
+        finally
+        {
+            Object.DestroyImmediate(entityObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void RetainedFrameIdCopyUsesActualBranchFrameIdsAndDoesNotExposeTimelineStorage()
+    {
+        var managerObject = new GameObject("Retained Frame ID Copy Manager Test");
+        var entityObject = new GameObject("Retained Frame ID Copy Entity Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var entity = entityObject.AddComponent<RewindEntity>();
+            entityObject.AddComponent<RewindTransformStateChannel>();
+            manager.RegisterEntity(entity);
+
+            CaptureTimelineFixedFrame(manager);
+            var firstFrameId = manager.CurrentTimelineFrameId;
+            CaptureTimelineFixedFrame(manager);
+            var discardedFrameId = manager.CurrentTimelineFrameId;
+            Assert.That(manager.TryRestoreGlobalFrame(firstFrameId), Is.True);
+            manager.SetRewinding(false);
+            CaptureTimelineFixedFrame(manager);
+            var branchFrameId = manager.CurrentTimelineFrameId;
+
+            var copiedFrameIds = new List<long>();
+            manager.CopyRetainedTimelineFrameIds(copiedFrameIds);
+            Assert.That(copiedFrameIds, Is.EqualTo(new[] { firstFrameId, branchFrameId }));
+            Assert.That(copiedFrameIds.Contains(discardedFrameId), Is.False);
+
+            copiedFrameIds.Clear();
+            manager.CopyRetainedTimelineFrameIds(copiedFrameIds);
+            Assert.That(copiedFrameIds, Is.EqualTo(new[] { firstFrameId, branchFrameId }));
+
+            var export = TimeRewindFrameExport.ExportAllRetainedFrames(manager);
+            Assert.That(export.Succeeded, Is.True, export.Error);
+            Assert.That(export.FrameIds, Is.EqualTo(new[] { firstFrameId, branchFrameId }));
+            Assert.That(export.FrameIds.Contains(discardedFrameId), Is.False);
+        }
+        finally
+        {
+            Object.DestroyImmediate(entityObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void FrameExportWritesResolvedPayloadWithoutChangingTimelineOrEntityState()
+    {
+        var managerObject = new GameObject("Frame Export Manager Test");
+        var entityObject = new GameObject("Frame Export Entity Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var entity = entityObject.AddComponent<RewindEntity>();
+            entityObject.AddComponent<RewindTransformStateChannel>();
+            manager.RegisterEntity(entity);
+            for (var i = 0; i < 3; i++)
+            {
+                entityObject.transform.localPosition = new Vector3(10f + i, 0f, 0f);
+                CaptureTimelineFixedFrame(manager);
+            }
+
+            var currentFrameId = manager.CurrentTimelineFrameId;
+            var capturedFrameCount = manager.HistoryStore.CurrentStatistics.CapturedFrameCount;
+            var positionBeforeExport = entityObject.transform.localPosition;
+            var result = TimeRewindFrameExport.ExportRecentFrames(manager, 2);
+
+            Assert.That(result.Succeeded, Is.True, result.Error);
+            Assert.That(result.FrameIds, Is.EqualTo(new[] { currentFrameId - 1, currentFrameId }));
+            Assert.That(File.Exists(result.FilePath), Is.True);
+            var json = File.ReadAllText(result.FilePath);
+            Assert.That(manager.TryInspectGlobalFrame(currentFrameId, out var currentInspection), Is.True);
+            var transformChannel = currentInspection.Entities.Single(candidate => candidate.EntityId == entity.EntityId)
+                .ResolvedChannels.Single(channel => channel.ChannelId == "unity.transform/v1");
+            Assert.That(json, Does.Contain("\"exportedFrameCount\": 2"));
+            Assert.That(json, Does.Contain("\"channelId\": \"unity.transform/v1\""));
+            Assert.That(json, Does.Contain("\"summary\": \"localPosition=(12"));
+            Assert.That(json, Does.Contain(System.Convert.ToBase64String(transformChannel.Payload)));
+            Assert.That(manager.CurrentTimelineFrameId, Is.EqualTo(currentFrameId));
+            Assert.That(manager.HistoryStore.CurrentStatistics.CapturedFrameCount, Is.EqualTo(capturedFrameCount));
+            Assert.That(entityObject.transform.localPosition, Is.EqualTo(positionBeforeExport));
         }
         finally
         {

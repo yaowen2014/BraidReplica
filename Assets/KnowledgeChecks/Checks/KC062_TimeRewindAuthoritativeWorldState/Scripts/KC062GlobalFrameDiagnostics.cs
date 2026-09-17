@@ -22,6 +22,7 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
     private readonly List<Vector3> selectedHistoryTrace = new();
     private long traceFrameId = long.MinValue;
     private long traceEntityId;
+    private string lastExportHint;
     private Coroutine automatedScenario;
     private Coroutine branchVerification;
 
@@ -38,6 +39,28 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
         if (keyboard.f7Key.wasPressedThisFrame) CompareCurrentFrame();
         if (keyboard.f9Key.wasPressedThisFrame) ResumeAndCheckBranchTruncation();
         if (keyboard.f10Key.wasPressedThisFrame && automatedScenario == null) automatedScenario = StartCoroutine(RunAutomatedScenario());
+        if (keyboard.f12Key.wasPressedThisFrame) ExportFrames(keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+    }
+
+    private void ExportFrames(bool exportAllRetainedFrames)
+    {
+        var result = exportAllRetainedFrames
+            ? TimeRewindFrameExport.ExportAllRetainedFrames(manager)
+            : TimeRewindFrameExport.ExportRecentFrames(manager);
+        if (!result.Succeeded)
+        {
+            Summary = $"FAIL: frame export failed: {result.Error}";
+            lastExportHint = Summary;
+            Debug.LogError(lastExportHint, this);
+            return;
+        }
+
+        var range = result.FrameIds.Count > 0
+            ? $"{result.FrameIds[0]}-{result.FrameIds[result.FrameIds.Count - 1]}"
+            : "empty";
+        lastExportHint = $"Exported {result.FrameIds.Count} frame(s) ({range}): {result.FilePath}";
+        Summary = lastExportHint;
+        Debug.Log(lastExportHint, this);
     }
 
     public void RecordCurrentFrame()
@@ -545,23 +568,24 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
         const float panelX = 16f;
         const float panelY = 16f;
         const float panelWidth = 920f;
-        const float panelHeight = 238f;
+        const float panelHeight = 280f;
         GUI.Box(new Rect(panelX, panelY, panelWidth, panelHeight), "KC062 Global Frame Diagnostics (read-only)");
         GUI.Label(new Rect(30f, 40f, 890f, 22f), Summary);
+        GUI.Label(new Rect(30f, 62f, 890f, 18f), string.IsNullOrEmpty(lastExportHint) ? "F12: export recent 120 frames; Shift+F12: export all retained frames." : lastExportHint);
 
         if (manager == null || manager.CurrentTimelineFrameId < 0 ||
             !manager.TryInspectGlobalFrame(manager.CurrentTimelineFrameId, out var inspection))
         {
-            GUI.Label(new Rect(30f, 66f, 890f, 22f), "Waiting for a captured global frame.");
+            GUI.Label(new Rect(30f, 84f, 890f, 22f), "Waiting for a captured global frame.");
             return;
         }
 
         GUI.Label(
-            new Rect(30f, 66f, 890f, 22f),
+            new Rect(30f, 84f, 890f, 22f),
             $"Frame {inspection.FrameId}  |  Speed {manager.CurrentTimeSpeed}  |  Keyframe {inspection.KeyframeFrameId}  |  Segment offset {inspection.SegmentOffset}");
-        GUI.Label(new Rect(30f, 88f, 320f, 18f), $"Historical entities ({inspection.Entities.Count})");
+        GUI.Label(new Rect(30f, 106f, 320f, 18f), $"Historical entities ({inspection.Entities.Count})");
 
-        var listRect = new Rect(30f, 108f, 330f, 130f);
+        var listRect = new Rect(30f, 126f, 330f, 130f);
         var listContent = new Rect(0f, 0f, 305f, Mathf.Max(1, inspection.Entities.Count) * 22f);
         historyEntityListScroll = GUI.BeginScrollView(listRect, historyEntityListScroll, listContent);
         for (var index = 0; index < inspection.Entities.Count; index++)
@@ -601,13 +625,13 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
         var instanceName = selected.GameObjectRef != null
             ? selected.GameObjectRef.name
             : "not materialized";
-        GUI.Label(new Rect(380f, 88f, 520f, 20f), $"Selected {selected.EntityId}: {instanceName}");
-        GUI.Label(new Rect(380f, 110f, 520f, 20f), $"Target existence: {selected.IsExist}; lifecycle changes: {selected.LifecycleChanges.Count}");
-        GUI.Label(new Rect(380f, 132f, 520f, 20f), $"Rebuild: {DisplayRecipe(selected.RebuildRecipe)}");
+        GUI.Label(new Rect(380f, 106f, 520f, 20f), $"Selected {selected.EntityId}: {instanceName}");
+        GUI.Label(new Rect(380f, 128f, 520f, 20f), $"Target existence: {selected.IsExist}; lifecycle changes: {selected.LifecycleChanges.Count}");
+        GUI.Label(new Rect(380f, 150f, 520f, 20f), $"Rebuild: {DisplayRecipe(selected.RebuildRecipe)}");
         if (TryReadTransformPosition(selected, out var position))
         {
-            GUI.Label(new Rect(380f, 154f, 520f, 20f), $"Historical local position: {position}");
-            GUI.Label(new Rect(380f, 176f, 520f, 20f), "Cyan Scene gizmo: selected historical position and trace.");
+            GUI.Label(new Rect(380f, 172f, 520f, 20f), $"Historical local position: {position}");
+            GUI.Label(new Rect(380f, 194f, 520f, 20f), "Cyan Scene gizmo: selected historical position and trace.");
         }
         else
         {

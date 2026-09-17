@@ -32,10 +32,6 @@ public sealed class VariableWidthDeadlySurface : MonoBehaviour
     [SerializeField] private Sprite middleSprite;
     [SerializeField] private Sprite rightSprite;
 
-#if UNITY_EDITOR
-    [NonSerialized] private bool editorRebuildQueued;
-#endif
-
     public float Width => width;
 
     private void Reset()
@@ -51,41 +47,9 @@ public sealed class VariableWidthDeadlySurface : MonoBehaviour
 #endif
     }
 
-    private void OnEnable()
-    {
-        if (Application.isPlaying)
-        {
-            return;
-        }
-
-#if UNITY_EDITOR
-        if (!CanModifyGeneratedHierarchy())
-        {
-            return;
-        }
-
-        QueueEditorRebuild();
-#endif
-    }
-
     private void OnValidate()
     {
-        AssignReferences();
         ClampSettings();
-
-        if (Application.isPlaying)
-        {
-            return;
-        }
-
-#if UNITY_EDITOR
-        if (!CanModifyGeneratedHierarchy())
-        {
-            return;
-        }
-
-        QueueEditorRebuild();
-#endif
     }
 
     [ContextMenu("Rebuild Deadly Surface")]
@@ -136,7 +100,7 @@ public sealed class VariableWidthDeadlySurface : MonoBehaviour
     }
 
     [ContextMenu("Regenerate Middle Flips")]
-    private void RegenerateMiddleFlips()
+    public void RegenerateMiddleFlips()
     {
         randomSeed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
         Rebuild();
@@ -354,33 +318,6 @@ public sealed class VariableWidthDeadlySurface : MonoBehaviour
     }
 
 #if UNITY_EDITOR
-    private void QueueEditorRebuild()
-    {
-        if (!CanModifyGeneratedHierarchy())
-        {
-            return;
-        }
-
-        if (editorRebuildQueued)
-        {
-            return;
-        }
-
-        editorRebuildQueued = true;
-        EditorApplication.delayCall += RebuildQueuedEditorVisuals;
-    }
-
-    private void RebuildQueuedEditorVisuals()
-    {
-        editorRebuildQueued = false;
-        if (this == null || Application.isPlaying || !CanModifyGeneratedHierarchy())
-        {
-            return;
-        }
-
-        Rebuild();
-    }
-
     private bool CanModifyGeneratedHierarchy()
     {
         return !EditorUtility.IsPersistent(gameObject);

@@ -133,10 +133,6 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
     private MovementDirection currentDirection;
     private Vector2 currentVelocity;
 
-#if UNITY_EDITOR
-    [NonSerialized] private bool editorRebuildQueued;
-#endif
-
     public bool IsActiveSupportSurface => enabled && isActiveAndEnabled && bodyCollider != null && bodyCollider.enabled;
     public Vector2 CurrentVelocity => IsActiveSupportSurface ? currentVelocity : Vector2.zero;
     public MovementAxis Axis => movementAxis;
@@ -200,6 +196,11 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
 
     private void OnEnable()
     {
+        if (!Application.isPlaying)
+        {
+            return;
+        }
+
         RebuildVisuals();
         ResetToDefaultDirectionAndStart();
         SyncIgnoreTimeRewindBinding();
@@ -260,13 +261,6 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         TryResolveVisualReferences();
         TryAssignDefaultHorizontalSprites();
         TryAssignDefaultVerticalAssets();
-
-#if UNITY_EDITOR
-        if (!Application.isPlaying && !CanEditVisualHierarchyInEditor())
-        {
-            return;
-        }
-#endif
 
         if (useVerticalVisualLayout && HasVerticalSpritesConfigured())
         {
@@ -991,28 +985,6 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         horizontalMiddleWidth = Mathf.Max(0.01f, horizontalMiddleWidth);
         horizontalColliderHeight = Mathf.Max(0.01f, horizontalColliderHeight);
         verticalMiddleWidth = Mathf.Max(0.01f, verticalMiddleWidth);
-        TryResolveVisualReferences();
-        TryAssignDefaultHorizontalSprites();
-        TryAssignDefaultVerticalAssets();
-        SyncIgnoreTimeRewindBinding();
-
-        if (referencesInitialized)
-        {
-            currentDirection = NormalizeDirection(currentDirection);
-        }
-
-        if (Application.isPlaying)
-        {
-            RebuildVisuals();
-            return;
-        }
-
-#if UNITY_EDITOR
-        if (CanEditVisualHierarchyInEditor())
-        {
-            QueueEditorRebuild();
-        }
-#endif
     }
 
     private void TryAssignDefaultHorizontalSprites()
@@ -1094,40 +1066,5 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         return sprites.TryGetValue(spriteName, out var sprite) ? sprite : null;
     }
 
-    private bool CanEditVisualHierarchyInEditor()
-    {
-        return !EditorUtility.IsPersistent(this) && !EditorUtility.IsPersistent(gameObject);
-    }
-
-    private void QueueEditorRebuild()
-    {
-        if (editorRebuildQueued)
-        {
-            return;
-        }
-
-        editorRebuildQueued = true;
-        EditorApplication.delayCall += PerformQueuedEditorRebuild;
-    }
-
-    private void PerformQueuedEditorRebuild()
-    {
-        EditorApplication.delayCall -= PerformQueuedEditorRebuild;
-        editorRebuildQueued = false;
-
-        if (this == null)
-        {
-            return;
-        }
-
-        if (!CanEditVisualHierarchyInEditor())
-        {
-            return;
-        }
-
-        RebuildVisuals();
-        EditorUtility.SetDirty(this);
-        EditorUtility.SetDirty(gameObject);
-    }
 #endif
 }

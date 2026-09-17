@@ -81,7 +81,7 @@ public sealed class TyndallLightShaft : MonoBehaviour
 
     private void Reset()
     {
-        targetRenderer = GetComponent<SpriteRenderer>();
+        AssignRendererIfMissing();
     }
 
     private void Awake()
@@ -98,7 +98,14 @@ public sealed class TyndallLightShaft : MonoBehaviour
             CaptureRestPose();
         }
 
-        Refresh();
+        if (Application.isPlaying)
+        {
+            Refresh();
+        }
+        else
+        {
+            RefreshPreviewProperties();
+        }
     }
 
     private void OnValidate()
@@ -109,7 +116,14 @@ public sealed class TyndallLightShaft : MonoBehaviour
             CaptureRestPose();
         }
 
-        Refresh();
+        if (Application.isPlaying)
+        {
+            Refresh();
+        }
+        else
+        {
+            RefreshPreviewProperties();
+        }
     }
 
     private void Update()
@@ -145,6 +159,28 @@ public sealed class TyndallLightShaft : MonoBehaviour
             return;
         }
 
+        if (Application.isPlaying && targetRenderer.sharedMaterial != shaftMaterial)
+        {
+            targetRenderer.sharedMaterial = shaftMaterial;
+        }
+
+        if (targetRenderer.sharedMaterial != shaftMaterial)
+        {
+            return;
+        }
+
+        ApplyProperties();
+    }
+
+    [ContextMenu("Apply Shaft Material")]
+    public void ApplyConfiguredMaterial()
+    {
+        AssignRendererIfMissing();
+        if (targetRenderer == null || shaftMaterial == null)
+        {
+            return;
+        }
+
         if (targetRenderer.sharedMaterial != shaftMaterial)
         {
             targetRenderer.sharedMaterial = shaftMaterial;
@@ -154,6 +190,14 @@ public sealed class TyndallLightShaft : MonoBehaviour
     }
 
     private void ResolveRenderer()
+    {
+        if (targetRenderer == null && Application.isPlaying)
+        {
+            targetRenderer = GetComponent<SpriteRenderer>();
+        }
+    }
+
+    private void AssignRendererIfMissing()
     {
         if (targetRenderer == null)
         {
@@ -200,5 +244,13 @@ public sealed class TyndallLightShaft : MonoBehaviour
         propertyBlock.SetFloat(BreathAmountId, animate ? intensityBreathAmount : 0f);
         propertyBlock.SetFloat(BreathSpeedId, swaySpeed * 0.83f + 0.04f);
         targetRenderer.SetPropertyBlock(propertyBlock);
+    }
+
+    private void RefreshPreviewProperties()
+    {
+        if (targetRenderer != null && targetRenderer.sharedMaterial == shaftMaterial)
+        {
+            ApplyProperties();
+        }
     }
 }

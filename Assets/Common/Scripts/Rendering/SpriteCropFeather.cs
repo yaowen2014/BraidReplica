@@ -36,8 +36,8 @@ public sealed class SpriteCropFeather : MonoBehaviour
     [SerializeField] [Min(0f)] private float featherPixels;
     [SerializeField] private FeatherMode featherMode = FeatherMode.SmoothStep;
 
-    [SerializeField] [HideInInspector] private Material originalSharedMaterial;
-    [SerializeField] [HideInInspector] private bool originalStateCaptured;
+    private Material originalSharedMaterial;
+    private bool originalStateCaptured;
 
     private MaterialPropertyBlock originalPropertyBlock;
     private MaterialPropertyBlock propertyBlock;
@@ -94,7 +94,7 @@ public sealed class SpriteCropFeather : MonoBehaviour
 
     private void Reset()
     {
-        targetRenderer = GetComponent<SpriteRenderer>();
+        AssignTargetRendererIfMissing();
     }
 
     private void Awake()
@@ -107,7 +107,10 @@ public sealed class SpriteCropFeather : MonoBehaviour
     {
         ResolveTargetRenderer();
         CaptureOriginalState();
-        Refresh();
+        if (Application.isPlaying)
+        {
+            Refresh();
+        }
     }
 
     private void LateUpdate()
@@ -130,17 +133,23 @@ public sealed class SpriteCropFeather : MonoBehaviour
 
         ResolveTargetRenderer();
         CaptureOriginalState();
-        Refresh();
+        RefreshPreviewProperties();
     }
 
     private void OnDisable()
     {
-        RestoreOriginalState();
+        if (Application.isPlaying)
+        {
+            RestoreOriginalState();
+        }
     }
 
     private void OnDestroy()
     {
-        RestoreOriginalState();
+        if (Application.isPlaying)
+        {
+            RestoreOriginalState();
+        }
     }
 
     public void Refresh()
@@ -159,6 +168,31 @@ public sealed class SpriteCropFeather : MonoBehaviour
             return;
         }
 
+        if (Application.isPlaying && targetRenderer.sharedMaterial != cropMaterial)
+        {
+            targetRenderer.sharedMaterial = cropMaterial;
+        }
+
+        if (targetRenderer.sharedMaterial != cropMaterial)
+        {
+            return;
+        }
+
+        ApplyPropertyBlock();
+        materialApplied = true;
+        CacheRendererState();
+    }
+
+    [ContextMenu("Apply Crop Material")]
+    public void ApplyConfiguredMaterial()
+    {
+        AssignTargetRendererIfMissing();
+        CaptureOriginalState();
+        if (targetRenderer == null || cropMaterial == null)
+        {
+            return;
+        }
+
         if (targetRenderer.sharedMaterial != cropMaterial)
         {
             targetRenderer.sharedMaterial = cropMaterial;
@@ -170,6 +204,14 @@ public sealed class SpriteCropFeather : MonoBehaviour
     }
 
     private void ResolveTargetRenderer()
+    {
+        if (targetRenderer == null && Application.isPlaying)
+        {
+            targetRenderer = GetComponent<SpriteRenderer>();
+        }
+    }
+
+    private void AssignTargetRendererIfMissing()
     {
         if (targetRenderer == null)
         {
@@ -205,7 +247,7 @@ public sealed class SpriteCropFeather : MonoBehaviour
                !Mathf.Approximately(cropPixels, lastCropPixels) ||
                !Mathf.Approximately(featherPixels, lastFeatherPixels) ||
                featherMode != lastFeatherMode ||
-               targetRenderer.sharedMaterial != cropMaterial;
+               (Application.isPlaying && targetRenderer.sharedMaterial != cropMaterial);
     }
 
     private void ApplyPropertyBlock()
@@ -248,6 +290,15 @@ public sealed class SpriteCropFeather : MonoBehaviour
         lastCropPixels = cropPixels;
         lastFeatherPixels = featherPixels;
         lastFeatherMode = featherMode;
+    }
+
+    private void RefreshPreviewProperties()
+    {
+        if (targetRenderer != null && targetRenderer.sharedMaterial == cropMaterial)
+        {
+            ApplyPropertyBlock();
+            CacheRendererState();
+        }
     }
 
     private void RestoreOriginalState()
