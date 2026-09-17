@@ -18,7 +18,10 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewind
     [SerializeField] private AudioSource fireAudioSource;
     [SerializeField] private AudioClip[] fireClips;
 
-    private readonly System.Collections.Generic.List<EnemyPatrol> spawnedEnemies = new();
+    // Authoritative, rewindable ownership state. Unity object references are
+    // resolved through the entity registry only when gameplay needs them.
+    private readonly System.Collections.Generic.List<long> spawnedEnemyEntityIds = new();
+    private readonly System.Collections.Generic.List<RewindEntity> ownedEntityScratch = new();
     private bool isPreparingToFire;
     private float spawnTimer;
     private int spawnedEnemyTotalCount;
@@ -27,13 +30,18 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewind
     private string RuntimeFactoryKey => $"cannon-spawner-enemy:{(rewindEntity != null ? rewindEntity.EntityId : 0)}";
 
     public string ChannelId => "game.cannon-spawner/v1";
-    public int Version => 1;
+    public int Version => 2;
 
     public void WriteFullState(RewindStateWriter writer)
     {
         writer.WriteSingle(spawnTimer);
         writer.WriteBool(isPreparingToFire);
         writer.WriteInt32(spawnedEnemyTotalCount);
+        writer.WriteInt32(spawnedEnemyEntityIds.Count);
+        for (var i = 0; i < spawnedEnemyEntityIds.Count; i++)
+        {
+            writer.WriteInt64(spawnedEnemyEntityIds[i]);
+        }
     }
 
     public void ApplyFullState(ref RewindStateReader reader)
@@ -41,6 +49,16 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewind
         spawnTimer = reader.ReadSingle();
         isPreparingToFire = reader.ReadBool();
         spawnedEnemyTotalCount = Mathf.Max(0, reader.ReadInt32());
+        spawnedEnemyEntityIds.Clear();
+        var spawnedEnemyCount = Mathf.Max(0, reader.ReadInt32());
+        for (var i = 0; i < spawnedEnemyCount; i++)
+        {
+            var entityId = reader.ReadInt64();
+            if (entityId > 0 && !spawnedEnemyEntityIds.Contains(entityId))
+            {
+                spawnedEnemyEntityIds.Add(entityId);
+            }
+        }
         SynchronizeRewindDerivedState();
     }
 
@@ -70,7 +88,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewind
     private void FixedUpdate()
     {
         ResolveReferences();
-        CleanupSpawnedEnemies();
+        PruneDestroyedOrDeadEnemyIds();
         var manager = TimeRewindManager.Instance;
         if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
         {
@@ -87,6 +105,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewind
 
     public void SynchronizeRewindDerivedState()
     {
+        PruneDestroyedOrDeadEnemyIds();
         RefreshPreparingState();
         SyncFuseVisualState();
     }
@@ -95,7 +114,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewind
 
     public void OnRewindTimeControlEnded()
     {
-        DiscardHiddenFutureEnemies();
+        DestroyDiscardedFutureEnemies();
         SynchronizeRewindDerivedState();
     }
 
@@ -116,8 +135,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewind
             return;
         }
 
-        CleanupSpawnedEnemies();
-        DiscardHiddenFutureEnemies();
+        PruneDestroyedOrDeadEnemyIds();
         var launchDirection = CannonFacingUtility.GetWorldRight(muzzleTransform);
         var spawnPosition = CannonEjectionUtility.GetStartPosition(muzzleTransform.position, launchDirection, ejectionSettings);
         var instance = Instantiate(enemyPrefab, spawnPosition, Quaternion.identity);
@@ -137,7 +155,10 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewind
             spawnedEnemyTotalCount + 1));
         TimeRewindManager.Instance?.RegisterEntity(entity);
         instance.BeginCannonLaunch(muzzleTransform, launchDirection, initialSpeed, ejectionSettings);
-        spawnedEnemies.Add(instance);
+        if (entity.EntityId > 0 && !spawnedEnemyEntityIds.Contains(entity.EntityId))
+        {
+            spawnedEnemyEntityIds.Add(entity.EntityId);
+        }
         spawnedEnemyTotalCount++;
         PlayFireSound();
     }
@@ -186,55 +207,55 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewind
         }
     }
 
-    private void SyncSpawnedEnemyPresence(int targetCount)
+    private void DestroyDiscardedFutureEnemies()
     {
-        CleanupSpawnedEnemies();
-        for (var i = 0; i < spawnedEnemies.Count; i++)
+        var manager = TimeRewindManager.Instance;
+        if (manager == null)
         {
-            var enemy = spawnedEnemies[i];
-            if (enemy != null)
-            {
-                enemy.SetSpawnedInTimeline(i < targetCount);
-            }
+            return;
         }
-    }
 
-    private void DiscardHiddenFutureEnemies()
-    {
-        CleanupSpawnedEnemies();
-        for (var i = spawnedEnemies.Count - 1; i >= 0; i--)
+        manager.EntityRegistry.CopyLiveEntities(ownedEntityScratch);
+        for (var i = 0; i < ownedEntityScratch.Count; i++)
         {
-            var enemy = spawnedEnemies[i];
-            if (enemy == null)
+            var entity = ownedEntityScratch[i];
+            if (entity == null ||
+                entity.RebuildRecipe.FactoryKey != RuntimeFactoryKey ||
+                entity.gameObject.activeSelf ||
+                spawnedEnemyEntityIds.Contains(entity.EntityId))
             {
-                spawnedEnemies.RemoveAt(i);
                 continue;
             }
 
-            if (enemy.IsSpawnedInTimeline)
-            {
-                break;
-            }
-
-            spawnedEnemies.RemoveAt(i);
             if (Application.isPlaying)
             {
-                Destroy(enemy.gameObject);
+                Destroy(entity.gameObject);
             }
             else
             {
-                DestroyImmediate(enemy.gameObject);
+                DestroyImmediate(entity.gameObject);
             }
         }
+
+        ownedEntityScratch.Clear();
     }
 
-    private void CleanupSpawnedEnemies()
+    private void PruneDestroyedOrDeadEnemyIds()
     {
-        for (var i = spawnedEnemies.Count - 1; i >= 0; i--)
+        var manager = TimeRewindManager.Instance;
+        if (manager == null)
         {
-            if (spawnedEnemies[i] == null)
+            return;
+        }
+
+        for (var i = spawnedEnemyEntityIds.Count - 1; i >= 0; i--)
+        {
+            var entityId = spawnedEnemyEntityIds[i];
+            if (!manager.EntityRegistry.TryGetComponent<EnemyPatrol>(entityId, out var enemy) ||
+                enemy == null ||
+                enemy.IsDead)
             {
-                spawnedEnemies.RemoveAt(i);
+                spawnedEnemyEntityIds.RemoveAt(i);
             }
         }
     }
@@ -287,12 +308,21 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewind
 
     private int CountActiveSpawnedEnemies()
     {
-        CleanupSpawnedEnemies();
-        var activeEnemyCount = 0;
-        for (var i = 0; i < spawnedEnemies.Count; i++)
+        PruneDestroyedOrDeadEnemyIds();
+        var manager = TimeRewindManager.Instance;
+        if (manager == null)
         {
-            var enemy = spawnedEnemies[i];
-            if (enemy == null || enemy.IsDead || !enemy.IsPresentInTimeline)
+            return 0;
+        }
+
+        var activeEnemyCount = 0;
+        for (var i = 0; i < spawnedEnemyEntityIds.Count; i++)
+        {
+            if (!manager.EntityRegistry.TryGetComponent<EnemyPatrol>(spawnedEnemyEntityIds[i], out var enemy) ||
+                enemy == null ||
+                !enemy.gameObject.activeSelf ||
+                enemy.IsDead ||
+                !enemy.IsPresentInTimeline)
             {
                 continue;
             }
