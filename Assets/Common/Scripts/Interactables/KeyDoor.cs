@@ -114,7 +114,7 @@ public sealed partial class KeyDoor : MonoBehaviour, IRewindEntityFactory, IRewi
         isOpen = true;
         SynchronizeDerivedState();
         PlayDoorClip(unlockClip);
-        SpawnUsedKeyDrop(keyState.transform.position, ResolveCharacterCollider(other, otherBody, keyState), consumedIgnoreTimeRewind);
+        SpawnUsedKeyDrop(keyState.transform.position, consumedIgnoreTimeRewind);
     }
 
     private static PlayerKeyState ResolvePlayerKeyState(GameObject other, Rigidbody2D otherBody)
@@ -156,22 +156,7 @@ public sealed partial class KeyDoor : MonoBehaviour, IRewindEntityFactory, IRewi
         usedKeyDropInstance.HideImmediate();
     }
 
-    private static Collider2D ResolveCharacterCollider(GameObject other, Rigidbody2D otherBody, PlayerKeyState keyState)
-    {
-        if (other != null && other.TryGetComponent(out Collider2D collider))
-        {
-            return collider;
-        }
-
-        if (otherBody != null && otherBody.TryGetComponent(out collider))
-        {
-            return collider;
-        }
-
-        return keyState != null ? keyState.GetComponent<Collider2D>() : null;
-    }
-
-    private void SpawnUsedKeyDrop(Vector3 worldPosition, Collider2D sourceCharacterCollider, bool shouldIgnoreTimeRewind)
+    private void SpawnUsedKeyDrop(Vector3 worldPosition, bool shouldIgnoreTimeRewind)
     {
         EnsureUsedKeyDropInstance();
         if (usedKeyDropInstance == null || usedKeyDropInstance.IsDropped)
@@ -181,7 +166,7 @@ public sealed partial class KeyDoor : MonoBehaviour, IRewindEntityFactory, IRewi
 
         IgnoreTimeRewindInheritanceUtility.ApplyIfNeeded(shouldIgnoreTimeRewind, usedKeyDropInstance.gameObject);
         PlayDoorClip(usedKeyBreakClip);
-        usedKeyDropInstance.DropAt(worldPosition, sourceCharacterCollider);
+        usedKeyDropInstance.DropAt(worldPosition);
     }
 
     private void ResolveReferences()

@@ -273,10 +273,17 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
             yield break;
         }
 
-        if (!Physics2D.GetIgnoreCollision(keyBodyCollider, playerCollider) ||
+        var playerLayer = LayerMask.NameToLayer("Player");
+        var enemyLayer = LayerMask.NameToLayer("Enemy");
+        var itemsLayer = LayerMask.NameToLayer("Items");
+        var dynamicEntityMask = (1 << playerLayer) | (1 << enemyLayer);
+        if (keyBodyCollider.gameObject.layer != itemsLayer ||
+            (keyBodyCollider.excludeLayers.value & dynamicEntityMask) != dynamicEntityMask ||
+            (keyPickupTrigger.excludeLayers.value & dynamicEntityMask) != 0 ||
+            Physics2D.GetIgnoreCollision(keyBodyCollider, playerCollider) ||
             Physics2D.GetIgnoreCollision(keyPickupTrigger, playerCollider))
         {
-            Summary = "FAIL: KC062 restore rebuilt the key's physical Ignore pair with the wrong Collider scope.";
+            Summary = "FAIL: KC062 restore did not rebuild the key layer and Collider Override contract.";
             yield break;
         }
 

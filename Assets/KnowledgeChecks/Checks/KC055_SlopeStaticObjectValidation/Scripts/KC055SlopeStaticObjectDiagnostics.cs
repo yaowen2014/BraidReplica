@@ -23,7 +23,7 @@ public sealed class KC055SlopeStaticObjectDiagnostics : MonoBehaviour
     {
         if (usedKey != null)
         {
-            usedKey.DropAt(usedKey.transform.position, null);
+            usedKey.DropAt(usedKey.transform.position);
         }
 
         ForceAmbushIdle();

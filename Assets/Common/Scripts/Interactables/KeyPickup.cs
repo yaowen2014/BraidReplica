@@ -1,9 +1,8 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D), typeof(SpriteRenderer))]
 [RewindState("game.key-pickup/v1")]
-public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceResolver, IRewindPhysicsIgnoreRelationProvider, IRewindPhysicsIgnoreColliderFilter, IRewindPostRestore, IRewindTimeControlListener
+public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceResolver, IRewindPostRestore
 {
     [SerializeField, Min(0f)] private float dropGroundSearchDistance = 8f;
     [SerializeField, Min(0f)] private float dropGroundProbeHeight = 0.5f;
@@ -19,7 +18,6 @@ public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceRes
     private SpriteRenderer spriteRenderer;
     private RewindEntity rewindEntity;
     private EnemyKeyState enemyHolder;
-    private readonly HashSet<Collider2D> ignoredDynamicColliders = new();
 
     [RewindField] private bool isCollected;
     [RewindEntityRef] private long enemyHolderEntityId;
@@ -47,17 +45,6 @@ public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceRes
     {
         // Collider state must be ready before the next physics simulation.
         SynchronizePhysicsState();
-    }
-
-    private void Update()
-    {
-        SynchronizeVisualState();
-        SynchronizeNormalTimeCollisionIgnores();
-    }
-
-    private void OnDisable()
-    {
-        RestoreIgnoredDynamicCollisions();
     }
 
     private void Reset()
@@ -97,7 +84,6 @@ public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceRes
 
         SynchronizePhysicsState();
         SynchronizeVisualState();
-        SynchronizeNormalTimeCollisionIgnores();
     }
 
     public void ResolveRewindEntityReferences(RewindEntityRegistry entityRegistry)
@@ -107,41 +93,6 @@ public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceRes
             : null;
         SynchronizePhysicsState();
         SynchronizeVisualState();
-    }
-
-    public void CollectIgnoredEntityIds(List<long> destination)
-    {
-        if (isCollected || rewindEntity == null || physicsCollider == null || !physicsCollider.enabled)
-        {
-            return;
-        }
-
-        AddEntityIds<PlayerController>(destination);
-        AddEntityIds<EnemyPatrol>(destination);
-        AddEntityIds<AmbushRabbitEnemy>(destination);
-        AddEntityIds<CannonProjectile>(destination);
-    }
-
-    /// <summary>
-    /// The pickup trigger must stay contactable after a restore. Only the
-    /// solid key body participates in dynamic collision suppression.
-    /// </summary>
-    public bool ShouldIgnoreRewindPhysicsCollision(Collider2D sourceCollider, Collider2D targetCollider)
-    {
-        return sourceCollider != null && sourceCollider == physicsCollider &&
-               targetCollider != null && !targetCollider.isTrigger;
-    }
-
-    public void OnRewindTimeControlStarted()
-    {
-    }
-
-    public void OnRewindTimeControlEnded()
-    {
-        // The manager clears restore-only pairs before this notification. Put
-        // back the normal-time body-only ignores immediately, without waiting
-        // for this component's next Update.
-        SynchronizeNormalTimeCollisionIgnores();
     }
 
     private void TryCollect(Collider2D other)
@@ -197,10 +148,6 @@ public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceRes
             body.simulated = shouldExistInWorld && (manager == null || !manager.IsTimeControlActive);
         }
 
-        if (!shouldExistInWorld)
-        {
-            RestoreIgnoredDynamicCollisions();
-        }
     }
 
     private void SynchronizeVisualState()
@@ -215,24 +162,6 @@ public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceRes
     {
         SynchronizePhysicsState();
         SynchronizeVisualState();
-    }
-
-    private void SynchronizeNormalTimeCollisionIgnores()
-    {
-        var manager = TimeRewindManager.Instance;
-        if (manager != null && manager.IsTimeControlActive)
-        {
-            return;
-        }
-
-        if (!isCollected && physicsCollider != null && physicsCollider.enabled)
-        {
-            RefreshIgnoredDynamicColliders();
-        }
-        else
-        {
-            RestoreIgnoredDynamicCollisions();
-        }
     }
 
     private Vector3 ResolveDropPosition(Vector3 preferredWorldPosition)
@@ -317,72 +246,6 @@ public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceRes
         if (pickupTrigger != null)
         {
             pickupTrigger.enabled = pickupEnabled;
-        }
-    }
-
-    private void RefreshIgnoredDynamicColliders()
-    {
-        var activeColliders = new HashSet<Collider2D>();
-        AddColliders<PlayerController>(activeColliders);
-        AddColliders<EnemyPatrol>(activeColliders);
-        AddColliders<AmbushRabbitEnemy>(activeColliders);
-        AddColliders<CannonProjectile>(activeColliders);
-
-        foreach (var collider in ignoredDynamicColliders)
-        {
-            if (collider != null && !activeColliders.Contains(collider))
-            {
-                Physics2D.IgnoreCollision(physicsCollider, collider, false);
-            }
-        }
-
-        ignoredDynamicColliders.RemoveWhere(collider => collider == null || !activeColliders.Contains(collider));
-        foreach (var collider in activeColliders)
-        {
-            if (ignoredDynamicColliders.Add(collider))
-            {
-                Physics2D.IgnoreCollision(physicsCollider, collider, true);
-            }
-        }
-    }
-
-    private void RestoreIgnoredDynamicCollisions()
-    {
-        if (physicsCollider != null)
-        {
-            foreach (var collider in ignoredDynamicColliders)
-            {
-                if (collider != null)
-                {
-                    Physics2D.IgnoreCollision(physicsCollider, collider, false);
-                }
-            }
-        }
-
-        ignoredDynamicColliders.Clear();
-    }
-
-    private void AddColliders<T>(HashSet<Collider2D> destination) where T : Component
-    {
-        foreach (var component in FindObjectsByType<T>(FindObjectsSortMode.None))
-        {
-            var collider = component.GetComponent<Collider2D>();
-            if (collider != null && collider.enabled && collider != physicsCollider)
-            {
-                destination.Add(collider);
-            }
-        }
-    }
-
-    private void AddEntityIds<T>(List<long> destination) where T : Component
-    {
-        foreach (var component in FindObjectsByType<T>(FindObjectsSortMode.None))
-        {
-            var entity = component.GetComponent<RewindEntity>();
-            if (entity != null && entity.EntityId > 0 && entity.EntityId != rewindEntity.EntityId)
-            {
-                destination.Add(entity.EntityId);
-            }
         }
     }
 

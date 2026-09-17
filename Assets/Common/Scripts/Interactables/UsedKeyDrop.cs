@@ -1,15 +1,13 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D), typeof(SpriteRenderer))]
 [RewindState("game.used-key-drop/v1")]
-public sealed partial class UsedKeyDrop : MonoBehaviour, IRewindPhysicsIgnoreRelationProvider, IRewindPostRestore
+public sealed partial class UsedKeyDrop : MonoBehaviour, IRewindPostRestore
 {
     private Rigidbody2D body;
     private Collider2D bodyCollider;
     private SpriteRenderer spriteRenderer;
     private RewindEntity rewindEntity;
-    private readonly HashSet<Collider2D> ignoredCharacterColliders = new();
 
     [RewindField] private bool isDropped;
 
@@ -36,17 +34,6 @@ public sealed partial class UsedKeyDrop : MonoBehaviour, IRewindPhysicsIgnoreRel
         SynchronizePhysicsState();
     }
 
-    private void Update()
-    {
-        SynchronizeVisualState();
-        SynchronizeNormalTimeCollisionIgnores();
-    }
-
-    private void OnDisable()
-    {
-        RestoreIgnoredCharacterCollisions();
-    }
-
     private void Reset()
     {
         ResolveReferences();
@@ -71,7 +58,7 @@ public sealed partial class UsedKeyDrop : MonoBehaviour, IRewindPhysicsIgnoreRel
         rewindEntity.ConfigureRuntimeRebuildRecipe(recipe);
     }
 
-    public void DropAt(Vector3 worldPosition, Collider2D sourceCharacterCollider)
+    public void DropAt(Vector3 worldPosition)
     {
         ResolveReferences();
         isDropped = true;
@@ -84,13 +71,11 @@ public sealed partial class UsedKeyDrop : MonoBehaviour, IRewindPhysicsIgnoreRel
 
         SynchronizePhysicsState();
         SynchronizeVisualState();
-        RefreshIgnoredCharacterColliders(sourceCharacterCollider);
     }
 
     public void HideImmediate()
     {
         ResolveReferences();
-        RestoreIgnoredCharacterCollisions();
         isDropped = false;
         transform.rotation = Quaternion.identity;
         if (body != null)
@@ -101,17 +86,6 @@ public sealed partial class UsedKeyDrop : MonoBehaviour, IRewindPhysicsIgnoreRel
 
         SynchronizePhysicsState();
         SynchronizeVisualState();
-    }
-
-    public void CollectIgnoredEntityIds(List<long> destination)
-    {
-        if (!isDropped || rewindEntity == null || bodyCollider == null || !bodyCollider.enabled)
-        {
-            return;
-        }
-
-        AddEntityIds<PlayerController>(destination);
-        AddEntityIds<EnemyPatrol>(destination);
     }
 
     private void SynchronizePhysicsState()
@@ -127,10 +101,6 @@ public sealed partial class UsedKeyDrop : MonoBehaviour, IRewindPhysicsIgnoreRel
             body.simulated = isDropped && (manager == null || !manager.IsTimeControlActive);
         }
 
-        if (!isDropped)
-        {
-            RestoreIgnoredCharacterCollisions();
-        }
     }
 
     private void SynchronizeVisualState()
@@ -147,24 +117,6 @@ public sealed partial class UsedKeyDrop : MonoBehaviour, IRewindPhysicsIgnoreRel
         SynchronizeVisualState();
     }
 
-    private void SynchronizeNormalTimeCollisionIgnores()
-    {
-        var manager = TimeRewindManager.Instance;
-        if (manager != null && manager.IsTimeControlActive)
-        {
-            return;
-        }
-
-        if (isDropped && bodyCollider != null && bodyCollider.enabled)
-        {
-            RefreshIgnoredCharacterColliders(null);
-        }
-        else
-        {
-            RestoreIgnoredCharacterCollisions();
-        }
-    }
-
     private void ResolveReferences()
     {
         body ??= GetComponent<Rigidbody2D>();
@@ -177,84 +129,6 @@ public sealed partial class UsedKeyDrop : MonoBehaviour, IRewindPhysicsIgnoreRel
         if (bodyCollider != null)
         {
             bodyCollider.isTrigger = false;
-        }
-    }
-
-    private void RefreshIgnoredCharacterColliders(Collider2D prioritizedCollider)
-    {
-        if (bodyCollider == null)
-        {
-            return;
-        }
-
-        var activeColliders = new HashSet<Collider2D>();
-        AddCharacterCollider(prioritizedCollider, activeColliders);
-        AddColliders<PlayerController>(activeColliders);
-        AddColliders<EnemyPatrol>(activeColliders);
-
-        foreach (var collider in ignoredCharacterColliders)
-        {
-            if (collider != null && !activeColliders.Contains(collider))
-            {
-                Physics2D.IgnoreCollision(bodyCollider, collider, false);
-            }
-        }
-
-        ignoredCharacterColliders.RemoveWhere(collider => collider == null || !activeColliders.Contains(collider));
-        foreach (var collider in activeColliders)
-        {
-            if (ignoredCharacterColliders.Add(collider))
-            {
-                Physics2D.IgnoreCollision(bodyCollider, collider, true);
-            }
-        }
-    }
-
-    private void RestoreIgnoredCharacterCollisions()
-    {
-        if (bodyCollider != null)
-        {
-            foreach (var collider in ignoredCharacterColliders)
-            {
-                if (collider != null)
-                {
-                    Physics2D.IgnoreCollision(bodyCollider, collider, false);
-                }
-            }
-        }
-
-        ignoredCharacterColliders.Clear();
-    }
-
-    private void AddColliders<T>(HashSet<Collider2D> destination) where T : Component
-    {
-        foreach (var component in FindObjectsByType<T>(FindObjectsSortMode.None))
-        {
-            var collider = component.GetComponent<Collider2D>();
-            if (collider != null && collider.enabled && collider != bodyCollider)
-            {
-                destination.Add(collider);
-            }
-        }
-    }
-
-    private void AddCharacterCollider(Collider2D collider, HashSet<Collider2D> destination)
-    {
-        if (collider != null && collider.enabled && collider != bodyCollider)
-        {
-            destination.Add(collider);
-        }
-    }
-
-    private void AddEntityIds<T>(List<long> destination) where T : Component
-    {
-        foreach (var component in FindObjectsByType<T>(FindObjectsSortMode.None))
-        {
-            var entity = component.GetComponent<RewindEntity>();
-            if (entity != null && entity.EntityId > 0 && entity.EntityId != rewindEntity.EntityId)
-            {
-                destination.Add(entity.EntityId);
-            }
         }
     }
 
