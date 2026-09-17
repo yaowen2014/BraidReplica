@@ -263,6 +263,7 @@ public sealed class TimeRewindManager : MonoBehaviour
         }
         else
         {
+            ClearRewindPhysicsIgnorePairs();
             SetGlobalRigidbodyTimeControlState(false);
             NotifyGlobalTimeControlListeners(started: false);
             rewindToImmuneCollisionPairs.Clear();
@@ -926,15 +927,7 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     private void RebuildGlobalPhysicsIgnoreRelations()
     {
-        foreach (var pair in rewindPhysicsIgnorePairs)
-        {
-            if (pair.First != null && pair.Second != null)
-            {
-                Physics2D.IgnoreCollision(pair.First, pair.Second, false);
-            }
-        }
-
-        rewindPhysicsIgnorePairs.Clear();
+        ClearRewindPhysicsIgnorePairs();
         entityRegistry.CopyLiveEntities(globalEntityScratch);
         for (var entityIndex = 0; entityIndex < globalEntityScratch.Count; entityIndex++)
         {
@@ -952,6 +945,8 @@ public sealed class TimeRewindManager : MonoBehaviour
                     continue;
                 }
 
+                var colliderFilter = components[componentIndex] as IRewindPhysicsIgnoreColliderFilter;
+
                 globalRelationTargetScratch.Clear();
                 provider.CollectIgnoredEntityIds(globalRelationTargetScratch);
                 for (var targetIndex = 0; targetIndex < globalRelationTargetScratch.Count; targetIndex++)
@@ -959,7 +954,7 @@ public sealed class TimeRewindManager : MonoBehaviour
                     if (entityRegistry.TryGetEntity(globalRelationTargetScratch[targetIndex], out var targetEntity) &&
                         targetEntity.gameObject.activeSelf)
                     {
-                        ApplyIgnoreBetweenEntityRoots(sourceEntity, targetEntity);
+                        ApplyIgnoreBetweenEntityRoots(sourceEntity, targetEntity, colliderFilter);
                     }
                 }
             }
@@ -1085,7 +1080,23 @@ public sealed class TimeRewindManager : MonoBehaviour
         return true;
     }
 
-    private void ApplyIgnoreBetweenEntityRoots(RewindEntity sourceEntity, RewindEntity targetEntity)
+    private void ClearRewindPhysicsIgnorePairs()
+    {
+        foreach (var pair in rewindPhysicsIgnorePairs)
+        {
+            if (pair.First != null && pair.Second != null)
+            {
+                Physics2D.IgnoreCollision(pair.First, pair.Second, false);
+            }
+        }
+
+        rewindPhysicsIgnorePairs.Clear();
+    }
+
+    private void ApplyIgnoreBetweenEntityRoots(
+        RewindEntity sourceEntity,
+        RewindEntity targetEntity,
+        IRewindPhysicsIgnoreColliderFilter colliderFilter)
     {
         if (sourceEntity == targetEntity)
         {
@@ -1106,6 +1117,12 @@ public sealed class TimeRewindManager : MonoBehaviour
             {
                 var targetCollider = targetColliders[targetIndex];
                 if (targetCollider == null || targetCollider == sourceCollider)
+                {
+                    continue;
+                }
+
+                if (colliderFilter != null &&
+                    !colliderFilter.ShouldIgnoreRewindPhysicsCollision(sourceCollider, targetCollider))
                 {
                     continue;
                 }

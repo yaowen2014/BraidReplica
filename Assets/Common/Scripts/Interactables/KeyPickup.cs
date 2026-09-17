@@ -3,7 +3,7 @@ using UnityEngine;
 
 [RequireComponent(typeof(Rigidbody2D), typeof(SpriteRenderer))]
 [RewindState("game.key-pickup/v1")]
-public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceResolver, IRewindPhysicsIgnoreRelationProvider, IRewindPostRestore
+public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceResolver, IRewindPhysicsIgnoreRelationProvider, IRewindPhysicsIgnoreColliderFilter, IRewindPostRestore, IRewindTimeControlListener
 {
     [SerializeField, Min(0f)] private float dropGroundSearchDistance = 8f;
     [SerializeField, Min(0f)] private float dropGroundProbeHeight = 0.5f;
@@ -120,6 +120,28 @@ public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceRes
         AddEntityIds<EnemyPatrol>(destination);
         AddEntityIds<AmbushRabbitEnemy>(destination);
         AddEntityIds<CannonProjectile>(destination);
+    }
+
+    /// <summary>
+    /// The pickup trigger must stay contactable after a restore. Only the
+    /// solid key body participates in dynamic collision suppression.
+    /// </summary>
+    public bool ShouldIgnoreRewindPhysicsCollision(Collider2D sourceCollider, Collider2D targetCollider)
+    {
+        return sourceCollider != null && sourceCollider == physicsCollider &&
+               targetCollider != null && !targetCollider.isTrigger;
+    }
+
+    public void OnRewindTimeControlStarted()
+    {
+    }
+
+    public void OnRewindTimeControlEnded()
+    {
+        // The manager clears restore-only pairs before this notification. Put
+        // back the normal-time body-only ignores immediately, without waiting
+        // for this component's next Update.
+        SynchronizeNormalTimeCollisionIgnores();
     }
 
     private void TryCollect(Collider2D other)

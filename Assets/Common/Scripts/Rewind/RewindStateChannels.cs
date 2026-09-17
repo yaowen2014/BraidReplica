@@ -33,6 +33,17 @@ public interface IRewindPhysicsIgnoreRelationProvider
 }
 
 /// <summary>
+/// Optionally narrows the Collider pairs used for a declared rewind physics
+/// ignore relation. Entity IDs identify the logical relation after lifecycle
+/// restoration; this filter keeps auxiliary triggers out of a physical-only
+/// relation when an entity owns more than one Collider2D.
+/// </summary>
+public interface IRewindPhysicsIgnoreColliderFilter
+{
+    bool ShouldIgnoreRewindPhysicsCollision(Collider2D sourceCollider, Collider2D targetCollider);
+}
+
+/// <summary>
 /// Rebuilds non-authoritative component state after a complete target frame has
 /// been materialized. Implementations must be idempotent and must not create
 /// gameplay objects or mutate their authoritative rewind fields.

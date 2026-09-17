@@ -300,6 +300,48 @@ public sealed class TimeRewindManagerGlobalTimelineTests
     }
 
     [Test]
+    public void RestorePhysicsIgnoreFilterKeepsAuxiliaryTriggerCollisionEnabledAndClearsTemporaryPairsOnResume()
+    {
+        var managerObject = new GameObject("Physics Ignore Filter Manager Test");
+        var sourceObject = new GameObject("Physics Ignore Filter Source Test");
+        var targetObject = new GameObject("Physics Ignore Filter Target Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var sourceEntity = sourceObject.AddComponent<RewindEntity>();
+            sourceObject.AddComponent<RewindTransformStateChannel>();
+            var sourceBodyCollider = sourceObject.AddComponent<BoxCollider2D>();
+            var sourcePickupTrigger = sourceObject.AddComponent<CircleCollider2D>();
+            sourcePickupTrigger.isTrigger = true;
+            var provider = sourceObject.AddComponent<FilteredPhysicsIgnoreProvider>();
+
+            var targetEntity = targetObject.AddComponent<RewindEntity>();
+            targetObject.AddComponent<RewindTransformStateChannel>();
+            var targetCollider = targetObject.AddComponent<BoxCollider2D>();
+            manager.RegisterEntity(sourceEntity);
+            manager.RegisterEntity(targetEntity);
+            provider.TargetEntityId = targetEntity.EntityId;
+
+            CaptureGlobalFrame(manager, 10);
+            manager.SetRewinding(true);
+            RestoreGlobalFrame(manager, 10);
+
+            Assert.That(Physics2D.GetIgnoreCollision(sourceBodyCollider, targetCollider), Is.True);
+            Assert.That(Physics2D.GetIgnoreCollision(sourcePickupTrigger, targetCollider), Is.False);
+
+            manager.SetRewinding(false);
+            Assert.That(Physics2D.GetIgnoreCollision(sourceBodyCollider, targetCollider), Is.False);
+            Assert.That(Physics2D.GetIgnoreCollision(sourcePickupTrigger, targetCollider), Is.False);
+        }
+        finally
+        {
+            Object.DestroyImmediate(targetObject);
+            Object.DestroyImmediate(sourceObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
     public void DirectRestoreBackwardNavigationAndForwardNavigationReachTheSameTargetState()
     {
         var direct = RestoreTargetThroughPath(RewindPath.Direct);
@@ -492,6 +534,24 @@ public sealed class TimeRewindManagerGlobalTimelineTests
         public void OnRewindTimeControlEnded()
         {
             EndCount++;
+        }
+    }
+
+    private sealed class FilteredPhysicsIgnoreProvider : MonoBehaviour, IRewindPhysicsIgnoreRelationProvider, IRewindPhysicsIgnoreColliderFilter
+    {
+        public long TargetEntityId;
+
+        public void CollectIgnoredEntityIds(System.Collections.Generic.List<long> destination)
+        {
+            if (TargetEntityId > 0)
+            {
+                destination.Add(TargetEntityId);
+            }
+        }
+
+        public bool ShouldIgnoreRewindPhysicsCollision(Collider2D sourceCollider, Collider2D targetCollider)
+        {
+            return sourceCollider is BoxCollider2D && targetCollider is BoxCollider2D;
         }
     }
 

@@ -179,10 +179,17 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
         }
 
         manager.SetRewinding(false);
+        yield return VerifyKeyCanBeCollectedAgainAfterRestore();
+        if (Summary.StartsWith("FAIL", StringComparison.Ordinal))
+        {
+            automatedScenario = null;
+            yield break;
+        }
+
         yield return WaitForBranchedCapture();
         var discarded = !manager.TryInspectGlobalFrame(futureFrameId, out _);
         Summary = discarded
-            ? $"PASS: relations, lifecycle generation, immunity inheritance, direct restore, and branch truncation succeeded at frame {recordedFrameId}."
+            ? $"PASS: relations, post-restore key re-pickup, lifecycle generation, immunity inheritance, direct restore, and branch truncation succeeded at frame {recordedFrameId}."
             : $"FAIL: automated branch retained future frame {futureFrameId}.";
         automatedScenario = null;
     }
@@ -248,6 +255,57 @@ public sealed class KC062GlobalFrameDiagnostics : MonoBehaviour
         {
             Summary = "FAIL: KC062 enemy-clear door did not unlock after its tracked enemy died.";
         }
+    }
+
+    private IEnumerator VerifyKeyCanBeCollectedAgainAfterRestore()
+    {
+        var player = FindStation<PlayerController>("Player_RelationStation");
+        var key = FindStation<KeyPickup>("Key_Relation");
+        var playerKeyState = player != null ? player.GetComponent<PlayerKeyState>() : null;
+        var playerCollider = player != null ? player.GetComponent<Collider2D>() : null;
+        var keyBodyCollider = FindKeyCollider(key, isTrigger: false);
+        var keyPickupTrigger = FindKeyCollider(key, isTrigger: true);
+        yield return new WaitForFixedUpdate();
+        if (player == null || key == null || playerKeyState == null || playerCollider == null ||
+            keyBodyCollider == null || keyPickupTrigger == null || key.IsCollected || playerKeyState.HasKey)
+        {
+            Summary = "FAIL: KC062 key was not restored to its uncollected baseline state.";
+            yield break;
+        }
+
+        if (!Physics2D.GetIgnoreCollision(keyBodyCollider, playerCollider) ||
+            Physics2D.GetIgnoreCollision(keyPickupTrigger, playerCollider))
+        {
+            Summary = "FAIL: KC062 restore rebuilt the key's physical Ignore pair with the wrong Collider scope.";
+            yield break;
+        }
+
+        TeleportPlayer(player, key.transform.position);
+        yield return new WaitForFixedUpdate();
+        yield return new WaitForFixedUpdate();
+        if (!key.IsCollected || !playerKeyState.HasKey)
+        {
+            Summary = "FAIL: player could not collect the key again after restoring its pre-pickup frame.";
+        }
+    }
+
+    private static Collider2D FindKeyCollider(KeyPickup key, bool isTrigger)
+    {
+        if (key == null)
+        {
+            return null;
+        }
+
+        var colliders = key.GetComponents<Collider2D>();
+        for (var i = 0; i < colliders.Length; i++)
+        {
+            if (colliders[i].isTrigger == isTrigger)
+            {
+                return colliders[i];
+            }
+        }
+
+        return null;
     }
 
     private IEnumerator WaitForLifecycleAndImmunityTransitions()
