@@ -64,6 +64,7 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly RaycastHit2D[] supportHits = new RaycastHit2D[8];
     private readonly ContactPoint2D[] groundContacts = new ContactPoint2D[8];
+    private readonly ContactPoint2D[] unwalkableSlopeContacts = new ContactPoint2D[8];
     private readonly Collider2D[] climbZoneOverlapResults = new Collider2D[MaxClimbZoneOverlapResults];
     private readonly HashSet<Collider2D> ignoredOneWayPlatformColliders = new();
     private readonly HashSet<Collider2D> activeOneWayPlatformPassThroughColliders = new();
@@ -407,6 +408,7 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
             hasObservedAirborneDescent = false;
         }
         UpdateAirborneFallSpeedCache(grounded, velocity.y);
+        BlockHorizontalPushIntoUnwalkableSlope(ref velocity, minimumWalkableGroundNormalY);
         body.linearVelocity = velocity;
         jumpQueued = false;
         // While a walkable surface supports the player, movement is fully driven by
@@ -1502,6 +1504,55 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// A surface steeper than <see cref="maxWalkableSlopeAngle"/> must block the player the
+    /// way a wall does. Ground detection already refuses to treat those surfaces as support,
+    /// but Physics2D still resolves the horizontal input that pushes into them by projecting
+    /// it onto the surface tangent, which turns a straight push into an up-slope climb. The
+    /// player reads as airborne the whole way up, so the limit never appears to engage.
+    /// Removing only the horizontal push that points into the surface keeps the vertical
+    /// component untouched, so jumping beside a wall and sliding back down still work.
+    /// </summary>
+    private void BlockHorizontalPushIntoUnwalkableSlope(
+        ref Vector2 velocity,
+        float minimumWalkableGroundNormalY)
+    {
+        if (body == null || bodyCollider == null || !bodyCollider.enabled)
+        {
+            return;
+        }
+
+        var contactCount = body.GetContacts(CreateSolidContactFilter(), unwalkableSlopeContacts);
+        for (var i = 0; i < contactCount; i++)
+        {
+            var contact = unwalkableSlopeContacts[i];
+            var otherCollider = GetOtherContactCollider(contact);
+            if (otherCollider == null || ShouldIgnoreGroundHit(otherCollider))
+            {
+                continue;
+            }
+
+            var normalTowardsBody = contact.collider == bodyCollider ? -contact.normal : contact.normal;
+            // Only surfaces with an upward component can act as a slope. Ceilings and
+            // near-vertical walls keep their normal physics response.
+            if (normalTowardsBody.y <= 0f ||
+                normalTowardsBody.y >= minimumWalkableGroundNormalY - GroundNormalTolerance)
+            {
+                continue;
+            }
+
+            // The surface only blocks the push that points into it. Moving along or away
+            // from it, including walking off the end of a platform, is left untouched.
+            if (normalTowardsBody.x * velocity.x >= 0f)
+            {
+                continue;
+            }
+
+            velocity.x = 0f;
+            return;
+        }
     }
 
     private BottomSupportSurfaceType GetBottomSupportSurfaceType()
