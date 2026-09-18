@@ -12,18 +12,20 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
 
     private sealed class RenderSnapshot
     {
-        public RenderSnapshot(long timelineSample, PcmPlaybackDirection direction, PcmSoundEvent[] events, int eventCount)
+        public RenderSnapshot(long timelineSample, PcmPlaybackDirection direction, PcmStreamEvent[] events, int eventCount, PcmCacheSnapshot cache)
         {
             TimelineSample = timelineSample;
             Direction = direction;
             Events = events;
             EventCount = eventCount;
+            Cache = cache ?? PcmCacheSnapshot.Empty;
         }
 
         public long TimelineSample { get; }
         public PcmPlaybackDirection Direction { get; }
-        public PcmSoundEvent[] Events { get; }
+        public PcmStreamEvent[] Events { get; }
         public int EventCount { get; }
+        public PcmCacheSnapshot Cache { get; }
     }
 
     [SerializeField, Range(0.05f, 1f)] private float masterGain = 0.25f;
@@ -31,7 +33,8 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
 
     private AudioSource outputSource;
     private AudioClip streamClip;
-    private PcmSoundEvent[] timelineEvents;
+    private PcmStreamEvent[] timelineEvents;
+    private PcmCacheSnapshot cacheSnapshot;
     private RenderSnapshot publishedSnapshot;
     private long lastPublishedTimelineSample = long.MinValue;
     private PcmPlaybackDirection lastPublishedDirection;
@@ -44,6 +47,8 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
     private long maxCallbackTicks;
     private int activeVoiceCount;
     private int callbackAllocatedBytes;
+    private long missingCachedFrames;
+    private long cachedSourceFrames;
     [ThreadStatic] private static long audioThreadAllocationBaseline;
 
     public int SampleRate => sampleRate;
@@ -58,12 +63,16 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
     public bool IsOverBudget => DspBufferMilliseconds > 0d && MaximumCallbackMilliseconds > DspBufferMilliseconds * 0.25d;
     public long PublishedTimelineSample => publishedSnapshot != null ? publishedSnapshot.TimelineSample : 0;
     public bool IsRenderingReverse => publishedSnapshot != null && publishedSnapshot.Direction == PcmPlaybackDirection.Reverse;
+    public long MissingCachedFrames => Interlocked.Read(ref missingCachedFrames);
+    public long CachedSourceFrames => Interlocked.Read(ref cachedSourceFrames);
+    public PcmPlaybackDirection RenderDirection => publishedSnapshot != null ? publishedSnapshot.Direction : PcmPlaybackDirection.Forward;
 
     private void Awake()
     {
         sampleRate = AudioSettings.outputSampleRate > 0 ? AudioSettings.outputSampleRate : 48000;
         AudioSettings.GetDSPBufferSize(out dspBufferFrames, out _);
-        timelineEvents = Array.Empty<PcmSoundEvent>();
+        timelineEvents = Array.Empty<PcmStreamEvent>();
+        cacheSnapshot = PcmCacheSnapshot.Empty;
         CreateOutput();
         PublishSnapshot(force: true);
     }
@@ -109,9 +118,16 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
     /// Publishes prepared PCM events. This method must be called on Unity's
     /// main thread; callers must never mutate the supplied array afterwards.
     /// </summary>
-    public void SetTimelineEvents(PcmSoundEvent[] events)
+    public void SetTimelineEvents(PcmStreamEvent[] events)
     {
-        timelineEvents = events ?? Array.Empty<PcmSoundEvent>();
+        timelineEvents = events ?? Array.Empty<PcmStreamEvent>();
+        PublishSnapshot(force: true);
+    }
+
+    /// <summary>Main-thread cache publication. The supplied block arrays must never be mutated afterwards.</summary>
+    public void SetCacheSnapshot(PcmCacheSnapshot cache)
+    {
+        cacheSnapshot = cache ?? PcmCacheSnapshot.Empty;
         PublishSnapshot(force: true);
     }
 
@@ -132,7 +148,7 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
         lastPublishedDirection = direction;
         // Allocation is deliberately confined to the main thread. The audio
         // callback observes an immutable reference and never writes it.
-        Volatile.Write(ref publishedSnapshot, new RenderSnapshot(timelineSample, direction, timelineEvents, timelineEvents.Length));
+        Volatile.Write(ref publishedSnapshot, new RenderSnapshot(timelineSample, direction, timelineEvents, timelineEvents.Length, cacheSnapshot));
     }
 
     private void OnPcmRead(float[] data)
@@ -158,12 +174,20 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
             audioCursorSample = snapshot.TimelineSample;
         }
 
-        var active = PcmMixerCore.Mix(data, OutputChannels, audioCursorSample, frameCount, snapshot.Events, snapshot.EventCount);
+        var active = PcmMixerCore.MixStreams(data, OutputChannels, audioCursorSample, frameCount, snapshot.Direction, snapshot.Events, snapshot.EventCount, snapshot.Cache, out var missingFrames);
         // TimeRewindManager clamps its history at its oldest captured frame.
         // Mirror that lower bound here so the audio callback cannot drift into
         // negative timeline samples while the rewind key remains held.
         audioCursorSample = Math.Max(0L, audioCursorSample + frameCount * (int)snapshot.Direction);
         Volatile.Write(ref activeVoiceCount, active);
+        if (missingFrames > 0)
+        {
+            Interlocked.Add(ref missingCachedFrames, missingFrames);
+        }
+        if (active > 0)
+        {
+            Interlocked.Add(ref cachedSourceFrames, Math.Max(0, frameCount - missingFrames));
+        }
 
         var elapsed = Stopwatch.GetTimestamp() - callbackStartTicks;
         Interlocked.Increment(ref callbackCount);

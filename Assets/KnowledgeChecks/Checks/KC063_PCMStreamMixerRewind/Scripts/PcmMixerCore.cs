@@ -47,6 +47,92 @@ public readonly struct PcmSoundEvent
 /// </summary>
 public static class PcmMixerCore
 {
+    /// <summary>
+    /// Mixes stream events from an immutable PCM cache. Missing source frames are
+    /// deliberately silent; decoding and cache mutation never occur on the audio thread.
+    /// </summary>
+    public static int MixStreams(
+        float[] destination,
+        int destinationChannels,
+        long timelineStartSample,
+        int frameCount,
+        PcmPlaybackDirection timelineDirection,
+        PcmStreamEvent[] events,
+        int eventCount,
+        PcmCacheSnapshot cache,
+        out int missingFrameCount)
+    {
+        if (destination == null)
+        {
+            throw new ArgumentNullException(nameof(destination));
+        }
+
+        if (destinationChannels <= 0 || frameCount < 0 || destination.Length < frameCount * destinationChannels)
+        {
+            throw new ArgumentOutOfRangeException(nameof(destinationChannels));
+        }
+
+        Array.Clear(destination, 0, frameCount * destinationChannels);
+        missingFrameCount = 0;
+        if (events == null || eventCount <= 0 || frameCount == 0)
+        {
+            return 0;
+        }
+
+        cache ??= PcmCacheSnapshot.Empty;
+        var clampedEventCount = Math.Min(eventCount, events.Length);
+        var activeEventCount = 0;
+        var direction = (int)timelineDirection;
+        for (var eventIndex = 0; eventIndex < clampedEventCount; eventIndex++)
+        {
+            var sound = events[eventIndex];
+            if (sound.SourceFrameCount <= 0)
+            {
+                continue;
+            }
+
+            var mixedAnyFrame = false;
+            for (var outputFrame = 0; outputFrame < frameCount; outputFrame++)
+            {
+                var timelineFrame = timelineStartSample + outputFrame * direction;
+                var sourceFrame = timelineFrame - sound.StartSample;
+                if (sourceFrame < 0 || (!sound.Loop && sourceFrame >= sound.SourceFrameCount))
+                {
+                    continue;
+                }
+
+                if (sound.Loop)
+                {
+                    sourceFrame = PositiveModulo(sourceFrame, sound.SourceFrameCount);
+                }
+
+                if (!cache.TryGetBlock(sound.SourceId, sourceFrame, out var block))
+                {
+                    missingFrameCount++;
+                    continue;
+                }
+
+                var sourceOffset = (int)(sourceFrame - block.StartFrame) * block.Channels;
+                var destinationOffset = outputFrame * destinationChannels;
+                for (var channel = 0; channel < destinationChannels; channel++)
+                {
+                    var sourceChannel = block.Channels == 1 ? 0 : Math.Min(channel, block.Channels - 1);
+                    destination[destinationOffset + channel] += block.Samples[sourceOffset + sourceChannel] * sound.Gain;
+                }
+
+                mixedAnyFrame = true;
+            }
+
+            if (mixedAnyFrame)
+            {
+                activeEventCount++;
+            }
+        }
+
+        ClampDestination(destination, frameCount * destinationChannels);
+        return activeEventCount;
+    }
+
     public static int Mix(
         float[] destination,
         int destinationChannels,
@@ -91,7 +177,7 @@ public static class PcmMixerCore
                     continue;
                 }
 
-                var sourceFrame = sound.Loop ? PositiveModulo(localFrame, sourceFrames) : (int)localFrame;
+                var sourceFrame = sound.Loop ? (int)PositiveModulo(localFrame, sourceFrames) : (int)localFrame;
                 if (sound.Direction == PcmPlaybackDirection.Reverse)
                 {
                     sourceFrame = sourceFrames - 1 - sourceFrame;
@@ -114,19 +200,23 @@ public static class PcmMixerCore
             }
         }
 
-        var destinationSampleCount = frameCount * destinationChannels;
-        for (var sampleIndex = 0; sampleIndex < destinationSampleCount; sampleIndex++)
-        {
-            destination[sampleIndex] = Clamp(destination[sampleIndex]);
-        }
+        ClampDestination(destination, frameCount * destinationChannels);
 
         return activeEventCount;
     }
 
-    private static int PositiveModulo(long value, int modulo)
+    private static void ClampDestination(float[] destination, int sampleCount)
+    {
+        for (var sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++)
+        {
+            destination[sampleIndex] = Clamp(destination[sampleIndex]);
+        }
+    }
+
+    private static long PositiveModulo(long value, long modulo)
     {
         var result = value % modulo;
-        return (int)(result < 0 ? result + modulo : result);
+        return result < 0 ? result + modulo : result;
     }
 
     private static float Clamp(float value) => value < -1f ? -1f : value > 1f ? 1f : value;

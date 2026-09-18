@@ -43,6 +43,16 @@ public static class KC063PCMStreamMixerRewindBuilder
             var experimentObject = new GameObject("PCM Audio Experiment", typeof(PcmMixerAudioExperiment));
             var experiment = experimentObject.GetComponent<PcmMixerAudioExperiment>();
             experiment.Configure(mixer);
+            experiment.SetClips(new[]
+            {
+                new PcmMixerClipEntry
+                {
+                    displayName = "Downstream (OGG stream)",
+                    streamingAssetsRelativePath = "KC063/downstream.ogg",
+                    loop = true,
+                    gain = 0.55f
+                }
+            });
             CreateDiagnostics(mixer, experiment);
             EditorSceneManager.SaveScene(scene, ScenePath);
         }
