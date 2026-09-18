@@ -9,6 +9,7 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
 {
     private const int OutputChannels = 2;
     private const int InternalChunkMilliseconds = 20;
+    private const int DiagnosticHistorySeconds = 1;
 
     private sealed class RenderSnapshot
     {
@@ -40,6 +41,7 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
     private PcmPlaybackDirection lastPublishedDirection;
     private long audioCursorSample;
     private RenderSnapshot observedSnapshot;
+    private PcmPlaybackDirection observedDirection;
     private int sampleRate;
     private int dspBufferFrames;
     private long callbackCount;
@@ -49,6 +51,17 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
     private int callbackAllocatedBytes;
     private long missingCachedFrames;
     private long cachedSourceFrames;
+    private long diagnosticSourceId;
+    private float[] diagnosticSourceScratch;
+    private float[] diagnosticSourceHistory;
+    private int diagnosticHistoryWriteFrame;
+    private int diagnosticHistoryFrameCount;
+    private int diagnosticHistoryVersion;
+    private long diagnosticSourceActiveFrames;
+    private long diagnosticEventId;
+    private long diagnosticEventFirstSourceFrame;
+    private long diagnosticEventExpectedNextSourceFrame;
+    private long diagnosticEventDiscontinuities;
     [ThreadStatic] private static long audioThreadAllocationBaseline;
 
     public int SampleRate => sampleRate;
@@ -66,6 +79,51 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
     public long MissingCachedFrames => Interlocked.Read(ref missingCachedFrames);
     public long CachedSourceFrames => Interlocked.Read(ref cachedSourceFrames);
     public PcmPlaybackDirection RenderDirection => publishedSnapshot != null ? publishedSnapshot.Direction : PcmPlaybackDirection.Forward;
+    public ulong DiagnosticSourceId => unchecked((ulong)Interlocked.Read(ref diagnosticSourceId));
+    public long DiagnosticSourceActiveFrames => Interlocked.Read(ref diagnosticSourceActiveFrames);
+    public int PublishedDiagnosticEventCount => publishedSnapshot == null ? 0 : CountSourceEvents(publishedSnapshot.Events, publishedSnapshot.EventCount, DiagnosticSourceId);
+    public ulong LastDiagnosticEventId => unchecked((ulong)Interlocked.Read(ref diagnosticEventId));
+    public long LastDiagnosticEventFirstSourceFrame => Interlocked.Read(ref diagnosticEventFirstSourceFrame);
+    public long DiagnosticEventDiscontinuities => Interlocked.Read(ref diagnosticEventDiscontinuities);
+
+    /// <summary>Configures the source whose post-mix contribution is captured for the KC063 waveform readout.</summary>
+    public void SetDiagnosticSourceId(ulong sourceId) => Interlocked.Exchange(ref diagnosticSourceId, unchecked((long)sourceId));
+
+    /// <summary>
+    /// Copies the newest captured frames for the configured diagnostic source.
+    /// This is main-thread-only and never allocates. Returned samples are the
+    /// stereo PCM sent to the streaming AudioClip, after per-sound gain.
+    /// </summary>
+    public int CopyDiagnosticSourceHistory(float[] destination)
+    {
+        if (destination == null || destination.Length == 0 || diagnosticSourceHistory == null)
+        {
+            return 0;
+        }
+
+        var destinationFrames = destination.Length / OutputChannels;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var versionBefore = Volatile.Read(ref diagnosticHistoryVersion);
+            if ((versionBefore & 1) != 0) continue;
+            var availableFrames = Mathf.Min(destinationFrames, Volatile.Read(ref diagnosticHistoryFrameCount));
+            Array.Clear(destination, 0, destination.Length);
+            var firstFrame = diagnosticHistoryWriteFrame - availableFrames;
+            if (firstFrame < 0) firstFrame += diagnosticSourceHistory.Length / OutputChannels;
+            for (var frame = 0; frame < availableFrames; frame++)
+            {
+                var sourceFrame = (firstFrame + frame) % (diagnosticSourceHistory.Length / OutputChannels);
+                var sourceOffset = sourceFrame * OutputChannels;
+                var destinationOffset = (destinationFrames - availableFrames + frame) * OutputChannels;
+                destination[destinationOffset] = diagnosticSourceHistory[sourceOffset];
+                destination[destinationOffset + 1] = diagnosticSourceHistory[sourceOffset + 1];
+            }
+            var versionAfter = Volatile.Read(ref diagnosticHistoryVersion);
+            if (versionBefore == versionAfter) return availableFrames;
+        }
+
+        return 0;
+    }
 
     private void Awake()
     {
@@ -73,6 +131,8 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
         AudioSettings.GetDSPBufferSize(out dspBufferFrames, out _);
         timelineEvents = Array.Empty<PcmStreamEvent>();
         cacheSnapshot = PcmCacheSnapshot.Empty;
+        diagnosticSourceScratch = new float[Mathf.Max(4096, dspBufferFrames * 4) * OutputChannels];
+        diagnosticSourceHistory = new float[Mathf.Max(1, sampleRate * DiagnosticHistorySeconds) * OutputChannels];
         CreateOutput();
         PublishSnapshot(force: true);
     }
@@ -168,13 +228,29 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
             return;
         }
 
-        if (!ReferenceEquals(snapshot, observedSnapshot))
+        // The simulation and audio clocks have different cadences. Re-seeking
+        // on every fixed frame made the result depend on DSP-buffer phase: some
+        // cannon instances started in the middle or repeated a segment. Keep a
+        // continuous cursor while a one-shot is active, and only correct a
+        // material clock error between one-shot events.
+        var safetyFrames = dspBufferFrames * 2L;
+        var targetCursor = snapshot.Direction == PcmPlaybackDirection.Forward
+            ? Math.Max(0L, snapshot.TimelineSample - safetyFrames)
+            : Math.Max(0L, snapshot.TimelineSample + safetyFrames);
+        var phaseError = Math.Abs(targetCursor - audioCursorSample);
+        var phaseCorrectionThreshold = dspBufferFrames * 4L;
+        var oneShotIsActive = HasActiveNonLoopingEvent(snapshot, audioCursorSample, frameCount);
+        if (observedSnapshot == null || snapshot.Direction != observedDirection || (!oneShotIsActive && phaseError > phaseCorrectionThreshold))
         {
-            observedSnapshot = snapshot;
-            audioCursorSample = snapshot.TimelineSample;
+            audioCursorSample = targetCursor;
         }
+        observedSnapshot = snapshot;
+        observedDirection = snapshot.Direction;
 
-        var active = PcmMixerCore.MixStreams(data, OutputChannels, audioCursorSample, frameCount, snapshot.Direction, snapshot.Events, snapshot.EventCount, snapshot.Cache, out var missingFrames);
+        var renderStartSample = audioCursorSample;
+        var active = PcmMixerCore.MixStreams(data, OutputChannels, renderStartSample, frameCount, snapshot.Direction, snapshot.Events, snapshot.EventCount, snapshot.Cache, out var missingFrames);
+        RecordDiagnosticEvent(snapshot, renderStartSample, frameCount);
+        CaptureDiagnosticSource(snapshot, renderStartSample, frameCount);
         // TimeRewindManager clamps its history at its oldest captured frame.
         // Mirror that lower bound here so the audio callback cannot drift into
         // negative timeline samples while the rewind key remains held.
@@ -197,6 +273,30 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
         Volatile.Write(ref callbackAllocatedBytes, allocationDelta > int.MaxValue ? int.MaxValue : (int)allocationDelta);
     }
 
+    private void CaptureDiagnosticSource(RenderSnapshot snapshot, long renderStartSample, int frameCount)
+    {
+        var sourceId = unchecked((ulong)Interlocked.Read(ref diagnosticSourceId));
+        if (sourceId == 0UL || diagnosticSourceScratch == null || diagnosticSourceHistory == null || frameCount * OutputChannels > diagnosticSourceScratch.Length)
+        {
+            return;
+        }
+
+        var diagnosticActive = PcmMixerCore.MixStreamsForSource(diagnosticSourceScratch, OutputChannels, renderStartSample, frameCount, snapshot.Direction, snapshot.Events, snapshot.EventCount, snapshot.Cache, sourceId, out _);
+        if (diagnosticActive > 0) Interlocked.Add(ref diagnosticSourceActiveFrames, frameCount);
+        Interlocked.Increment(ref diagnosticHistoryVersion);
+        var historyFrames = diagnosticSourceHistory.Length / OutputChannels;
+        for (var frame = 0; frame < frameCount; frame++)
+        {
+            var sourceOffset = frame * OutputChannels;
+            var destinationOffset = diagnosticHistoryWriteFrame * OutputChannels;
+            diagnosticSourceHistory[destinationOffset] = diagnosticSourceScratch[sourceOffset];
+            diagnosticSourceHistory[destinationOffset + 1] = diagnosticSourceScratch[sourceOffset + 1];
+            diagnosticHistoryWriteFrame = (diagnosticHistoryWriteFrame + 1) % historyFrames;
+        }
+        diagnosticHistoryFrameCount = Math.Min(historyFrames, diagnosticHistoryFrameCount + frameCount);
+        Interlocked.Increment(ref diagnosticHistoryVersion);
+    }
+
     private void UpdateMaximumTicks(long candidate)
     {
         while (true)
@@ -210,4 +310,61 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
     }
 
     private static double TicksToMilliseconds(long ticks) => ticks * 1000d / Stopwatch.Frequency;
+
+    private static bool HasActiveNonLoopingEvent(RenderSnapshot snapshot, long timelineStartSample, int frameCount)
+    {
+        var direction = (int)snapshot.Direction;
+        var timelineEndSample = timelineStartSample + Math.Max(0, frameCount - 1) * direction;
+        var lower = Math.Min(timelineStartSample, timelineEndSample);
+        var upper = Math.Max(timelineStartSample, timelineEndSample);
+        for (var index = 0; index < snapshot.EventCount && index < snapshot.Events.Length; index++)
+        {
+            var sound = snapshot.Events[index];
+            if (!sound.Loop && sound.SourceFrameCount > 0 && sound.StartSample <= upper && sound.StartSample + sound.SourceFrameCount - 1 >= lower)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void RecordDiagnosticEvent(RenderSnapshot snapshot, long renderStartSample, int frameCount)
+    {
+        var sourceId = unchecked((ulong)Interlocked.Read(ref diagnosticSourceId));
+        if (sourceId == 0UL) return;
+        var direction = (int)snapshot.Direction;
+        var renderEndSample = renderStartSample + Math.Max(0, frameCount - 1) * direction;
+        var lower = Math.Min(renderStartSample, renderEndSample);
+        var upper = Math.Max(renderStartSample, renderEndSample);
+        for (var index = 0; index < snapshot.EventCount && index < snapshot.Events.Length; index++)
+        {
+            var sound = snapshot.Events[index];
+            if (sound.SourceId != sourceId || sound.Loop || sound.StartSample > upper || sound.StartSample + sound.SourceFrameCount - 1 < lower) continue;
+            var firstTimelineSample = direction == 1 ? Math.Max(renderStartSample, sound.StartSample) : Math.Min(renderStartSample, sound.StartSample + sound.SourceFrameCount - 1);
+            var firstSourceFrame = firstTimelineSample - sound.StartSample;
+            var id = unchecked((long)sound.EventId);
+            if (Interlocked.Read(ref diagnosticEventId) != id)
+            {
+                Interlocked.Exchange(ref diagnosticEventId, id);
+                Interlocked.Exchange(ref diagnosticEventFirstSourceFrame, firstSourceFrame);
+            }
+            else if (firstSourceFrame != Interlocked.Read(ref diagnosticEventExpectedNextSourceFrame))
+            {
+                Interlocked.Increment(ref diagnosticEventDiscontinuities);
+            }
+            var eventEndSample = sound.StartSample + sound.SourceFrameCount - 1;
+            var lastTimelineSample = direction == 1
+                ? Math.Min(renderEndSample, eventEndSample)
+                : Math.Max(renderEndSample, sound.StartSample);
+            Interlocked.Exchange(ref diagnosticEventExpectedNextSourceFrame, lastTimelineSample - sound.StartSample + direction);
+            return;
+        }
+    }
+
+    private static int CountSourceEvents(PcmStreamEvent[] events, int eventCount, ulong sourceId)
+    {
+        var count = 0;
+        for (var index = 0; events != null && index < Math.Min(eventCount, events.Length); index++) if (events[index].SourceId == sourceId) count++;
+        return count;
+    }
 }

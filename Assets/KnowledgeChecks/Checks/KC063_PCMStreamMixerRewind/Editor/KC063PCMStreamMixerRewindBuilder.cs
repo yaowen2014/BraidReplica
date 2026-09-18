@@ -10,6 +10,7 @@ public static class KC063PCMStreamMixerRewindBuilder
     private const string CheckRoot = "Assets/KnowledgeChecks/Checks/KC063_PCMStreamMixerRewind";
     private const string SceneDirectory = CheckRoot + "/Scenes";
     private const string ScenePath = SceneDirectory + "/KC063_PCMStreamMixerRewind.unity";
+    private const string CannonFireClipPath = "Assets/Audios/Environments/Cannons/cannon_fire_bullet1.wav";
 
     [MenuItem("Tools/KC063/Build Or Rebuild PCM Stream Mixer Rewind Scene")]
     public static void BuildOrRebuild()
@@ -53,6 +54,10 @@ public static class KC063PCMStreamMixerRewindBuilder
                     gain = 0.55f
                 }
             });
+            experiment.ConfigureCannonFireClip(AssetDatabase.LoadAssetAtPath<AudioClip>(CannonFireClipPath));
+            var experimentSettings = new SerializedObject(experiment);
+            experimentSettings.FindProperty("cannonSpawnIntervalSeconds").floatValue = 3f;
+            experimentSettings.ApplyModifiedPropertiesWithoutUndo();
             CreateDiagnostics(mixer, experiment);
             EditorSceneManager.SaveScene(scene, ScenePath);
         }
@@ -100,7 +105,7 @@ public static class KC063PCMStreamMixerRewindBuilder
         rect.anchorMax = new Vector2(0f, 1f);
         rect.pivot = new Vector2(0f, 1f);
         rect.anchoredPosition = new Vector2(28f, -28f);
-        rect.sizeDelta = new Vector2(1050f, 320f);
+        rect.sizeDelta = new Vector2(1160f, 320f);
         var text = textObject.GetComponent<Text>();
         text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         text.fontSize = 25;
@@ -108,5 +113,46 @@ public static class KC063PCMStreamMixerRewindBuilder
         text.color = Color.white;
 
         canvasObject.AddComponent<KC063PcmMixerDiagnostics>().Configure(mixer, experiment, text);
+
+        var waveformTitle = CreateText(canvasObject.transform, "CannonWaveformTitle", new Vector2(28f, -370f), new Vector2(1160f, 32f), 21, TextAnchor.UpperLeft);
+        waveformTitle.text = "CANNON WAVEFORM COMPARISON — cyan: source PCM; amber: actual cannon-only PCM mixer output";
+        var sourceLabel = CreateText(canvasObject.transform, "CannonSourceWaveformLabel", new Vector2(28f, -404f), new Vector2(600f, 26f), 18, TextAnchor.UpperLeft);
+        sourceLabel.text = "SOURCE FILE WAVEFORM";
+        var actualLabel = CreateText(canvasObject.transform, "CannonActualWaveformLabel", new Vector2(628f, -404f), new Vector2(600f, 26f), 18, TextAnchor.UpperLeft);
+        actualLabel.text = "ACTUAL PLAYED WAVEFORM";
+        var sourceImage = CreateWaveformImage(canvasObject.transform, "CannonSourceWaveform", new Vector2(28f, -432f));
+        var actualImage = CreateWaveformImage(canvasObject.transform, "CannonActualWaveform", new Vector2(628f, -432f));
+        var status = CreateText(canvasObject.transform, "CannonWaveformStatus", new Vector2(28f, -560f), new Vector2(1160f, 28f), 17, TextAnchor.UpperLeft);
+        status.color = new Color(0.75f, 0.85f, 0.92f, 1f);
+        canvasObject.AddComponent<KC063CannonWaveformDisplay>().Configure(experiment, mixer, sourceImage, actualImage, status);
+    }
+
+    private static RawImage CreateWaveformImage(Transform parent, string name, Vector2 anchoredPosition)
+    {
+        var gameObject = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+        gameObject.transform.SetParent(parent, false);
+        var rect = gameObject.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = anchoredPosition;
+        rect.sizeDelta = new Vector2(560f, 112f);
+        return gameObject.GetComponent<RawImage>();
+    }
+
+    private static Text CreateText(Transform parent, string name, Vector2 anchoredPosition, Vector2 size, int fontSize, TextAnchor alignment)
+    {
+        var gameObject = new GameObject(name, typeof(RectTransform), typeof(Text));
+        gameObject.transform.SetParent(parent, false);
+        var rect = gameObject.GetComponent<RectTransform>();
+        rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
+        rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = anchoredPosition;
+        rect.sizeDelta = size;
+        var text = gameObject.GetComponent<Text>();
+        text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        text.fontSize = fontSize;
+        text.alignment = alignment;
+        text.color = Color.white;
+        return text;
     }
 }

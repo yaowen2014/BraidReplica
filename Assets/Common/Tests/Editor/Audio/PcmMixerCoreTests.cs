@@ -111,4 +111,130 @@ public sealed class PcmMixerCoreTests
         Assert.That(missing, Is.EqualTo(2));
         Assert.That(destination, Is.EqualTo(new[] { 0f, 0f }));
     }
+
+    [Test]
+    public void MixStreamsForSource_ExcludesBgmFromCannonDiagnosticWaveform()
+    {
+        var blocks = new[]
+        {
+            new PcmCacheBlock(1, 0, 0, 1, new[] { 0.8f, 0.8f }),
+            new PcmCacheBlock(2, 0, 0, 1, new[] { 0.25f, -0.5f })
+        };
+        var events = new[]
+        {
+            new PcmStreamEvent(1, 1, 0, 2, 1, false, 1f),
+            new PcmStreamEvent(2, 2, 0, 2, 1, false, 0.5f)
+        };
+        var destination = new float[2];
+
+        var active = PcmMixerCore.MixStreamsForSource(destination, 1, 0, 2, PcmPlaybackDirection.Forward, events, events.Length, new PcmCacheSnapshot(blocks), 2, out var missing);
+
+        Assert.That(active, Is.EqualTo(1));
+        Assert.That(missing, Is.EqualTo(0));
+        Assert.That(destination, Is.EqualTo(new[] { 0.125f, -0.25f }).Within(0.0001f));
+    }
+
+    [Test]
+    public void SoundEntityTimeline_BgmIsStableAndCannonIdsFollowConfiguredStartFrames()
+    {
+        var entities = SoundEntityTimeline.Build(
+            timelineSample: 5_500,
+            callbackFrames: 128,
+            sampleRate: 1_000,
+            bgmSourceId: 1,
+            bgmFrameCount: 12_000,
+            bgmChannels: 2,
+            bgmGain: 1f,
+            cannonSourceId: 2,
+            cannonFrameCount: 800,
+            cannonChannels: 1,
+            cannonGain: 1f,
+            cannonSpawnIntervalFrames: 1_000);
+
+        Assert.That(entities[0].Id, Is.EqualTo(SoundEntityTimeline.BgmEntityId));
+        Assert.That(entities[0].Loop, Is.True);
+        Assert.That(entities, Has.Some.Matches<SoundEntity>(entity => entity.Id == SoundEntityTimeline.CannonEntityIdBase + 5_000UL));
+    }
+
+    [Test]
+    public void SoundEntityTimeline_DefaultThreeSecondInterval_DoesNotCreateEarlyCannon()
+    {
+        var entities = SoundEntityTimeline.Build(
+            timelineSample: 950,
+            callbackFrames: 16,
+            sampleRate: 1_000,
+            bgmSourceId: 1,
+            bgmFrameCount: 12_000,
+            bgmChannels: 2,
+            bgmGain: 1f,
+            cannonSourceId: 2,
+            cannonFrameCount: 200,
+            cannonChannels: 1,
+            cannonGain: 1f,
+            cannonSpawnIntervalFrames: 3_000);
+
+        Assert.That(entities, Has.None.Matches<SoundEntity>(entity => entity.Kind == SoundEntityKind.CannonFire));
+    }
+
+    [Test]
+    public void SoundEntityTimeline_WithoutBgm_StillBuildsTheCannonEntity()
+    {
+        var entities = SoundEntityTimeline.Build(
+            timelineSample: 1_050,
+            callbackFrames: 16,
+            sampleRate: 1_000,
+            bgmSourceId: 0,
+            bgmFrameCount: 0,
+            bgmChannels: 0,
+            bgmGain: 0f,
+            cannonSourceId: 2,
+            cannonFrameCount: 500,
+            cannonChannels: 1,
+            cannonGain: 1f,
+            cannonSpawnIntervalFrames: 1_000);
+
+        Assert.That(entities, Has.None.Matches<SoundEntity>(entity => entity.Kind == SoundEntityKind.Bgm));
+        Assert.That(entities, Has.Some.Matches<SoundEntity>(entity => entity.Id == SoundEntityTimeline.CannonEntityIdBase + 1_000UL));
+    }
+
+    [Test]
+    public void SoundEntityTimeline_ConfiguredThreeSecondInterval_OnlyCreatesAtThreeSecondGrid()
+    {
+        var atTwoSeconds = SoundEntityTimeline.Build(2_000, 16, 1_000, 0, 0, 0, 0f, 2, 500, 1, 1f, 3_000);
+        var atThreeSeconds = SoundEntityTimeline.Build(3_000, 16, 1_000, 0, 0, 0, 0f, 2, 500, 1, 1f, 3_000);
+        var atSixSeconds = SoundEntityTimeline.Build(6_000, 16, 1_000, 0, 0, 0, 0f, 2, 500, 1, 1f, 3_000);
+
+        Assert.That(atTwoSeconds, Has.None.Matches<SoundEntity>(entity => entity.Kind == SoundEntityKind.CannonFire));
+        Assert.That(atThreeSeconds, Has.Some.Matches<SoundEntity>(entity => entity.StartTimelineSample == 3_000));
+        Assert.That(atSixSeconds, Has.Some.Matches<SoundEntity>(entity => entity.StartTimelineSample == 6_000));
+    }
+
+    [Test]
+    public void SoundEntityTimeline_ConfiguredFractionalInterval_UsesTheProvidedFrameGrid()
+    {
+        var entities = SoundEntityTimeline.Build(5_000, 16, 1_000, 0, 0, 0, 0f, 2, 500, 1, 1f, 2_500);
+
+        Assert.That(entities, Has.Some.Matches<SoundEntity>(entity => entity.StartTimelineSample == 5_000));
+    }
+
+    [Test]
+    public void SoundEntityTimeline_WidePublicationMargin_RetainsTheWholeCannonDuringAudioSafetyLag()
+    {
+        var entities = SoundEntityTimeline.Build(
+            timelineSample: 160_000,
+            callbackFrames: 1_024,
+            sampleRate: 48_000,
+            bgmSourceId: 0,
+            bgmFrameCount: 0,
+            bgmChannels: 0,
+            bgmGain: 0f,
+            cannonSourceId: 2,
+            cannonFrameCount: 19_899,
+            cannonChannels: 1,
+            cannonGain: 1f,
+            cannonSpawnIntervalFrames: 144_000,
+            publicationMarginFrames: 48_000);
+
+        Assert.That(entities, Has.Some.Matches<SoundEntity>(entity => entity.StartTimelineSample == 144_000));
+    }
 }

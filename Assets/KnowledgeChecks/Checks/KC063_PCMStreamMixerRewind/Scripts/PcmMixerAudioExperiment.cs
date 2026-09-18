@@ -21,6 +21,7 @@ public sealed class PcmMixerClipEntry
 [DisallowMultipleComponent]
 public sealed class PcmMixerAudioExperiment : MonoBehaviour
 {
+    private const ulong CannonSourceId = 0xC0000001UL;
     private sealed class StreamRuntime
     {
         public PcmMixerClipEntry Entry;
@@ -58,6 +59,10 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     [SerializeField, Min(1f)] private float cacheWindowSeconds = 60f;
     [SerializeField, Min(1f)] private float blockSeconds = 30f;
     [SerializeField, Min(0.25f)] private float prefetchMarginSeconds = 5f;
+    [SerializeField] private AudioClip cannonFireClip;
+    [SerializeField, Range(0f, 1f)] private float cannonFireGain = 0.7f;
+    [SerializeField, Min(0.05f), Tooltip("Timeline interval between deterministic cannon SoundEntities. Overlapping sounds are mixed normally.")]
+    private float cannonSpawnIntervalSeconds = 3f;
 
     private readonly List<string> loadMessages = new();
     private readonly List<StreamRuntime> streams = new();
@@ -65,6 +70,12 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     private readonly ConcurrentQueue<BlockResult> completedBlocks = new();
     private int outputRate, cacheBlockFrames, prefetchMarginFrames;
     private long cacheHits, cacheMisses;
+    private PcmCacheBlock cannonBlock;
+    private long cannonFrameCount;
+    private int cannonChannels;
+    private bool cannonLoadRequested;
+    private string cannonError;
+    private SoundEntity[] publishedEntities = Array.Empty<SoundEntity>();
 
     public int ConfiguredClipCount => clips?.Length ?? 0;
     public int LoadedClipCount => streams.Count(stream => stream.IsReady);
@@ -82,23 +93,40 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     {
         get { var completed = streams.Sum(stream => stream.CompletedDecodes); return completed == 0 ? 0d : streams.Sum(stream => stream.DecodeTicks) * 1000d / System.Diagnostics.Stopwatch.Frequency / completed; }
     }
+    public int SoundEntityCount => publishedEntities.Length;
+    public int ActiveCannonEntityCount => publishedEntities.Count(entity => entity.Kind == SoundEntityKind.CannonFire);
+    public string LastCannonEntityId => publishedEntities.Where(entity => entity.Kind == SoundEntityKind.CannonFire).Select(entity => entity.Id.ToString()).LastOrDefault() ?? "None";
+    public bool IsBgmEnabled => clips != null && clips.Any(entry => entry != null && entry.enabled);
+    public bool IsBgmReady => streams.Any(stream => stream.IsReady && string.IsNullOrEmpty(stream.Error));
+    public double BgmTimelinePositionSeconds => outputRate <= 0 ? 0d : mixer != null ? mixer.PublishedTimelineSample / (double)outputRate : 0d;
+    public double CannonPcmMiB => cannonBlock == null ? 0d : cannonBlock.Samples.LongLength * sizeof(float) / (1024d * 1024d);
+    public string CannonLoadError => cannonError;
+    public float CannonSpawnIntervalSeconds => Mathf.Max(0.05f, cannonSpawnIntervalSeconds);
+    public int CannonFrameCount => (int)Math.Min(int.MaxValue, cannonFrameCount);
+    public int CannonChannels => cannonChannels;
     public string CacheRanges => string.Join(" | ", streams.Where(stream => stream.IsReady).Select(stream => $"{DisplayName(stream)}: {string.Join(", ", stream.Blocks.Values.OrderBy(block => block.BlockIndex).Select(block => $"{block.StartFrame / (double)outputRate:F1}-{block.EndFrameExclusive / (double)outputRate:F1}s"))}"));
 
     public void Configure(PcmStreamMixerRewindController outputMixer) => mixer = outputMixer;
+    public void ConfigureCannonFireClip(AudioClip clip) => cannonFireClip = clip;
     public void SetClips(PcmMixerClipEntry[] entries)
     {
         clips = entries ?? Array.Empty<PcmMixerClipEntry>();
         if (Application.isPlaying) BeginStreams();
     }
-    private void Start() => BeginStreams();
+    private void Start()
+    {
+        BeginStreams();
+        KC063CannonWaveformDisplay.EnsureRuntimeDisplay(this, mixer);
+    }
     private void OnDestroy() => streams.Clear();
 
     private void Update()
     {
         DrainCompletedWork();
-        if (mixer == null || streams.Count == 0) return;
-        ScheduleForPlaybackCursor();
-        PublishCache();
+        if (mixer == null) return;
+        TryLoadCannonPcm();
+        if (streams.Count > 0) ScheduleForPlaybackCursor();
+        PublishSoundEntitiesAndCache();
     }
 
     private void BeginStreams()
@@ -110,6 +138,12 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         cacheBlockFrames = Mathf.Max(1, Mathf.RoundToInt(blockSeconds * outputRate));
         prefetchMarginFrames = Mathf.Max(1, Mathf.RoundToInt(prefetchMarginSeconds * outputRate));
         cacheHits = cacheMisses = 0;
+        cannonBlock = null;
+        cannonFrameCount = 0L;
+        cannonChannels = 0;
+        cannonLoadRequested = false;
+        cannonError = null;
+        publishedEntities = Array.Empty<SoundEntity>();
         for (var index = 0; index < ConfiguredClipCount; index++)
         {
             var entry = clips[index];
@@ -131,7 +165,6 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
 
     private void DrainCompletedWork()
     {
-        var metadataChanged = false;
         while (completedInfo.TryDequeue(out var result))
         {
             if (!streams.Contains(result.Runtime)) continue;
@@ -139,12 +172,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
             result.Runtime.Info = result.Info;
             result.Runtime.IsReady = result.Info.OutputFrameCount > 0;
             if (!result.Runtime.IsReady) result.Runtime.Error = "OGG has no decoded PCM frames.";
-            else { loadMessages.Add($"{DisplayName(result.Runtime)}: {result.Info.SourceSampleRate} Hz/{result.Info.Channels} ch, {result.Info.OutputFrameCount / (double)outputRate:F2}s."); metadataChanged = true; }
-        }
-        if (metadataChanged)
-        {
-            var events = streams.Where(stream => stream.IsReady).Select(stream => new PcmStreamEvent(stream.SourceId, stream.SourceId, stream.StartTimelineSample, stream.Info.OutputFrameCount, stream.Info.Channels, stream.Entry.loop, stream.Entry.gain)).ToArray();
-            mixer.SetTimelineEvents(events);
+            else { loadMessages.Add($"{DisplayName(result.Runtime)}: {result.Info.SourceSampleRate} Hz/{result.Info.Channels} ch, {result.Info.OutputFrameCount / (double)outputRate:F2}s."); }
         }
         while (completedBlocks.TryDequeue(out var result))
         {
@@ -196,9 +224,65 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         });
     }
 
-    private void PublishCache()
+    private void TryLoadCannonPcm()
     {
-        mixer.SetCacheSnapshot(new PcmCacheSnapshot(streams.SelectMany(stream => stream.Blocks.Values).ToArray()));
+        if (cannonBlock != null || !string.IsNullOrEmpty(cannonError)) return;
+        if (cannonFireClip == null)
+        {
+            cannonError = "Cannon fire AudioClip is not configured.";
+            return;
+        }
+        if (!cannonLoadRequested && cannonFireClip.loadState == AudioDataLoadState.Unloaded)
+        {
+            cannonLoadRequested = cannonFireClip.LoadAudioData();
+            return;
+        }
+        if (cannonFireClip.loadState == AudioDataLoadState.Loading) return;
+        if (cannonFireClip.loadState == AudioDataLoadState.Failed)
+        {
+            cannonError = "Cannon fire AudioClip failed to load.";
+            return;
+        }
+
+        cannonChannels = Mathf.Max(1, cannonFireClip.channels);
+        var source = new float[cannonFireClip.samples * cannonChannels];
+        if (!cannonFireClip.GetData(source, 0))
+        {
+            cannonError = "Cannon fire GetData failed. Configure this short WAV as Decompress On Load.";
+            return;
+        }
+        var samples = cannonFireClip.frequency == outputRate
+            ? source
+            : ResampleInterleaved(source, cannonChannels, cannonFireClip.frequency, outputRate);
+        cannonFrameCount = samples.Length / cannonChannels;
+        cannonBlock = new PcmCacheBlock(CannonSourceId, 0, 0L, cannonChannels, samples);
+        mixer.SetDiagnosticSourceId(CannonSourceId);
+        cannonFireClip.UnloadAudioData();
+        loadMessages.Add($"Cannon fire: {cannonFrameCount / (double)outputRate:F3}s static PCM.");
+    }
+
+    private void PublishSoundEntitiesAndCache()
+    {
+        mixer.SetDiagnosticSourceId(CannonSourceId);
+        var bgm = streams.FirstOrDefault(stream => stream.IsReady && string.IsNullOrEmpty(stream.Error));
+        publishedEntities = SoundEntityTimeline.Build(
+            mixer.PublishedTimelineSample,
+            mixer.DspBufferFrames,
+            outputRate,
+            bgm?.SourceId ?? 0UL,
+            bgm?.Info.OutputFrameCount ?? 0L,
+            bgm?.Info.Channels ?? 0,
+            bgm?.Entry.gain ?? 0f,
+            CannonSourceId,
+            cannonFrameCount,
+            cannonChannels,
+            cannonFireGain,
+            Math.Max(1L, (long)Math.Round(CannonSpawnIntervalSeconds * outputRate)),
+            Math.Max(cannonFrameCount + mixer.DspBufferFrames * 4L, outputRate));
+        mixer.SetTimelineEvents(publishedEntities.Select(entity => entity.ToPcmEvent()).ToArray());
+        var blocks = streams.SelectMany(stream => stream.Blocks.Values).ToList();
+        if (cannonBlock != null) blocks.Add(cannonBlock);
+        mixer.SetCacheSnapshot(new PcmCacheSnapshot(blocks.ToArray()));
         cacheMisses = mixer.MissingCachedFrames;
         cacheHits = mixer.CachedSourceFrames;
     }
@@ -229,4 +313,23 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     }
     private static long PositiveModulo(long value, long modulo) { var result = value % modulo; return result < 0 ? result + modulo : result; }
     private static int PositiveModulo(int value, int modulo) { var result = value % modulo; return result < 0 ? result + modulo : result; }
+
+    /// <summary>Copies a downsampled mono representation of the source cannon PCM for UI diagnostics.</summary>
+    public int CopyCannonWaveform(float[] destination)
+    {
+        if (destination == null || destination.Length == 0 || cannonBlock == null || cannonFrameCount <= 0)
+        {
+            return 0;
+        }
+
+        for (var outputFrame = 0; outputFrame < destination.Length; outputFrame++)
+        {
+            var sourceFrame = Math.Min(cannonFrameCount - 1L, outputFrame * cannonFrameCount / destination.Length);
+            var offset = (int)sourceFrame * cannonChannels;
+            var sum = 0f;
+            for (var channel = 0; channel < cannonChannels; channel++) sum += cannonBlock.Samples[offset + channel];
+            destination[outputFrame] = sum / cannonChannels;
+        }
+        return destination.Length;
+    }
 }

@@ -62,6 +62,41 @@ public static class PcmMixerCore
         PcmCacheSnapshot cache,
         out int missingFrameCount)
     {
+        return MixStreamsInternal(destination, destinationChannels, timelineStartSample, frameCount, timelineDirection, events, eventCount, cache, 0UL, out missingFrameCount);
+    }
+
+    /// <summary>
+    /// Diagnostic variant of <see cref="MixStreams"/> that renders only one
+    /// source. It is used to observe the cannon contribution without BGM
+    /// samples obscuring its waveform.
+    /// </summary>
+    public static int MixStreamsForSource(
+        float[] destination,
+        int destinationChannels,
+        long timelineStartSample,
+        int frameCount,
+        PcmPlaybackDirection timelineDirection,
+        PcmStreamEvent[] events,
+        int eventCount,
+        PcmCacheSnapshot cache,
+        ulong sourceId,
+        out int missingFrameCount)
+    {
+        return MixStreamsInternal(destination, destinationChannels, timelineStartSample, frameCount, timelineDirection, events, eventCount, cache, sourceId, out missingFrameCount);
+    }
+
+    private static int MixStreamsInternal(
+        float[] destination,
+        int destinationChannels,
+        long timelineStartSample,
+        int frameCount,
+        PcmPlaybackDirection timelineDirection,
+        PcmStreamEvent[] events,
+        int eventCount,
+        PcmCacheSnapshot cache,
+        ulong sourceIdFilter,
+        out int missingFrameCount)
+    {
         if (destination == null)
         {
             throw new ArgumentNullException(nameof(destination));
@@ -86,7 +121,7 @@ public static class PcmMixerCore
         for (var eventIndex = 0; eventIndex < clampedEventCount; eventIndex++)
         {
             var sound = events[eventIndex];
-            if (sound.SourceFrameCount <= 0)
+            if (sound.SourceFrameCount <= 0 || (sourceIdFilter != 0UL && sound.SourceId != sourceIdFilter))
             {
                 continue;
             }
