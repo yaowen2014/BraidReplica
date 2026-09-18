@@ -965,6 +965,15 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindEntityStateChanne
             return true;
         }
 
+        // The player is a character, not terrain. Treating their collider as walkable
+        // ground let an airborne enemy hover on top of the player instead of colliding
+        // with them, so the player never received the contact that kills them.
+        if (hitCollider.GetComponent<PlayerController>() != null ||
+            hitCollider.GetComponentInParent<PlayerController>() != null)
+        {
+            return true;
+        }
+
         return CommonEnemyResolver.TryResolve(hitCollider, out _);
     }
 
