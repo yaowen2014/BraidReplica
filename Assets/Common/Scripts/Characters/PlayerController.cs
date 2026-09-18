@@ -82,6 +82,9 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
     [RewindField] private bool isDead;
     [RewindField] private bool isClimbing;
     private bool detachFromClimbQueued;
+    // Horizontal input only detaches once the direction key has been released during this
+    // climb, so a key held while grabbing the ladder cannot yank the player straight back off.
+    private bool climbHorizontalDetachArmed;
     private int detachDirection;
     private float defaultGravityScale;
     private ClimbableZone activeClimbZone;
@@ -533,7 +536,16 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
                 return;
             }
 
-            if (activeClimbZone.ShouldDetachFromHorizontalInput(horizontalInput))
+            // A direction key that was already held when the player grabbed the ladder carried
+            // them into the climb rather than asking to leave it, so the horizontal detach is
+            // only armed once that key has been released during this climb.
+            if (Mathf.Abs(horizontalInput) <= 0.01f)
+            {
+                climbHorizontalDetachArmed = true;
+            }
+
+            if (climbHorizontalDetachArmed &&
+                activeClimbZone.ShouldDetachFromHorizontalInput(horizontalInput))
             {
                 LogClimbDebug(
                     $"UpdateClimbState horizontal detach requested by zone={GetZoneName(activeClimbZone)} h={horizontalInput:F2}.");
@@ -558,6 +570,7 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
         activeClimbZoneId = SceneClimbZoneRewindRegistry.GetId(zone);
         isClimbing = true;
         detachFromClimbQueued = false;
+        climbHorizontalDetachArmed = Mathf.Abs(horizontalInput) <= 0.01f;
         detachDirection = 0;
         jumpQueued = false;
         playerDrivenHorizontalVelocity = 0f;
@@ -579,6 +592,7 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
         isClimbing = false;
         activeClimbZone = null;
         activeClimbZoneId = 0;
+        climbHorizontalDetachArmed = false;
         playerDrivenHorizontalVelocity = 0f;
         ClearClimbAlignmentAssist();
         ResetAirborneFallSpeedCache();
