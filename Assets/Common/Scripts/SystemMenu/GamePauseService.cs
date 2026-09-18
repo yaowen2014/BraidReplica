@@ -17,6 +17,18 @@ public static class GamePauseService
 
     public static bool IsPaused => Tokens.Count > 0;
 
+    /// <summary>
+    /// Drops pause state left behind by a previous Play session. Unity does not reset
+    /// <see cref="Time.timeScale"/> when Play Mode starts, so a token that was never
+    /// released would otherwise freeze the next session. Called by
+    /// <c>PlayModeTimeScaleGuard</c> before and after every Play session.
+    /// </summary>
+    public static void ResetForPlayMode()
+    {
+        Tokens.Clear();
+        previousTimeScale = 1f;
+    }
+
     public static IDisposable Acquire(GamePauseReason reason)
     {
         if (Tokens.Count == 0)
