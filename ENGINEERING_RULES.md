@@ -71,3 +71,26 @@ This rule applies to every Editor builder, generator, migration, and validation-
 6. Full reconstruction is exceptional. It requires a separately named destructive command, a clear list of affected assets, and explicit user confirmation before it runs.
 7. Validation scenes follow the same rule: create a missing scene, but leave an existing scene and its manually tuned instances unchanged unless the user explicitly requests a scoped migration.
 8. Before running a Builder against an existing asset, verify that the update path preserves existing authored values. Do not use a production Prefab as the first preservation test.
+
+## Global Editor State Rule
+
+This rule applies to every script, tool, probe, and test that runs inside the Unity Editor, including temporary diagnostics written by an agent.
+
+Unity engine state such as `Time.timeScale` and `AudioListener.pause` is global and is not reset when Play Mode starts. Leaving it modified silently freezes the next Play session: `FixedUpdate` stops running (the player floats, enemies freeze) while `Update` keeps running, so the scene looks stuck rather than paused, and input that is read in `Update` still responds.
+
+### Required constraints
+
+1. Any code that changes `Time.timeScale` or `AudioListener.pause` must restore the previous value before it finishes.
+2. Temporary and diagnostic code must restore that state inside a `finally` block, so an exception or an early return cannot leave it modified.
+3. Do not use `Time.timeScale = 0` to freeze a scene for inspection. Prefer a method with no global side effect; when freezing is unavoidable, restore the value explicitly and verify it afterwards.
+4. Production pause logic must go through `GamePauseService`. Do not write `Time.timeScale` directly from gameplay code.
+5. `PlayModeTimeScaleGuard` clears this state when Play Mode starts and when it ends. It is a safety net, not a licence to skip restoration.
+
+### Review checklist
+
+Before finishing any task that ran the editor, verify:
+
+1. Is `Time.timeScale` back to `1`?
+2. Is `AudioListener.pause` back to `false`?
+3. Is the editor out of Play Mode, and is the scene the user had open still the active one?
+4. Did any temporary script modify global state without a `finally` restore?
