@@ -70,10 +70,39 @@ public sealed class VariableHeightLadder : MonoBehaviour
         Rebuild();
     }
 
+    private void Awake()
+    {
+        ApplyClimbZoneHorizontalAlignment();
+    }
+
     private void OnValidate()
     {
         height = Mathf.Max(2, height);
         ClampSkinIndex();
+        ApplyClimbZoneHorizontalAlignment();
+    }
+
+    /// <summary>
+    /// A ladder is grabbed on its centre line only, matching the hand-authored
+    /// <c>Ladder.prefab</c>. The serialized default is <c>ClampInsideZone</c>, which lets the
+    /// player attach anywhere inside the zone width, so the generated ladder declares the
+    /// mode itself instead of inheriting that default.
+    /// </summary>
+    private void ApplyClimbZoneHorizontalAlignment()
+    {
+        var zone = GetComponent<ClimbableZone>();
+        if (zone == null || zone.HorizontalAlignment == ClimbableZone.HorizontalAlignmentMode.CenterOfZone)
+        {
+            return;
+        }
+
+        zone.SetHorizontalAlignment(ClimbableZone.HorizontalAlignmentMode.CenterOfZone);
+#if UNITY_EDITOR
+        if (!Application.isPlaying)
+        {
+            UnityEditor.EditorUtility.SetDirty(zone);
+        }
+#endif
     }
 
     [ContextMenu("Rebuild Ladder")]

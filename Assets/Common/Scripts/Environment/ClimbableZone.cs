@@ -41,6 +41,17 @@ public sealed class ClimbableZone : MonoBehaviour
 
     public float DetachHorizontalSpeed => detachHorizontalSpeed;
 
+    public HorizontalAlignmentMode HorizontalAlignment => horizontalAlignmentMode;
+
+    /// <summary>
+    /// Generated climbables must declare their horizontal alignment contract instead of
+    /// relying on the serialized default, so they match the hand-authored prefabs.
+    /// </summary>
+    public void SetHorizontalAlignment(HorizontalAlignmentMode mode)
+    {
+        horizontalAlignmentMode = mode;
+    }
+
     private void Awake()
     {
         EnsureTriggerCollider();
