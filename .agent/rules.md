@@ -1,6 +1,6 @@
 # Unity2DDemo Rules Entry
 
-本仓库当前用于 Unity 2D 基础知识点验证，不是 `UnityBugLab` 那种 bug repro 仓库。
+本仓库是 Unity 2D 游戏 BraidReplica 的项目仓库，同时包含一套知识点验证资产（`Assets/KnowledgeChecks/`）。按 GitHub Issue 驱动的 gameplay bug 修复属于常规工作，见 [rules/project-positioning.md](rules/project-positioning.md)。
 
 在执行任何任务前，先按以下顺序读取：
 
@@ -19,6 +19,8 @@
 4. 先用短流程完成一次验证，再决定是否沉淀为 skill 或公共脚手架
 5. 不把从 `UnityBugLab` 复制来的 repro 语义当成当前项目默认规范
 6. `gh` 命令已免确认：直接以 `gh` 开头、走非沙箱执行、命令内不要带 `|` `&&` `>` `$'...'` 等 shell 语法，长文本用 `--body-file`；详见 [../ENGINEERING_RULES.md](../ENGINEERING_RULES.md) 的 “GitHub CLI Pre-Approval Rule”
+
+以上 1 到 5 主要面向知识点验证工作。gameplay bug 修复走另一条路径：先在 Issue 中记录现象与复现步骤，再定位根因、给出修复与验证数据，最后用提交信息关联 Issue 编号。
 
 补充说明：
 

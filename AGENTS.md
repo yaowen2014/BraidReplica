@@ -1,6 +1,13 @@
 # Unity2DDemo Agent Instructions
 
-This repository is a Unity 2D knowledge-check project, not a bug-repro repository.
+This repository is the Unity 2D game BraidReplica: World2 / World3 levels, the player controller, enemies, the rewind system, plus a knowledge-check verification suite under `Assets/KnowledgeChecks/`.
+
+Two kinds of work are normal here:
+
+1. **Gameplay work driven by GitHub Issues** — one Issue per problem, with reproduction steps, root cause, and verification data recorded in the Issue.
+2. **Knowledge-check scenes for single concepts** — kept under `Assets/KnowledgeChecks/Checks/KCXXX_Name/` and following `.agent/rules/validation-principles.md` and `.agent/rules/directory-structure.md`.
+
+The `IssueXXX` / `repro case` naming prohibition applies to knowledge-check directories only; Issue-driven bug fixing elsewhere in the repo is expected.
 
 ## Rule Sources
 
