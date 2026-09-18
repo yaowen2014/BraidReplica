@@ -23,6 +23,9 @@ public sealed partial class KeyDoor : MonoBehaviour, IRewindEntityFactory, IRewi
     private float panelMoveSpeed;
     private UsedKeyDrop usedKeyDropInstance;
     private TimeRewindManager registeredFactoryManager;
+    // This is deliberately not rewind state: it originates from an immune key
+    // and must survive restoring an earlier door snapshot or factory rebuild.
+    private bool usedKeyDropIgnoresTimeRewind;
 
     public bool IsOpen => isOpen;
     private string UsedKeyDropFactoryKey => $"key-door-used-key:{(rewindEntity != null ? rewindEntity.EntityId : 0)}";
@@ -33,7 +36,6 @@ public sealed partial class KeyDoor : MonoBehaviour, IRewindEntityFactory, IRewi
         CachePanelMotionAnchors();
         EnsureCentralizedRewindEntity();
         SynchronizeDerivedState();
-        EnsureUsedKeyDropInstance();
     }
 
     private void OnEnable()
@@ -42,7 +44,6 @@ public sealed partial class KeyDoor : MonoBehaviour, IRewindEntityFactory, IRewi
         CachePanelMotionAnchors();
         EnsureCentralizedRewindEntity();
         SynchronizeDerivedState();
-        EnsureUsedKeyDropInstance();
     }
 
     private void Update()
@@ -138,35 +139,52 @@ public sealed partial class KeyDoor : MonoBehaviour, IRewindEntityFactory, IRewi
         return other.GetComponentInParent<PlayerKeyState>();
     }
 
-    private void EnsureUsedKeyDropInstance()
+    private UsedKeyDrop CreateUsedKeyDrop(bool shouldIgnoreTimeRewind)
     {
         if (!Application.isPlaying || usedKeyDropPrefab == null || usedKeyDropInstance != null)
         {
-            return;
+            return usedKeyDropInstance;
         }
 
         usedKeyDropInstance = Instantiate(usedKeyDropPrefab);
         usedKeyDropInstance.name = $"{name}_UsedKey";
-        usedKeyDropInstance.ConfigureRuntimeRebuildRecipe(new RebuildRecipe(
-            UsedKeyDropFactoryKey,
-            usedKeyDropPrefab.name,
-            rewindEntity != null ? rewindEntity.EntityId : 0,
-            0,
-            1));
-        usedKeyDropInstance.HideImmediate();
+        if (shouldIgnoreTimeRewind)
+        {
+            // The instance has no historical frames yet. Remove its transient
+            // OnEnable registration after making its immutable immunity explicit.
+            IgnoreTimeRewindInheritanceUtility.ApplyIfNeeded(true, usedKeyDropInstance.gameObject);
+            TimeRewindManager.Instance?.UnregisterEntity(usedKeyDropInstance.RewindEntity);
+        }
+        else
+        {
+            usedKeyDropInstance.ConfigureRuntimeRebuildRecipe(new RebuildRecipe(
+                UsedKeyDropFactoryKey,
+                usedKeyDropPrefab.name,
+                rewindEntity != null ? rewindEntity.EntityId : 0,
+                0,
+                1));
+        }
+
+        return usedKeyDropInstance;
     }
 
     private void SpawnUsedKeyDrop(Vector3 worldPosition, bool shouldIgnoreTimeRewind)
     {
-        EnsureUsedKeyDropInstance();
-        if (usedKeyDropInstance == null || usedKeyDropInstance.IsDropped)
+        usedKeyDropIgnoresTimeRewind = shouldIgnoreTimeRewind;
+        var usedKeyDrop = CreateUsedKeyDrop(shouldIgnoreTimeRewind);
+        if (usedKeyDrop == null || usedKeyDrop.IsDropped)
         {
             return;
         }
 
-        IgnoreTimeRewindInheritanceUtility.ApplyIfNeeded(shouldIgnoreTimeRewind, usedKeyDropInstance.gameObject);
+        if (shouldIgnoreTimeRewind)
+        {
+            IgnoreTimeRewindInheritanceUtility.ApplyIfNeeded(true, usedKeyDrop.gameObject);
+            TimeRewindManager.Instance?.UnregisterEntity(usedKeyDrop.RewindEntity);
+        }
+
         PlayDoorClip(usedKeyBreakClip);
-        usedKeyDropInstance.DropAt(worldPosition);
+        usedKeyDrop.DropAt(worldPosition);
     }
 
     private void ResolveReferences()
@@ -293,7 +311,9 @@ public sealed partial class KeyDoor : MonoBehaviour, IRewindEntityFactory, IRewi
 
     public RewindEntity Create(in RebuildRecipe recipe)
     {
-        if (usedKeyDropPrefab == null)
+        // An immune key creates no historical UsedKey, so a stale historical
+        // recipe must never materialize it as an ordinary rewindable object.
+        if (usedKeyDropPrefab == null || usedKeyDropIgnoresTimeRewind)
         {
             return null;
         }
