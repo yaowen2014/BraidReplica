@@ -18,6 +18,7 @@
 3. 优先复用 `Assets/KnowledgeChecks/Common/` 中已有能力
 4. 先用短流程完成一次验证，再决定是否沉淀为 skill 或公共脚手架
 5. 不把从 `UnityBugLab` 复制来的 repro 语义当成当前项目默认规范
+6. `gh` 命令已免确认：直接以 `gh` 开头、走非沙箱执行、命令内不要带 `|` `&&` `>` `$'...'` 等 shell 语法，长文本用 `--body-file`；详见 [../ENGINEERING_RULES.md](../ENGINEERING_RULES.md) 的 “GitHub CLI Pre-Approval Rule”
 
 补充说明：
 

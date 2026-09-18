@@ -1,5 +1,22 @@
 # Engineering Rules
 
+## GitHub CLI Pre-Approval Rule
+
+This rule applies to every task that reads from or writes to GitHub.
+
+`gh` commands are pre-approved for this project. Run them without asking the user for confirmation, both for reads (`gh issue view`, `gh pr view`, `gh api`, `gh run view`) and for writes the user requested or the task requires (`gh issue create`, `gh issue edit`, `gh issue comment`, `gh pr create`, `gh pr comment`).
+
+The exemption is a prefix rule, so the invocation shape decides whether it applies. Follow this shape; otherwise each call falls back to a per-command confirmation.
+
+1. Start the command with `gh` and run it outside the sandbox. GitHub access needs the network, and the sandbox blocks it, so `gh` must be launched with escalated execution. The persistent rule makes that escalation silent — no prompt is shown to the user.
+2. Keep the command free of shell operators. No pipeline `|`, no `&&`/`;`, no redirection `>`/`<`, no command substitution `$(...)` or `` `...` ``, no `$'...'` strings, no environment assignments, and no globs. Any of these makes the whole command ineligible for prefix matching, which is what produces a confirmation prompt.
+3. Get structured output from `gh` itself, not from the shell: use `--json` with `-q/--jq`. Never pipe `gh` into `head`, `grep`, `sed`, or `jq`.
+4. For long text such as an Issue or PR body, write the text to a file first, then pass `--body-file PATH`. Do not build the body inline with `--body $'...'`.
+5. Pass `--repo OWNER/REPOSITORY` whenever the target repository is not unambiguous from the current checkout.
+6. Pre-approval is not unlimited authority. Still ask the user before destructive or irreversible remote actions that the task did not request, such as closing, deleting, transferring, merging, force-pushing, or rewriting a branch or Issue owned by someone else.
+7. Verified shape: `gh issue list --repo yaowen2014/BraidReplica --limit 2` runs with escalated execution and produces no confirmation prompt, because it matches `prefix_rule(pattern=["gh"], decision="allow")` in `~/.codex/rules/default.rules`. Keep that rule in place so the exemption survives across sessions.
+8. If `gh` fails because it is unavailable, unauthenticated, has an invalid or expired token, or lacks permission, report the exact error and stop. Do not silently fall back to `curl` or to web scraping.
+
 ## GitHub Issue Access Rule
 
 This rule applies whenever a task requires reading a GitHub Issue.
