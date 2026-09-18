@@ -11,6 +11,8 @@ public sealed class PlayerHeldKeyVisual : MonoBehaviour
     [SerializeField] private SpriteRenderer heldKeyRenderer;
     [SerializeField] private SpriteRenderer ownerSpriteRenderer;
 
+    private IgnoreTimeRewindVisual immunityVisual;
+
     private void Awake()
     {
         ResolveReferences();
@@ -30,6 +32,45 @@ public sealed class PlayerHeldKeyVisual : MonoBehaviour
         {
             heldKeyRenderer.enabled = visible;
         }
+    }
+
+    /// <summary>
+    /// Shows the rewind-immunity presentation on the held-key surrogate only.
+    /// This deliberately does not add <see cref="IgnoreTimeRewind"/> to the
+    /// player, because carrying an immune key must not make the player immune.
+    /// </summary>
+    public void SetIgnoreTimeRewindEffect(bool active)
+    {
+        ResolveReferences();
+        if (heldKeyRenderer == null)
+        {
+            return;
+        }
+
+        if (immunityVisual == null)
+        {
+            immunityVisual = heldKeyRenderer.GetComponent<IgnoreTimeRewindVisual>();
+        }
+
+        if (immunityVisual == null && active)
+        {
+            immunityVisual = heldKeyRenderer.gameObject.AddComponent<IgnoreTimeRewindVisual>();
+        }
+
+        if (immunityVisual != null)
+        {
+            immunityVisual.SetExternalActivation(active);
+        }
+    }
+
+    private void OnDisable()
+    {
+        SetIgnoreTimeRewindEffect(false);
+    }
+
+    private void OnDestroy()
+    {
+        SetIgnoreTimeRewindEffect(false);
     }
 
     public void SyncAppearanceFromSceneKey()

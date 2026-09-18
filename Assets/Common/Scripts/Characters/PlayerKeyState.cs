@@ -97,6 +97,7 @@ public sealed partial class PlayerKeyState : MonoBehaviour, IRewindPostRestore
             heldKeyVisual.SyncAppearanceFromSceneKey();
         }
 
+        heldKeyVisual.SetIgnoreTimeRewindEffect(hasIgnoreTimeRewindKey);
         heldKeyVisual.SetVisible(HasKey);
     }
 
