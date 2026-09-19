@@ -1,27 +1,6 @@
 using System;
 
-public readonly struct PcmStreamEvent
-{
-    public PcmStreamEvent(ulong eventId, ulong sourceId, long startSample, long sourceFrameCount, int sourceChannels, bool loop, float gain)
-    {
-        EventId = eventId;
-        SourceId = sourceId;
-        StartSample = startSample;
-        SourceFrameCount = Math.Max(0L, sourceFrameCount);
-        SourceChannels = Math.Max(1, sourceChannels);
-        Loop = loop;
-        Gain = gain;
-    }
-
-    public ulong EventId { get; }
-    public ulong SourceId { get; }
-    public long StartSample { get; }
-    public long SourceFrameCount { get; }
-    public int SourceChannels { get; }
-    public bool Loop { get; }
-    public float Gain { get; }
-}
-
+/// <summary>One decoded slice of a source, keyed by the source frame range it covers.</summary>
 public sealed class PcmCacheBlock
 {
     public PcmCacheBlock(ulong sourceId, int blockIndex, long startFrame, int channels, float[] samples)
@@ -43,7 +22,11 @@ public sealed class PcmCacheBlock
     public bool Contains(long frame) => frame >= StartFrame && frame < EndFrameExclusive;
 }
 
-/// <summary>Published only by the main thread and read only by Unity's audio thread.</summary>
+/// <summary>
+/// The set of blocks the audio thread may read. Published only by the main thread as an
+/// immutable snapshot and read only by the audio callback, so block replacement never
+/// mutates memory the mixer is reading.
+/// </summary>
 public sealed class PcmCacheSnapshot
 {
     public static readonly PcmCacheSnapshot Empty = new(Array.Empty<PcmCacheBlock>());

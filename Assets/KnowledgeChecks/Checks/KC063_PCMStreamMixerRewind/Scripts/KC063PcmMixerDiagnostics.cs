@@ -22,20 +22,25 @@ public sealed class KC063PcmMixerDiagnostics : MonoBehaviour
             return;
         }
 
-        readout.text = $"KC063 — SOUND ENTITY PCM MIXER\n" +
+        readout.text = $"KC063 — PCM VOICE MIXER\n" +
                        $"Output: {mixer.SampleRate} Hz, DSP buffer {mixer.DspBufferFrames} frames ({mixer.DspBufferMilliseconds:F2} ms)\n" +
-                       $"Timeline: {experiment?.BgmTimelinePositionSeconds ?? 0d:F3}s | Render: {(mixer.IsRenderingReverse ? "REVERSE" : "FORWARD")}\n" +
+                       $"Timeline: {experiment?.BgmTimelinePositionSeconds ?? 0d:F3}s | Transport: {(mixer.IsReverseTransport ? "REWIND" : "FORWARD")} x{mixer.TransportRate:F3}\n" +
                        $"BGM: {((experiment?.IsBgmEnabled ?? false) ? ((experiment?.IsBgmReady ?? false) ? "Ready" : "Loading") : "Disabled")} | Cannon: {(string.IsNullOrEmpty(experiment?.CannonLoadError) ? "Ready" : experiment.CannonLoadError)}\n" +
-                       $"SoundEntities: {experiment?.SoundEntityCount ?? 0} total, {experiment?.ActiveCannonEntityCount ?? 0} cannon | Last cannon ID: {experiment?.LastCannonEntityId ?? "None"}\n" +
-                       $"Cannon render: entity {mixer.LastDiagnosticEventId}, first PCM frame {mixer.LastDiagnosticEventFirstSourceFrame}, discontinuities {mixer.DiagnosticEventDiscontinuities}\n" +
-                       $"Active voices: {mixer.ActiveVoiceCount} | Timeline sample: {mixer.PublishedTimelineSample}\n" +
+                       $"Events: {experiment?.EventLogCount ?? 0} logged ({experiment?.RetainedCannonEventCount ?? 0} cannon), {experiment?.ActiveEventCount ?? 0} active | Last shot: {experiment?.LastCannonEntityId ?? "None"}\n" +
+                       $"Voices: {mixer.ActiveVoiceCount} mixed of {mixer.VoiceCapacity} slots, {experiment?.BoundVoiceCount ?? 0} bound\n" +
+                       $"Voice commands: applied {mixer.AppliedCommandCount}, started {mixer.StartedVoiceCount}, stopped {mixer.StoppedVoiceCount}, stolen {mixer.StolenVoiceCount}, queued {mixer.PendingCommandCount}, dropped {mixer.DroppedCommandCount}\n" +
+                       $"Voice restarts: {experiment?.RestartedVoiceCount ?? 0} (re-issued after the audio thread lost a Start; must stay flat) | Deleted clips: {experiment?.FailedClipCount ?? 0}\n" +
+                       $"Seek commands: {mixer.SeekCommandCount} applied (transport {experiment?.TransportSeekCount ?? 0}, drift {experiment?.DriftSeekCount ?? 0}); drift seeks must stay 0 in normal playback\n" +
+                       $"Timeline sample: {mixer.PublishedTimelineSample} | Last started voice: {mixer.LastStartedVoiceId} at source frame {mixer.LastStartedVoiceSourceFrame}\n" +
+                       $"Timeline frames with no valid rewind frame: {mixer.TimelineInvalidFrameCount} (sample holds its last value on those frames)\n" +
+                       $"BGM drift: {experiment?.BgmDriftSeconds ?? 0d:F4}s at rate x{experiment?.BgmVoiceRate ?? 1d:F4} (controller T={experiment?.DriftChaseTimeConstantSeconds ?? 0f:F1}s, max ±{experiment?.ChaseRateDeviationLimit ?? 0f:P1}; seek only past {experiment?.DriftSeekThresholdSeconds ?? 0f:F1}s)\n" +
+                       $"Missing cached frames: {mixer.MissingCachedFrames} | Served: {mixer.CachedSourceFrames}\n" +
                        $"Callbacks: {mixer.CallbackCount} | Avg/Max: {mixer.AverageCallbackMilliseconds:F3}/{mixer.MaximumCallbackMilliseconds:F3} ms | Audio allocations: {mixer.CallbackAllocatedBytes} B\n" +
                        $"BGM PCM cache: {experiment?.CachedBlockCount ?? 0}/{experiment?.MaxResidentBlockCount ?? 0} blocks, {experiment?.CachedPcmMiB ?? 0d:F2} MiB | {experiment?.CacheRanges ?? "Waiting"}\n" +
-                       $"Cannon static PCM: {experiment?.CannonPcmMiB ?? 0d:F3} MiB | {experiment?.CannonLoadError ?? "Ready"}\n" +
-                       $"Cache hit/miss: {experiment?.CacheHits ?? 0}/{experiment?.CacheMisses ?? 0} | Decode req/duplicate: {experiment?.DecodeRequestCount ?? 0}/{experiment?.DuplicateRequestCount ?? 0} | Avg decode: {experiment?.AverageDecodeMilliseconds ?? 0d:F2} ms\n" +
+                       $"Cannon static PCM: {experiment?.CannonPcmMiB ?? 0d:F3} MiB | Decode req/duplicate: {experiment?.DecodeRequestCount ?? 0}/{experiment?.DuplicateRequestCount ?? 0} | Avg decode: {experiment?.AverageDecodeMilliseconds ?? 0d:F2} ms\n" +
                        $"Budget (<25% DSP buffer): {(mixer.IsOverBudget ? "RISK" : "OK")}\n" +
                        ((experiment?.UseDeterministicCannonGrid ?? false)
                            ? $"Auto cannon grid every {experiment?.CannonSpawnIntervalSeconds ?? 0f:F2}s. Press Space to fire manually ({experiment?.FiredCannonCount ?? 0} fired); hold Shift to rewind."
-                           : $"Press Space to fire a cannon SoundEntity ({experiment?.FiredCannonCount ?? 0} fired, {experiment?.OnDemandLeadSeconds ?? 0f:F2}s lead); hold Shift to rewind.");
+                           : $"Press Space to fire a cannon event ({experiment?.FiredCannonCount ?? 0} fired); hold Shift to rewind and listen to the sound run backwards.");
     }
 }
