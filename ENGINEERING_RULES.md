@@ -26,6 +26,32 @@ This rule applies whenever a task requires reading a GitHub Issue.
 3. Do not use `curl` to retrieve GitHub Issue content from either GitHub web pages or the GitHub API.
 4. If `gh` cannot read the Issue because it is unavailable, unauthenticated, unauthorized, or the Issue cannot be found, report the exact failure and ask for the required access or Issue content. Do not fall back to `curl`.
 
+## Commit Message Rule
+
+This rule applies to every commit created in this repository.
+
+A commit message travels with the clone, cannot be edited afterwards, and is the only record that survives an Issue being deleted, transferred, or made inaccessible. That makes it the wrong place for detail that changes as understanding evolves — reproduction steps, probe logs, per-case measurement tables — and the right place for the durable minimum: what the problem was, what was decided, and how the change was verified. The long form belongs to the GitHub Issue, or for work without an Issue to the knowledge-check or planning document kept in the repository.
+
+### Required constraints
+
+1. The subject line is `<type>(<scope>): <observable result>`, with the Issue number appended when one exists, for example `fix(rewind): 炮台敌人回溯后水平速度被重置 (#198)`. Keep it under 72 characters and describe the user-visible effect rather than the implementation.
+2. The body holds at most three short blocks: root cause, key decision or trade-off, verification result. Verification is a one-line conclusion, not the measurement series behind it.
+3. Body budget: 10 lines, about 800 bytes. Anything beyond that goes into the Issue or the referenced document, which the body points at by number or path.
+4. One source of truth per fact. Do not copy tables, per-case measurements, or step-by-step investigation logs out of the Issue or document into the commit message; the two copies drift and nothing keeps them in sync.
+5. When no Issue exists — knowledge-check work, rule and documentation changes, Unity serialization churn — the long form lives in the repository document. Reference it explicitly, for example `详见 KC063炮弹音效吞音修复计划.md`.
+6. Use `Fixes #NNN` when the change completes the Issue, so it closes on merge. A plain `#NNN` mention creates a cross-reference without closing it.
+7. Exception: changes that must stay documented even if the tracker disappears — serialization format changes, rule changes, destructive migrations — may use a longer body. Raw data tables still stay in the referenced document.
+8. Never rewrite published history to shorten existing commit messages. This rule applies to new commits only.
+
+### Review checklist
+
+Before committing, verify:
+
+1. Is the subject line under 72 characters, and does it describe an observable result?
+2. Does the body fit in three blocks and stay inside the line budget?
+3. Would any sentence in the body need to change once a later commit changes this behavior? If so, it belongs in the Issue or the document.
+4. Does the long-form document for the summarized data exist, and does the body reference it?
+
 ## Movement Authority Rule
 
 This rule applies to the entire project.
