@@ -1,0 +1,14 @@
+# 仓库内文本一律以 LF 存储与检出，覆盖 Git for Windows 的 core.autocrlf=true
+* text=auto eol=lf
+
+# 二进制资源不参与换行转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.psd binary
+*.wav binary
+*.ogg binary
+*.ttf binary
+*.otf binary
+*.fbx binary
+*.unitypackage binary
