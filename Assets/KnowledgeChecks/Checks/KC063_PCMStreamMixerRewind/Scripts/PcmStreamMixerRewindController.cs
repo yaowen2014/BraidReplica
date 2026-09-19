@@ -31,6 +31,10 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
 
     [SerializeField, Range(0.05f, 1f)] private float masterGain = 0.25f;
     [SerializeField] private bool autoStart = true;
+    [SerializeField, Min(1), Tooltip("Phase error, in DSP buffers, above which the audio cursor is nudged toward the timeline.")]
+    private int phaseCorrectionThresholdBuffers = 4;
+    [SerializeField, Min(1), Tooltip("A correction moves at most frameCount / this value per callback, so it cannot jump over audio.")]
+    private int correctionSlewDivisor = 16;
 
     private AudioSource outputSource;
     private AudioClip streamClip;
@@ -228,22 +232,37 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
             return;
         }
 
-        // The simulation and audio clocks have different cadences. Re-seeking
-        // on every fixed frame made the result depend on DSP-buffer phase: some
-        // cannon instances started in the middle or repeated a segment. Keep a
-        // continuous cursor while a one-shot is active, and only correct a
-        // material clock error between one-shot events.
+        // The simulation and audio clocks have different cadences. Re-seeking on every
+        // fixed frame made the result depend on DSP-buffer phase, so the cursor runs
+        // freely while a one-shot is active. A correction must never step over audio:
+        // clamping the target to the next un-rendered one-shot onset keeps that event's
+        // head intact, and the cursor then slews toward the target in small steps
+        // instead of jumping, which used to skip or repeat an audible chunk.
         var safetyFrames = dspBufferFrames * 2L;
         var targetCursor = snapshot.Direction == PcmPlaybackDirection.Forward
             ? Math.Max(0L, snapshot.TimelineSample - safetyFrames)
             : Math.Max(0L, snapshot.TimelineSample + safetyFrames);
-        var phaseError = Math.Abs(targetCursor - audioCursorSample);
-        var phaseCorrectionThreshold = dspBufferFrames * 4L;
+        if (snapshot.Direction == PcmPlaybackDirection.Forward)
+        {
+            var nextOnset = FindNextNonLoopingEventStart(snapshot, audioCursorSample);
+            if (nextOnset >= 0L && targetCursor > nextOnset)
+            {
+                targetCursor = nextOnset;
+            }
+        }
+
+        var phaseCorrectionThreshold = dspBufferFrames * (long)Mathf.Max(1, phaseCorrectionThresholdBuffers);
         var oneShotIsActive = HasActiveNonLoopingEvent(snapshot, audioCursorSample, frameCount);
-        if (observedSnapshot == null || snapshot.Direction != observedDirection || (!oneShotIsActive && phaseError > phaseCorrectionThreshold))
+        if (observedSnapshot == null || snapshot.Direction != observedDirection)
         {
             audioCursorSample = targetCursor;
         }
+        else if (!oneShotIsActive && Math.Abs(targetCursor - audioCursorSample) > phaseCorrectionThreshold)
+        {
+            var maxStep = Math.Max(1L, frameCount / Math.Max(1, correctionSlewDivisor));
+            audioCursorSample = MoveToward(audioCursorSample, targetCursor, maxStep);
+        }
+
         observedSnapshot = snapshot;
         observedDirection = snapshot.Direction;
 
@@ -310,6 +329,42 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
     }
 
     private static double TicksToMilliseconds(long ticks) => ticks * 1000d / Stopwatch.Frequency;
+
+    private static long MoveToward(long current, long target, long maxStep)
+    {
+        var delta = target - current;
+        if (Math.Abs(delta) <= maxStep)
+        {
+            return target;
+        }
+
+        return current + (delta > 0L ? maxStep : -maxStep);
+    }
+
+    /// <summary>
+    /// Start sample of the earliest non-looping event that begins after the cursor, or -1
+    /// when no one-shot is pending. A forward correction is clamped to this value so the
+    /// head of an upcoming event is always rendered instead of being stepped over.
+    /// </summary>
+    private static long FindNextNonLoopingEventStart(RenderSnapshot snapshot, long cursorSample)
+    {
+        var next = -1L;
+        for (var index = 0; index < snapshot.EventCount && index < snapshot.Events.Length; index++)
+        {
+            var sound = snapshot.Events[index];
+            if (sound.Loop || sound.SourceFrameCount <= 0L || sound.StartSample <= cursorSample)
+            {
+                continue;
+            }
+
+            if (next < 0L || sound.StartSample < next)
+            {
+                next = sound.StartSample;
+            }
+        }
+
+        return next;
+    }
 
     private static bool HasActiveNonLoopingEvent(RenderSnapshot snapshot, long timelineStartSample, int frameCount)
     {

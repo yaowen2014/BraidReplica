@@ -63,6 +63,8 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float cannonFireGain = 0.7f;
     [SerializeField, Min(0.05f), Tooltip("Timeline interval between deterministic cannon SoundEntities. Overlapping sounds are mixed normally.")]
     private float cannonSpawnIntervalSeconds = 3f;
+    [SerializeField, Min(0f), Tooltip("How far ahead of the published timeline cannon entities are announced. The audio cursor can lead the main thread by a second or more while a scene loads, so the publication window must stay wider than that lead.")]
+    private float cannonPublicationMarginSeconds = 5f;
 
     private readonly List<string> loadMessages = new();
     private readonly List<StreamRuntime> streams = new();
@@ -278,7 +280,12 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
             cannonChannels,
             cannonFireGain,
             Math.Max(1L, (long)Math.Round(CannonSpawnIntervalSeconds * outputRate)),
-            Math.Max(cannonFrameCount + mixer.DspBufferFrames * 4L, outputRate));
+            // The audio cursor can run ahead of the frame-quantized timeline while the
+            // main thread is loading, so entities must be announced well before the
+            // cursor reaches their onset; otherwise their head frames are skipped.
+            Math.Max(
+                Math.Max(cannonFrameCount + mixer.DspBufferFrames * 4L, outputRate),
+                (long)Math.Round(Mathf.Max(0f, cannonPublicationMarginSeconds) * outputRate)));
         mixer.SetTimelineEvents(publishedEntities.Select(entity => entity.ToPcmEvent()).ToArray());
         var blocks = streams.SelectMany(stream => stream.Blocks.Values).ToList();
         if (cannonBlock != null) blocks.Add(cannonBlock);
