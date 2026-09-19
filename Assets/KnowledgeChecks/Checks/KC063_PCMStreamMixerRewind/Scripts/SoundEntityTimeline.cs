@@ -56,7 +56,9 @@ public static class SoundEntityTimeline
         int cannonChannels,
         float cannonGain,
         long cannonSpawnIntervalFrames,
-        long publicationMarginFrames = 0L)
+        long publicationMarginFrames = 0L,
+        bool generateDeterministicGrid = true,
+        IReadOnlyList<SoundEntity> onDemandCannons = null)
     {
         var result = new List<SoundEntity>();
         if (bgmFrameCount > 0)
@@ -76,18 +78,38 @@ public static class SoundEntityTimeline
         var publicationMargin = Math.Max(Math.Max(1, callbackFrames * 3), publicationMarginFrames);
         var windowStart = Math.Max(0L, timelineSample - publicationMargin);
         var windowEndExclusive = Math.Max(windowStart + 1L, timelineSample + publicationMargin + 1L);
-        var firstEventIndex = Math.Max(1L, FloorDivide(windowStart - cannonFrameCount, cannonSpawnIntervalFrames) + 1L);
-        var lastEventIndex = Math.Max(0L, FloorDivide(windowEndExclusive - 1L, cannonSpawnIntervalFrames));
-        for (var eventIndex = firstEventIndex; eventIndex <= lastEventIndex; eventIndex++)
+        if (generateDeterministicGrid)
         {
-            var start = eventIndex * cannonSpawnIntervalFrames;
-            if (start >= windowEndExclusive || start + cannonFrameCount <= windowStart)
+            var firstEventIndex = Math.Max(1L, FloorDivide(windowStart - cannonFrameCount, cannonSpawnIntervalFrames) + 1L);
+            var lastEventIndex = Math.Max(0L, FloorDivide(windowEndExclusive - 1L, cannonSpawnIntervalFrames));
+            for (var eventIndex = firstEventIndex; eventIndex <= lastEventIndex; eventIndex++)
             {
-                continue;
-            }
+                var start = eventIndex * cannonSpawnIntervalFrames;
+                if (start >= windowEndExclusive || start + cannonFrameCount <= windowStart)
+                {
+                    continue;
+                }
 
-            // The start frame is the immutable identity of this timeline event.
-            result.Add(new SoundEntity(CannonEntityIdBase + (ulong)start, SoundEntityKind.CannonFire, cannonSourceId, start, cannonFrameCount, cannonChannels, false, cannonGain));
+                // The start frame is the immutable identity of this timeline event.
+                result.Add(new SoundEntity(CannonEntityIdBase + (ulong)start, SoundEntityKind.CannonFire, cannonSourceId, start, cannonFrameCount, cannonChannels, false, cannonGain));
+            }
+        }
+
+        // On-demand shots are placed by the main thread relative to the audio cursor, so
+        // they only need to be present while they overlap the published window.
+        if (onDemandCannons != null)
+        {
+            for (var index = 0; index < onDemandCannons.Count; index++)
+            {
+                var entity = onDemandCannons[index];
+                if (entity.StartTimelineSample >= windowEndExclusive ||
+                    entity.StartTimelineSample + entity.SourceFrameCount <= windowStart)
+                {
+                    continue;
+                }
+
+                result.Add(entity);
+            }
         }
 
         return result.ToArray();

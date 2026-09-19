@@ -79,6 +79,11 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour
     public double DspBufferMilliseconds => sampleRate <= 0 ? 0d : dspBufferFrames * 1000d / sampleRate;
     public bool IsOverBudget => DspBufferMilliseconds > 0d && MaximumCallbackMilliseconds > DspBufferMilliseconds * 0.25d;
     public long PublishedTimelineSample => publishedSnapshot != null ? publishedSnapshot.TimelineSample : 0;
+    /// <summary>
+    /// Render position owned by the audio thread. The main thread reads it to place
+    /// on-demand events safely ahead of the audio that has already been rendered.
+    /// </summary>
+    public long AudioCursorSample => Interlocked.Read(ref audioCursorSample);
     public bool IsRenderingReverse => publishedSnapshot != null && publishedSnapshot.Direction == PcmPlaybackDirection.Reverse;
     public long MissingCachedFrames => Interlocked.Read(ref missingCachedFrames);
     public long CachedSourceFrames => Interlocked.Read(ref cachedSourceFrames);

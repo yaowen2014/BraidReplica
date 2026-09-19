@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 [Serializable]
 public sealed class PcmMixerClipEntry
@@ -22,6 +23,8 @@ public sealed class PcmMixerClipEntry
 public sealed class PcmMixerAudioExperiment : MonoBehaviour
 {
     private const ulong CannonSourceId = 0xC0000001UL;
+    /// <summary>Offsets on-demand shot ids away from the deterministic grid ids (which encode their start sample).</summary>
+    private const ulong OnDemandCannonIdBase = 0x40000000UL;
     private sealed class StreamRuntime
     {
         public PcmMixerClipEntry Entry;
@@ -65,6 +68,12 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     private float cannonSpawnIntervalSeconds = 3f;
     [SerializeField, Min(0f), Tooltip("How far ahead of the published timeline cannon entities are announced. The audio cursor can lead the main thread by a second or more while a scene loads, so the publication window must stay wider than that lead.")]
     private float cannonPublicationMarginSeconds = 5f;
+    [SerializeField, Tooltip("Keep firing the deterministic cannon grid on CannonSpawnIntervalSeconds. Off by default: cannon shots are fired on demand with Space.")]
+    private bool useDeterministicCannonGrid;
+    [SerializeField, Min(0.02f), Tooltip("How far ahead of the audio cursor an on-demand shot is placed. Must exceed one DSP block or the shot head can be skipped.")]
+    private float onDemandLeadSeconds = 0.1f;
+    [SerializeField, Min(16), Tooltip("Upper bound on retained on-demand shots so rewind can still replay them.")]
+    private int maxRetainedCannonEvents = 256;
 
     private readonly List<string> loadMessages = new();
     private readonly List<StreamRuntime> streams = new();
@@ -78,6 +87,9 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     private bool cannonLoadRequested;
     private string cannonError;
     private SoundEntity[] publishedEntities = Array.Empty<SoundEntity>();
+    private readonly List<SoundEntity> onDemandCannons = new();
+    private readonly List<ulong> pendingCannonShotIds = new();
+    private int firedCannonCount;
 
     public int ConfiguredClipCount => clips?.Length ?? 0;
     public int LoadedClipCount => streams.Count(stream => stream.IsReady);
@@ -104,6 +116,10 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     public double CannonPcmMiB => cannonBlock == null ? 0d : cannonBlock.Samples.LongLength * sizeof(float) / (1024d * 1024d);
     public string CannonLoadError => cannonError;
     public float CannonSpawnIntervalSeconds => Mathf.Max(0.05f, cannonSpawnIntervalSeconds);
+    public bool UseDeterministicCannonGrid => useDeterministicCannonGrid;
+    public float OnDemandLeadSeconds => Mathf.Max(0.02f, onDemandLeadSeconds);
+    public int FiredCannonCount => firedCannonCount;
+    public int RetainedCannonEventCount => onDemandCannons.Count;
     public int CannonFrameCount => (int)Math.Min(int.MaxValue, cannonFrameCount);
     public int CannonChannels => cannonChannels;
     public string CacheRanges => string.Join(" | ", streams.Where(stream => stream.IsReady).Select(stream => $"{DisplayName(stream)}: {string.Join(", ", stream.Blocks.Values.OrderBy(block => block.BlockIndex).Select(block => $"{block.StartFrame / (double)outputRate:F1}-{block.EndFrameExclusive / (double)outputRate:F1}s"))}"));
@@ -127,8 +143,81 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         DrainCompletedWork();
         if (mixer == null) return;
         TryLoadCannonPcm();
+        HandleOnDemandCannonInput();
         if (streams.Count > 0) ScheduleForPlaybackCursor();
         PublishSoundEntitiesAndCache();
+    }
+
+    private void HandleOnDemandCannonInput()
+    {
+        var keyboard = Keyboard.current;
+        if (keyboard == null || !keyboard.spaceKey.wasPressedThisFrame)
+        {
+            return;
+        }
+
+        FireCannon();
+    }
+
+    /// <summary>
+    /// Fires one cannon shot on the timeline. The shot is placed a fixed lead ahead of the
+    /// audio cursor because a one-shot can only reach audio that has not been rendered yet,
+    /// and it must be published before the cursor arrives at its onset.
+    /// </summary>
+    public void FireCannon()
+    {
+        if (mixer == null || cannonBlock == null || cannonFrameCount <= 0L || cannonChannels <= 0 || outputRate <= 0)
+        {
+            return;
+        }
+
+        // Reverse playback would need a mirrored placement rule; keep Space inert while rewinding.
+        if (mixer.IsRenderingReverse)
+        {
+            return;
+        }
+
+        // The start sample is assigned at publish time, not here: reading the cursor and then
+        // publishing a frame later would place the event behind audio the cursor already
+        // rendered whenever a main-thread frame is longer than the lead.
+        pendingCannonShotIds.Add(SoundEntityTimeline.CannonEntityIdBase + OnDemandCannonIdBase + (ulong)firedCannonCount);
+        firedCannonCount++;
+        PublishSoundEntitiesAndCache();
+    }
+
+    private long OnDemandLeadSamples()
+    {
+        return Math.Max(1L, (long)Math.Round(Mathf.Max(0.02f, onDemandLeadSeconds) * outputRate));
+    }
+
+    private void MaterializePendingCannonShots()
+    {
+        if (pendingCannonShotIds.Count == 0 || mixer == null)
+        {
+            return;
+        }
+
+        var startSample = Math.Max(0L, mixer.AudioCursorSample + OnDemandLeadSamples());
+        for (var index = 0; index < pendingCannonShotIds.Count; index++)
+        {
+            onDemandCannons.Add(new SoundEntity(
+                pendingCannonShotIds[index],
+                SoundEntityKind.CannonFire,
+                CannonSourceId,
+                startSample,
+                cannonFrameCount,
+                cannonChannels,
+                false,
+                cannonFireGain));
+        }
+
+        pendingCannonShotIds.Clear();
+
+        var retainedLimit = Mathf.Max(16, maxRetainedCannonEvents);
+        while (onDemandCannons.Count > retainedLimit)
+        {
+            onDemandCannons.RemoveAt(0);
+        }
     }
 
     private void BeginStreams()
@@ -265,6 +354,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
 
     private void PublishSoundEntitiesAndCache()
     {
+        MaterializePendingCannonShots();
         mixer.SetDiagnosticSourceId(CannonSourceId);
         var bgm = streams.FirstOrDefault(stream => stream.IsReady && string.IsNullOrEmpty(stream.Error));
         publishedEntities = SoundEntityTimeline.Build(
@@ -285,7 +375,9 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
             // cursor reaches their onset; otherwise their head frames are skipped.
             Math.Max(
                 Math.Max(cannonFrameCount + mixer.DspBufferFrames * 4L, outputRate),
-                (long)Math.Round(Mathf.Max(0f, cannonPublicationMarginSeconds) * outputRate)));
+                (long)Math.Round(Mathf.Max(0f, cannonPublicationMarginSeconds) * outputRate)),
+            useDeterministicCannonGrid,
+            onDemandCannons);
         mixer.SetTimelineEvents(publishedEntities.Select(entity => entity.ToPcmEvent()).ToArray());
         var blocks = streams.SelectMany(stream => stream.Blocks.Values).ToList();
         if (cannonBlock != null) blocks.Add(cannonBlock);

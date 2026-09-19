@@ -34,6 +34,8 @@ public sealed class KC063PcmMixerDiagnostics : MonoBehaviour
                        $"Cannon static PCM: {experiment?.CannonPcmMiB ?? 0d:F3} MiB | {experiment?.CannonLoadError ?? "Ready"}\n" +
                        $"Cache hit/miss: {experiment?.CacheHits ?? 0}/{experiment?.CacheMisses ?? 0} | Decode req/duplicate: {experiment?.DecodeRequestCount ?? 0}/{experiment?.DuplicateRequestCount ?? 0} | Avg decode: {experiment?.AverageDecodeMilliseconds ?? 0d:F2} ms\n" +
                        $"Budget (<25% DSP buffer): {(mixer.IsOverBudget ? "RISK" : "OK")}\n" +
-                       $"One deterministic cannon SoundEntity starts every {experiment?.CannonSpawnIntervalSeconds ?? 0f:F2}s; hold Shift to rewind.";
+                       ((experiment?.UseDeterministicCannonGrid ?? false)
+                           ? $"Auto cannon grid every {experiment?.CannonSpawnIntervalSeconds ?? 0f:F2}s. Press Space to fire manually ({experiment?.FiredCannonCount ?? 0} fired); hold Shift to rewind."
+                           : $"Press Space to fire a cannon SoundEntity ({experiment?.FiredCannonCount ?? 0} fired, {experiment?.OnDemandLeadSeconds ?? 0f:F2}s lead); hold Shift to rewind.");
     }
 }
