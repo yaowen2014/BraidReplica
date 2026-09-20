@@ -1,6 +1,6 @@
 # 音频变速播放（重采样）实现原理（参考资料）
 
-本文是通用参考资料，说明"把一个音频以 N 倍速播放"在实现层面到底发生了什么。背景见根目录 `KC063BGM跳帧杂音诊断与修复方案.md` 与 `Audio_VoiceModel_Architecture.md`。
+本文是通用参考资料，说明"把一个音频以 N 倍速播放"在实现层面到底发生了什么。背景见 `ImplementationPlans/KC063BGM跳帧杂音诊断与修复方案.md` 与 `Audio_VoiceModel_Architecture.md`。
 
 ## 先把数字摆出来
 

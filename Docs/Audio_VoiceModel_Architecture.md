@@ -1,8 +1,10 @@
 # 音频 voice 模型架构（参考资料）
 
-本文是通用架构参考资料，讨论"每个音源自己持有播放头"的 voice 模型是否适用于本项目。问题背景与本次修复方案见根目录 `KC063BGM跳帧杂音诊断与修复方案.md`。
+本文是通用架构参考资料，讨论"每个音源自己持有播放头"的 voice 模型是否适用于本项目。问题背景与本次修复方案见 `ImplementationPlans/KC063BGM跳帧杂音诊断与修复方案.md`。
 
-> **状态（2026-09-19）**：本模型已在 KC063 落地（阶段 1–5 完成），实测数据见根目录 `音频Voice模型迁移执行计划.md`。本文末尾「相关代码」指的是落地前的旧路径，落地后的实际文件是 `PcmVoiceMixer.cs`（voice 结构 + 无锁命令队列 + 混音核心）、`PcmStreamMixerRewindController.cs`（voice 表 + 命令消费）、`PcmMixerAudioExperiment.cs`（事件日志 + 活动集 + 漂移控制）；`PcmMixerCore.cs` 已删除。
+> **状态（2026-09-19）**：本模型已在 KC063 落地（阶段 1–5 完成），实测数据见 `ImplementationPlans/音频Voice模型迁移执行计划.md`。本文末尾「相关代码」指的是落地前的旧路径，落地后的实际文件是 `PcmVoiceMixer.cs`（voice 结构 + 无锁命令队列 + 混音核心）、`PcmStreamMixerRewindController.cs`（voice 表 + 命令消费）、`PcmMixerAudioExperiment.cs`（事件日志 + 活动集 + 漂移控制）；`PcmMixerCore.cs` 已删除。
+>
+> **把它用到项目正式音频（BGM / 音效）的可行性与风险**：见 `Docs/Audio_PCMStreamMixer_MigrationAnalysis.md`（结论：BGM 推荐迁移，音效不建议整体迁移）。
 
 ## 结论
 

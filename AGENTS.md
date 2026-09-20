@@ -13,9 +13,11 @@ The `IssueXXX` / `repro case` naming prohibition applies to knowledge-check dire
 
 Before doing any task, read these in order:
 
-1. `ENGINEERING_RULES.md` — hard engineering constraints, including movement authority, Unity builder preservation, and GitHub access.
+1. `ENGINEERING_RULES.md` — hard engineering constraints, including movement authority, Unity builder preservation, GitHub access, and where new documents are filed.
 2. `.agent/rules.md` — rule entry point; it lists the per-topic rules and workflows to read next.
 3. The topic-specific files under `.agent/rules/` and `.agent/workflows/` referenced by that entry point.
+
+New documents — execution plans, analyses, PRDs, knowledge notes — go under `Docs/<type>/`, never in the repository root. See the `Document Placement Rule` in `ENGINEERING_RULES.md` and `Docs/README.md`.
 
 ## GitHub CLI Pre-Approval Rule
 

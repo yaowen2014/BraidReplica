@@ -26,6 +26,38 @@ This rule applies whenever a task requires reading a GitHub Issue.
 3. Do not use `curl` to retrieve GitHub Issue content from either GitHub web pages or the GitHub API.
 4. If `gh` cannot read the Issue because it is unavailable, unauthenticated, unauthorized, or the Issue cannot be found, report the exact failure and ask for the required access or Issue content. Do not fall back to `curl`.
 
+## Document Placement Rule
+
+This rule applies to every document created in this repository — execution plans, PRDs, analysis and diagnosis write-ups, technical knowledge notes, collaboration guidelines, prompt templates, and any other Markdown or reference image that is not itself source code or a rule file.
+
+The repository root is not a document location. The root holds Unity project files, generated `.csproj` output, `AGENTS.md`, and `ENGINEERING_RULES.md`. A plan written next to those files cannot be found by type, cannot be routed to a reader, and accumulates one more root document every task. Documents live in the `Docs/` tree, in the subdirectory that matches their type.
+
+### Required constraints
+
+1. Every new document is created under `Docs/<type>/`, and the directory is chosen by the document's type, not by the Issue, PR, or session that produced it.
+2. The type directories are:
+   1. `Docs/ImplementationPlans/` — 执行计划、实现方案、迁移方案、修复计划、根因分析与方案对比，即 `ENGINEERING_RULES.md` 的 `Commit Message Rule` 中提到的“计划文档”
+   2. `Docs/PRD/` — 产品需求文档；命名与迁移规则见 `Docs/PRD/README.md`
+   3. `Docs/Knowledge/` — 可复用技术知识点沉淀，例如 2D 摩擦与重力、快照状态分析、Shader 推导
+   4. `Docs/Guidelines/` — 多人协作约定，例如美术入项说明、碰撞约定
+   5. `Docs/Prompts/` — 图像、代码等生成用的提示词模板
+   6. `Docs/Images/` — 被上述文档引用的图片资源
+3. Do not create a `.md` file in the repository root. If the type does not fit any existing subdirectory, create a new subdirectory under `Docs/` with a short, aspect-based English name and register it in `Docs/README.md`; do not fall back to the root.
+4. Scratch material that is not a repository document — throwaway probe scripts, one-off notes — goes to `.codex_tmp/` and is deleted before the task ends. It never becomes a root document, and `.codex_tmp/` is never the final home of anything worth keeping.
+5. Each document type has exactly one home. Rules, workflows, and skills stay in `.agent/`; per-knowledge-check `README.md` files stay in `Assets/KnowledgeChecks/Checks/KCXXX_Name/`; PRD body text stays in `Docs/PRD/` and is not duplicated into a check directory.
+6. Name a new document `<Subject>_<Type>.md`, using the Issue or KC number as the prefix when one exists, for example `Docs/ImplementationPlans/Issue205_UsedKey_ImmuneRewindHistoricalRestore_FixPlan.md`. Existing names are not renamed for style alone.
+7. A document referenced by a published commit message or a GitHub Issue keeps its path. Those references cannot be edited afterwards, so a document is not moved or renamed once it is published; write new documents to the correct directory in the first place.
+8. Documents already in the repository root are grandfathered and stay where they are until the user asks for that specific move. Do not sweep them into `Docs/` on your own initiative, because their published commit-message and Issue references would break.
+
+### Review checklist
+
+Before finishing any task that produced or updated a document, verify:
+
+1. Is every new document under `Docs/<type>/`, with the directory matching the document's type rather than the task that created it?
+2. Did anything new land in the repository root?
+3. Are scratch files in `.codex_tmp/`, and are they gone before the task ends?
+4. If the path of an existing document changed, does anything published still point at the old path?
+
 ## Commit Message Rule
 
 This rule applies to every commit created in this repository.
@@ -38,7 +70,7 @@ A commit message travels with the clone, cannot be edited afterwards, and is the
 2. The body holds at most three short blocks: root cause, key decision or trade-off, verification result. Verification is a one-line conclusion, not the measurement series behind it.
 3. Body budget: 10 lines, about 800 bytes. Anything beyond that goes into the Issue or the referenced document, which the body points at by number or path.
 4. One source of truth per fact. Do not copy tables, per-case measurements, or step-by-step investigation logs out of the Issue or document into the commit message; the two copies drift and nothing keeps them in sync.
-5. When no Issue exists — knowledge-check work, rule and documentation changes, Unity serialization churn — the long form lives in the repository document. Reference it explicitly, for example `详见 KC063炮弹音效吞音修复计划.md`.
+5. When no Issue exists — knowledge-check work, rule and documentation changes, Unity serialization churn — the long form lives in the repository document, filed under `Docs/<type>/` by the `Document Placement Rule`. Reference it explicitly by path, for example `详见 Docs/ImplementationPlans/Issue205_UsedKey_ImmuneRewindHistoricalRestore_FixPlan.md`.
 6. Use `Fixes #NNN` when the change completes the Issue, so it closes on merge. A plain `#NNN` mention creates a cross-reference without closing it.
 7. Exception: changes that must stay documented even if the tracker disappears — serialization format changes, rule changes, destructive migrations — may use a longer body. Raw data tables still stay in the referenced document.
 8. Never rewrite published history to shorten existing commit messages. This rule applies to new commits only.

@@ -14,6 +14,18 @@
    - 放仓库脚本入口
 6. `.agent/`
    - 放 AI 规则、workflow 和 skill
+7. `Docs/`
+   - 放所有工程文档，按类型分子目录：`ImplementationPlans/`（执行计划、实现方案、根因分析）、`PRD/`、`Knowledge/`（技术知识点沉淀）、`Guidelines/`（协作约定）、`Prompts/`、`Images/`
+   - 目录划分与新增规则见 `Docs/README.md`
+
+## 文档归档约定
+
+1. 新建文档一律放在 `Docs/` 下按类型划分的子目录里，类型由文档本身决定，不由触发任务的 Issue、PR 或会话决定
+2. 仓库根目录不是文档目录：根目录只保留 Unity 工程文件、生成的 `.csproj`、`AGENTS.md`、`ENGINEERING_RULES.md` 与构建产物
+3. 没有合适的既有子目录时，在 `Docs/` 下新建一个以方面命名的英文子目录，并登记到 `Docs/README.md`，不要退回根目录
+4. 临时脚本与一次性笔记放 `.codex_tmp/`，任务结束前删除，不作为文档归档
+5. 已发布过的文档（提交信息或 GitHub Issue 引用过路径的）保持原路径，不因命名风格而改名或搬家
+6. 详细约束见 [../../ENGINEERING_RULES.md](../../ENGINEERING_RULES.md) 的 `Document Placement Rule`
 
 ## 知识点目录约定
 
@@ -48,3 +60,4 @@
 2. 不要把多个无关知识点硬塞进同一个 `KC` 目录
 3. 不要为了少建目录而打破 `Common` 与 `Checks` 的边界
 4. 不要把知识点验证目录继续命名成 `IssueXXX`
+5. 不要在仓库根目录新建 `.md` 文档；执行计划、分析、PRD、知识点笔记一律进 `Docs/` 对应子目录

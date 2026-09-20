@@ -5,6 +5,7 @@
 - `KC063BGM跳帧杂音诊断与修复方案.md`（本次问题的诊断、实测数据与止血方案 A/B/C）
 - `Docs/Audio_VoiceModel_Architecture.md`（voice 模型架构参考资料）
 - `Docs/Audio_Resampling_Basics.md`（变速播放与重采样参考资料）
+- `Docs/Audio_PCMStreamMixer_MigrationAnalysis.md`（把这套实现推广到项目 BGM/音效的可行性、风险与建议路线）
 
 ## 状态
 
