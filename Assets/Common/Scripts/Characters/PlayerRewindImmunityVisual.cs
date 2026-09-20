@@ -4,8 +4,8 @@ using UnityEngine;
 [RequireComponent(typeof(PlayerController))]
 public sealed class PlayerRewindImmunityVisual : MonoBehaviour
 {
-    [SerializeField, Min(0f)] private float greenParticleMinSpeed = 0.15f;
-    [SerializeField, Min(0f)] private float greenParticleMaxSpeed = 0.45f;
+    [SerializeField, Min(0f)] private float greenParticleMinSpeed = 0.1f;
+    [SerializeField, Min(0f)] private float greenParticleMaxSpeed = 0.3f;
 
     private PlayerController playerController;
     private IgnoreTimeRewindVisual ignoreTimeRewindVisual;

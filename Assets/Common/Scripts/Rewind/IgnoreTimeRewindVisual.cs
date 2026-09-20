@@ -44,9 +44,9 @@ public sealed class IgnoreTimeRewindVisual : MonoBehaviour
     [SerializeField] [ColorUsage(true, true)] private Color glowEmissionColor = new(0.35f, 0.85f, 0.45f, 1f);
     [SerializeField] [Min(0.01f)] private float glowMaskPower = 1f;
     [Header("Green Particles")]
-    [SerializeField] [Min(0f)] private float greenParticleDensity = 2.5f;
-    [SerializeField] [Min(0f)] private float greenParticleMinSpeed = 0.2f;
-    [SerializeField] [Min(0f)] private float greenParticleMaxSpeed = 0.4f;
+    [SerializeField] [Min(0f)] private float greenParticleDensity = 10f;
+    [SerializeField] [Min(0f)] private float greenParticleMinSpeed = 0.1f;
+    [SerializeField] [Min(0f)] private float greenParticleMaxSpeed = 0.3f;
     [SerializeField] [Min(0.01f)] private float greenParticleFadeInDuration = 0.2f;
     [SerializeField] [Min(0f)] private float greenParticleHoldDuration = 0.4f;
     [SerializeField] [Min(0.01f)] private float greenParticleFadeOutDuration = 0.2f;
