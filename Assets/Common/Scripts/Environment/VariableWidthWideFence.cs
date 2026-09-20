@@ -78,6 +78,9 @@ public sealed class VariableWidthWideFence : MonoBehaviour
         }
 #endif
 
+        // Lifecycle callbacks stay runtime-only: ProceduralEnvironmentLifecycleTests asserts that
+        // these generators do not rebuild from OnEnable/OnValidate. The edit-mode visuals are
+        // refreshed by FenceAuthoringPreviewRefresh in the editor assembly instead.
         if (Application.isPlaying)
         {
             Rebuild();
@@ -131,6 +134,35 @@ public sealed class VariableWidthWideFence : MonoBehaviour
             return;
         }
 
+        var nextVisualLeft = BuildFullSegments(fullSegmentCount, fullSegmentSprite);
+
+        // The pieces above are generated objects (HideFlags.DontSaveInEditor outside play mode) and
+        // the tail configuration below writes serialized data, which is only allowed for explicit
+        // authoring actions — never from lifecycle callbacks (see RefreshAuthoringPreview).
+
+        var tailTransform = tailFence.transform;
+        if (tailTransform.localPosition != Vector3.zero)
+        {
+            tailTransform.localPosition = Vector3.zero;
+        }
+
+        if (TryGetVisibleBoundsInRootSpace(tailTransform, out var tailBounds))
+        {
+            MoveScopeVisualLeftTo(tailTransform, tailBounds.min.x, nextVisualLeft);
+        }
+
+        if (autoUpdateCollider)
+        {
+            UpdateColliderFromVisualBounds();
+        }
+    }
+
+    /// <summary>
+    /// Creates and lays out the generated full segments, returning the visual left edge after the
+    /// last one so the tail can be placed. Shared by the runtime rebuild and the authoring preview.
+    /// </summary>
+    private float BuildFullSegments(int fullSegmentCount, Sprite fullSegmentSprite)
+    {
         var nextVisualLeft = 0f;
         for (var index = 0; index < fullSegmentCount; index++)
         {
@@ -147,35 +179,88 @@ public sealed class VariableWidthWideFence : MonoBehaviour
             }
         }
 
-        var tailTransform = tailFence.transform;
-        tailTransform.localPosition = Vector3.zero;
-        if (TryGetVisibleBoundsInRootSpace(tailTransform, out var tailBounds))
+        return nextVisualLeft;
+    }
+
+    /// <summary>
+    /// Editor-only: refresh the non-persistent preview (generated segments + tail) without writing
+    /// any serialized value. Driven from the editor assembly when a scene opens; lifecycle
+    /// callbacks stay runtime-only (ProceduralEnvironmentLifecycleTests asserts this).
+    /// </summary>
+    public void RefreshAuthoringPreview()
+    {
+        if (Application.isPlaying)
         {
-            MoveScopeVisualLeftTo(tailTransform, tailBounds.min.x, nextVisualLeft);
+            return;
         }
 
-        if (autoUpdateCollider)
+        if (visualRoot == null || fullSegmentsRoot == null || tailFence == null || fullSprite == null)
         {
-            UpdateColliderFromVisualBounds();
+            // Automatic path: never create or repair references, that would write authoring data.
+            return;
+        }
+
+        var effectiveWidthUnits = Mathf.Clamp(widthUnits, MinWidthUnits, MaxWidthUnits);
+        var effectiveHeightUnits = Mathf.Clamp(heightUnits, MinHeightUnits, MaxHeightUnits);
+        var fullSegmentCount = Mathf.FloorToInt((effectiveWidthUnits - MinWidthUnits) / (float)FullSegmentWidthUnits);
+        var tailWidthUnits = effectiveWidthUnits - fullSegmentCount * FullSegmentWidthUnits;
+
+        ClearFullSegments();
+        var fullSegmentSprite = GetFullSegmentSprite();
+        if (fullSegmentSprite == null)
+        {
+            return;
+        }
+
+        var nextVisualLeft = BuildFullSegments(fullSegmentCount, fullSegmentSprite);
+
+        // The tail renders at the size and offset this fence wants, but its own serialized values
+        // (width/height/transform) are left alone.
+        tailFence.RefreshAuthoringPreview(tailWidthUnits, effectiveHeightUnits);
+        if (TryGetVisibleBoundsInRootSpace(tailFence.transform, out var tailBounds))
+        {
+            var deltaInRootSpace = nextVisualLeft - tailBounds.min.x;
+            if (!Mathf.Approximately(deltaInRootSpace, 0f))
+            {
+                tailFence.OffsetAuthoringPreviewWorld(transform.TransformVector(new Vector3(deltaInRootSpace, 0f, 0f)));
+            }
         }
     }
 
     private void ConfigureTailFence(int tailWidthUnits)
     {
-        tailFence.WidthUnits = tailWidthUnits;
-        tailFence.HeightUnits = heightUnits;
+        // Guarded writes: the edit-mode rebuild runs on scene open, so identical values must not be
+        // written back (a no-op write would still create a prefab instance override).
+        if (tailFence.WidthUnits != tailWidthUnits)
+        {
+            tailFence.WidthUnits = tailWidthUnits;
+        }
+
+        if (tailFence.HeightUnits != heightUnits)
+        {
+            tailFence.HeightUnits = heightUnits;
+        }
 
         var tailCollider = tailFence.GetComponent<BoxCollider2D>();
-        if (tailCollider != null)
+        if (tailCollider != null && tailCollider.enabled)
         {
             tailCollider.enabled = false;
         }
 
         var tailClimbableZone = tailFence.GetComponent<ClimbableZone>();
-        if (tailClimbableZone != null)
+        if (tailClimbableZone != null && tailClimbableZone.enabled)
         {
             tailClimbableZone.enabled = false;
         }
+
+#if UNITY_EDITOR
+        if (!Application.isPlaying && PrefabUtility.IsPartOfPrefabInstance(tailFence))
+        {
+            // Code-driven writes must be recorded explicitly or the tail configuration is lost on
+            // the next scene load (see the same guard in VariableWidthFence).
+            PrefabUtility.RecordPrefabInstancePropertyModifications(tailFence);
+        }
+#endif
     }
 
     private Sprite GetFullSegmentSprite()
@@ -323,7 +408,20 @@ public sealed class VariableWidthWideFence : MonoBehaviour
     private void MoveScopeVisualLeftTo(Transform scope, float currentVisualLeft, float targetVisualLeft)
     {
         var deltaInRootSpace = targetVisualLeft - currentVisualLeft;
+        if (Mathf.Approximately(deltaInRootSpace, 0f))
+        {
+            // Same value: skip the write so opening a scene cannot create a transform override.
+            return;
+        }
+
         scope.position += transform.TransformVector(new Vector3(deltaInRootSpace, 0f, 0f));
+
+#if UNITY_EDITOR
+        if (!Application.isPlaying && PrefabUtility.IsPartOfPrefabInstance(scope))
+        {
+            PrefabUtility.RecordPrefabInstancePropertyModifications(scope);
+        }
+#endif
     }
 
     private void UpdateColliderFromVisualBounds()
@@ -333,10 +431,26 @@ public sealed class VariableWidthWideFence : MonoBehaviour
             return;
         }
 
-        triggerCollider.size = new Vector2(
+        var colliderSize = new Vector2(
             Mathf.Max(0.01f, visibleBounds.size.x),
             Mathf.Max(0.01f, visibleBounds.size.y));
-        triggerCollider.offset = new Vector2(visibleBounds.center.x, visibleBounds.center.y);
+        if (triggerCollider.size != colliderSize)
+        {
+            triggerCollider.size = colliderSize;
+        }
+
+        var colliderOffset = new Vector2(visibleBounds.center.x, visibleBounds.center.y);
+        if (triggerCollider.offset != colliderOffset)
+        {
+            triggerCollider.offset = colliderOffset;
+        }
+
+#if UNITY_EDITOR
+        if (!Application.isPlaying && PrefabUtility.IsPartOfPrefabInstance(triggerCollider))
+        {
+            PrefabUtility.RecordPrefabInstancePropertyModifications(triggerCollider);
+        }
+#endif
     }
 
     private bool TryGetVisibleBoundsInRootSpace(Transform scope, out Bounds visibleBounds)

@@ -16,6 +16,7 @@ public sealed class VariableWidthFence : MonoBehaviour
     private const string BodyChildName = "FullFence";
     private const string LegacyBodyChildName = "Visual";
     private const string RightEdgeChildName = "RightEdge";
+    private const string PreviewChildSuffix = "_Preview";
     private const string FullSpriteName = "Fence_Full";
     private const string RightEdgeSpriteName = "Fence_Long_RightEdge";
     private const int MinWidthUnits = 2;
@@ -49,6 +50,16 @@ public sealed class VariableWidthFence : MonoBehaviour
 
     [System.NonSerialized] private Sprite generatedBodySprite;
     [System.NonSerialized] private Sprite generatedRightEdgeSprite;
+    // Edit-mode preview: the real renderers keep the authored data (writing a runtime Sprite into
+    // their serialized m_Sprite leaves an empty override in the scene/prefab). The cropped visuals
+    // are shown by these non-persistent preview renderers instead, so opening a scene stays clean.
+    [System.NonSerialized] private SpriteRenderer previewBodyRenderer;
+    [System.NonSerialized] private SpriteRenderer previewRightEdgeRenderer;
+    // Preview-only dimension overrides (used by VariableWidthWideFence for its tail): the preview
+    // may render at a different width/height than the component's serialized values without
+    // touching them, because edit-mode lifecycle callbacks must not modify authoring data.
+    [System.NonSerialized] private int previewWidthUnits = -1;
+    [System.NonSerialized] private int previewHeightUnits = -1;
 
     public int WidthUnits
     {
@@ -101,6 +112,7 @@ public sealed class VariableWidthFence : MonoBehaviour
     private void OnDisable()
     {
         DestroyGeneratedSprites();
+        DestroyEditModePreview();
     }
 
     private void OnValidate()
@@ -118,6 +130,30 @@ public sealed class VariableWidthFence : MonoBehaviour
     [ContextMenu("Rebuild Fence")]
     public void Rebuild()
     {
+        if (Application.isPlaying)
+        {
+            RebuildRuntime();
+            return;
+        }
+
+#if UNITY_EDITOR
+        if (EditorUtility.IsPersistent(this))
+        {
+            // Prefab assets are never rebuilt: the authoring preview targets scene objects, and
+            // VariableWidthWideFence has always had the same guard.
+            return;
+        }
+
+        // Edit mode: never write a runtime Sprite into the real renderers (that is what left empty
+        // m_Sprite overrides in scenes). Refresh the non-persistent preview instead; when the caller
+        // is an explicit authoring action, the collider is allowed to follow the new width.
+        RefreshEditModePreview(updateCollider: autoUpdateColliderWidth);
+#endif
+    }
+
+    private void RebuildRuntime()
+    {
+        DestroyEditModePreview();
         EnsureReferences();
         TryAssignDefaultSprites();
 
@@ -135,7 +171,7 @@ public sealed class VariableWidthFence : MonoBehaviour
         var rightEdgeTransform = rightEdgeRenderer.transform;
 
         ApplySortingToVisuals();
-        SyncRightEdgeAppearance();
+        SyncRightEdgeAppearance(bodyRenderer, rightEdgeRenderer);
         DestroyGeneratedSprites();
 
         var pixelsPerUnit = fullSprite.pixelsPerUnit;
@@ -151,17 +187,7 @@ public sealed class VariableWidthFence : MonoBehaviour
         bodyRenderer.sprite = generatedBodySprite;
 
         var shouldShowRightEdge = widthUnits <= HighestRightEdgeWidthUnits;
-        rightEdgeTransform.localRotation = bodyTransform.localRotation;
-        rightEdgeTransform.localScale = bodyTransform.localScale;
-        if (autoPlaceRightEdge && shouldShowRightEdge)
-        {
-            var interpolation = (widthUnits - RightEdgeInterpolationMinWidthUnits)
-                / (float)(HighestRightEdgeWidthUnits - RightEdgeInterpolationMinWidthUnits);
-            rightEdgeTransform.localPosition = Vector3.LerpUnclamped(
-                width6RightEdgePosition,
-                width12RightEdgePosition,
-                interpolation);
-        }
+        ApplyRightEdgePlacement(rightEdgeTransform, bodyTransform, shouldShowRightEdge, widthUnits);
 
         generatedRightEdgeSprite = CreateRightEdgeSprite(GetCroppedHeightPixels(rightEdgeSprite));
         rightEdgeRenderer.sprite = generatedRightEdgeSprite;
@@ -175,18 +201,267 @@ public sealed class VariableWidthFence : MonoBehaviour
         UpdateColliderFromVisualBounds();
     }
 
-    private float GetBodyWidthPixels()
+    /// <summary>
+    /// Edit-mode visual refresh. The cropped sprites go to non-persistent preview renderers so the
+    /// real (serialized) renderers keep their authored values: opening a scene therefore neither
+    /// dirties it nor leaves empty sprite overrides behind.
+    ///
+    /// This is driven from the editor assembly (scene opened / inspector change), never from
+    /// Awake/OnEnable/OnValidate: ProceduralEnvironmentLifecycleTests asserts that these generators
+    /// do not rebuild from lifecycle callbacks.
+    /// </summary>
+    private void RefreshEditModePreview(bool updateCollider, bool allowCreateHierarchy = true)
     {
-        var widthDelta = MaxWidthUnits - widthUnits;
+        if (allowCreateHierarchy)
+        {
+            // Explicit authoring action: fixing up missing references is allowed (and marked dirty
+            // by TryAssignDefaultSprites), because the author asked for the rebuild.
+            EnsureReferences();
+            TryAssignDefaultSprites();
+        }
+        else
+        {
+            // Automatic path (OnEnable): resolve existing children only. Creating objects or
+            // assigning the sprite fields here would write into the scene just by opening it.
+            ResolveReferencesReadOnly();
+        }
+
+        if (bodyRenderer == null || rightEdgeRenderer == null || fullSprite == null || rightEdgeSprite == null ||
+            fullSprite.texture == null || rightEdgeSprite.texture == null || fullSprite.pixelsPerUnit <= 0f)
+        {
+            DestroyGeneratedSprites();
+            DestroyEditModePreview();
+            return;
+        }
+
+        var bodyPreview = EnsurePreviewRenderer(ref previewBodyRenderer, bodyRenderer, BodyChildName);
+        var rightEdgePreview = EnsurePreviewRenderer(ref previewRightEdgeRenderer, rightEdgeRenderer, RightEdgeChildName);
+
+        var effectiveWidthUnits = previewWidthUnits > 0 ? previewWidthUnits : widthUnits;
+        var effectiveHeightUnits = previewHeightUnits > 0 ? previewHeightUnits : heightUnits;
+
+        ApplySorting(bodyPreview);
+        ApplySorting(rightEdgePreview);
+        CopyRendererAppearance(bodyRenderer, bodyPreview);
+        SyncRightEdgeAppearance(bodyRenderer, rightEdgePreview);
+
+        DestroyGeneratedSprites();
+        generatedBodySprite = CreateBodySprite(
+            GetBodyWidthPixels(effectiveWidthUnits),
+            GetCroppedHeightPixels(fullSprite, effectiveHeightUnits));
+        generatedRightEdgeSprite = CreateRightEdgeSprite(GetCroppedHeightPixels(rightEdgeSprite, effectiveHeightUnits));
+        bodyPreview.sprite = generatedBodySprite;
+        rightEdgePreview.sprite = generatedRightEdgeSprite;
+
+        var bodyTransform = bodyRenderer.transform;
+        var shouldShowRightEdge = effectiveWidthUnits <= HighestRightEdgeWidthUnits;
+        CopyRendererTransform(bodyTransform, bodyPreview.transform);
+        CopyRendererTransform(bodyTransform, rightEdgePreview.transform);
+        // Position is authored unless the edge is actually placed: a fence with autoPlaceRightEdge
+        // disabled would otherwise show its edge where the runtime does not.
+        rightEdgePreview.transform.localPosition = rightEdgeRenderer.transform.localPosition;
+        ApplyRightEdgePlacement(rightEdgePreview.transform, bodyTransform, shouldShowRightEdge, effectiveWidthUnits);
+
+        bodyPreview.enabled = bodyRenderer.enabled;
+        rightEdgePreview.enabled = bodyRenderer.enabled && shouldShowRightEdge;
+
+        if (updateCollider)
+        {
+            // The visible bounds are computed from the renderers under the visual root, which in
+            // edit mode are exactly these previews.
+            UpdateColliderFromVisualBounds();
+        }
+    }
+
+    /// <summary>Read-only sibling of <see cref="EnsureReferences"/>: never creates or reassigns anything.</summary>
+    private void ResolveReferencesReadOnly()
+    {
+        if (visualRoot == null)
+        {
+            visualRoot = transform.Find(VisualRootChildName);
+        }
+
+        if (bodyRenderer == null && visualRoot != null)
+        {
+            var bodyTransform = visualRoot.Find(BodyChildName);
+            if (bodyTransform == null)
+            {
+                bodyTransform = visualRoot.Find(LegacyBodyChildName);
+            }
+
+            if (bodyTransform != null)
+            {
+                bodyRenderer = bodyTransform.GetComponent<SpriteRenderer>();
+            }
+        }
+
+        if (rightEdgeRenderer == null && visualRoot != null)
+        {
+            var rightEdgeTransform = visualRoot.Find(RightEdgeChildName);
+            if (rightEdgeTransform != null)
+            {
+                rightEdgeRenderer = rightEdgeTransform.GetComponent<SpriteRenderer>();
+            }
+        }
+
+        if (triggerCollider == null)
+        {
+            triggerCollider = GetComponent<BoxCollider2D>();
+        }
+    }
+
+    private SpriteRenderer EnsurePreviewRenderer(ref SpriteRenderer cached, SpriteRenderer source, string childName)
+    {
+        var parent = visualRoot != null ? visualRoot : transform;
+        var previewName = childName + PreviewChildSuffix;
+        if (cached == null)
+        {
+            var previewTransform = parent != null ? parent.Find(previewName) : null;
+            if (previewTransform == null)
+            {
+                previewTransform = new GameObject(previewName).transform;
+                previewTransform.SetParent(parent, false);
+            }
+
+            cached = previewTransform.GetComponent<SpriteRenderer>();
+            if (cached == null)
+            {
+                cached = previewTransform.gameObject.AddComponent<SpriteRenderer>();
+            }
+        }
+
+        cached.gameObject.hideFlags = HideFlags.DontSaveInEditor;
+        if (source != null)
+        {
+            cached.spriteSortPoint = source.spriteSortPoint;
+            cached.transform.SetSiblingIndex(source.transform.GetSiblingIndex() + 1);
+        }
+
+        return cached;
+    }
+
+    private static void CopyRendererAppearance(SpriteRenderer source, SpriteRenderer target)
+    {
+        if (source == null || target == null)
+        {
+            return;
+        }
+
+        target.color = source.color;
+        target.flipX = source.flipX;
+        target.flipY = source.flipY;
+        target.maskInteraction = source.maskInteraction;
+        target.drawMode = source.drawMode;
+        target.spriteSortPoint = source.spriteSortPoint;
+        target.sharedMaterials = source.sharedMaterials;
+    }
+
+    private static void CopyRendererTransform(Transform source, Transform target)
+    {
+        if (source == null || target == null)
+        {
+            return;
+        }
+
+        target.localPosition = source.localPosition;
+        target.localRotation = source.localRotation;
+        target.localScale = source.localScale;
+    }
+
+    private void DestroyEditModePreview()
+    {
+        previewBodyRenderer = DestroyPreviewObject(previewBodyRenderer, BodyChildName + PreviewChildSuffix);
+        previewRightEdgeRenderer = DestroyPreviewObject(previewRightEdgeRenderer, RightEdgeChildName + PreviewChildSuffix);
+    }
+
+    private SpriteRenderer DestroyPreviewObject(SpriteRenderer cached, string previewName)
+    {
+        var parent = visualRoot != null ? visualRoot : transform;
+        if (cached != null)
+        {
+            DestroyObjectSafe(cached.gameObject);
+        }
+
+        var existing = parent != null ? parent.Find(previewName) : null;
+        if (existing != null && (cached == null || existing.gameObject != cached.gameObject))
+        {
+            DestroyObjectSafe(existing.gameObject);
+        }
+
+        return null;
+    }
+
+    private void DestroyObjectSafe(GameObject target)
+    {
+        if (target == null)
+        {
+            return;
+        }
+
+        if (Application.isPlaying)
+        {
+            Destroy(target);
+        }
+        else
+        {
+            DestroyImmediate(target);
+        }
+    }
+
+    /// <summary>Editor-only entry point used by the fence authoring-preview refresh and by the wide fence's tail.</summary>
+    public void RefreshAuthoringPreview() => RefreshAuthoringPreview(widthUnits, heightUnits);
+
+    /// <summary>
+    /// Editor-only: rebuild the non-persistent preview at the given dimensions without touching any
+    /// serialized value, so a clean scene/prefab keeps its data and dirty state.
+    /// </summary>
+    public void RefreshAuthoringPreview(int previewWidth, int previewHeight)
+    {
+        if (Application.isPlaying)
+        {
+            return;
+        }
+
+        previewWidthUnits = Mathf.Clamp(previewWidth, MinWidthUnits, MaxWidthUnits);
+        previewHeightUnits = Mathf.Clamp(previewHeight, MinHeightUnits, MaxHeightUnits);
+        RefreshEditModePreview(updateCollider: false, allowCreateHierarchy: false);
+    }
+
+    /// <summary>Editor-only: shift the preview visuals without moving the real (serialized) root.</summary>
+    public void OffsetAuthoringPreviewWorld(Vector3 worldDelta)
+    {
+        if (Application.isPlaying || worldDelta == Vector3.zero)
+        {
+            return;
+        }
+
+        if (previewBodyRenderer != null)
+        {
+            previewBodyRenderer.transform.position += worldDelta;
+        }
+
+        if (previewRightEdgeRenderer != null)
+        {
+            previewRightEdgeRenderer.transform.position += worldDelta;
+        }
+    }
+
+    private float GetBodyWidthPixels() => GetBodyWidthPixels(widthUnits);
+
+    private float GetBodyWidthPixels(int effectiveWidthUnits)
+    {
+        var widthDelta = MaxWidthUnits - effectiveWidthUnits;
         var cropWidthPixels = (float)(widthDelta * cropWidthPerUnitPixels + fixedCropBorderWidth);
         var maxCropWidthPixels = Mathf.Max(0f, fullSprite.rect.width - minBodyWidthPixels);
         cropWidthPixels = Mathf.Clamp(cropWidthPixels, 0f, maxCropWidthPixels);
         return Mathf.Max(1f, fullSprite.rect.width - cropWidthPixels);
     }
 
-    private float GetCroppedHeightPixels(Sprite sourceSprite)
+    private float GetCroppedHeightPixels(Sprite sourceSprite) => GetCroppedHeightPixels(sourceSprite, heightUnits);
+
+    private float GetCroppedHeightPixels(Sprite sourceSprite, int effectiveHeightUnits)
     {
-        var cropHeightPixels = (MaxHeightUnits - heightUnits) * heightUnitWorldSize * sourceSprite.pixelsPerUnit;
+        var cropHeightPixels = (MaxHeightUnits - effectiveHeightUnits) * heightUnitWorldSize * sourceSprite.pixelsPerUnit;
         var maxCropHeightPixels = Mathf.Max(0f, sourceSprite.rect.height - minBodyHeightPixels);
         cropHeightPixels = Mathf.Clamp(cropHeightPixels, 0f, maxCropHeightPixels);
         return Mathf.Max(1f, sourceSprite.rect.height - cropHeightPixels);
@@ -355,20 +630,41 @@ public sealed class VariableWidthFence : MonoBehaviour
         ApplySorting(rightEdgeRenderer);
     }
 
-    private void SyncRightEdgeAppearance()
+    private void SyncRightEdgeAppearance(SpriteRenderer source, SpriteRenderer target)
     {
-        if (bodyRenderer == null || rightEdgeRenderer == null)
+        if (source == null || target == null)
         {
             return;
         }
 
-        rightEdgeRenderer.color = bodyRenderer.color;
-        rightEdgeRenderer.flipX = bodyRenderer.flipX;
-        rightEdgeRenderer.flipY = bodyRenderer.flipY;
-        rightEdgeRenderer.maskInteraction = bodyRenderer.maskInteraction;
-        rightEdgeRenderer.drawMode = SpriteDrawMode.Simple;
-        rightEdgeRenderer.spriteSortPoint = bodyRenderer.spriteSortPoint;
-        rightEdgeRenderer.sharedMaterials = bodyRenderer.sharedMaterials;
+        target.color = source.color;
+        target.flipX = source.flipX;
+        target.flipY = source.flipY;
+        target.maskInteraction = source.maskInteraction;
+        target.drawMode = SpriteDrawMode.Simple;
+        target.spriteSortPoint = source.spriteSortPoint;
+        target.sharedMaterials = source.sharedMaterials;
+    }
+
+    /// <summary>
+    /// Shared right-edge placement used by both the runtime rebuild and the edit-mode preview, so
+    /// the two can never drift apart.
+    /// </summary>
+    private void ApplyRightEdgePlacement(Transform rightEdgeTransform, Transform bodyTransform, bool shouldShowRightEdge, int effectiveWidthUnits)
+    {
+        rightEdgeTransform.localRotation = bodyTransform.localRotation;
+        rightEdgeTransform.localScale = bodyTransform.localScale;
+        if (!autoPlaceRightEdge || !shouldShowRightEdge)
+        {
+            return;
+        }
+
+        var interpolation = (effectiveWidthUnits - RightEdgeInterpolationMinWidthUnits)
+            / (float)(HighestRightEdgeWidthUnits - RightEdgeInterpolationMinWidthUnits);
+        rightEdgeTransform.localPosition = Vector3.LerpUnclamped(
+            width6RightEdgePosition,
+            width12RightEdgePosition,
+            interpolation);
     }
 
     private void ApplySorting(SpriteRenderer renderer)
@@ -421,12 +717,29 @@ public sealed class VariableWidthFence : MonoBehaviour
         var colliderSize = triggerCollider.size;
         colliderSize.x = Mathf.Max(0.01f, visibleBounds.size.x);
         colliderSize.y = Mathf.Max(0.01f, climbZoneMaxY - visualMinY);
-        triggerCollider.size = colliderSize;
+        // Guarded writes: assigning an identical value would still push a no-op change into the
+        // scene/prefab, and the edit-mode preview calls this when the author changes the width.
+        if (triggerCollider.size != colliderSize)
+        {
+            triggerCollider.size = colliderSize;
+        }
 
         var colliderOffset = triggerCollider.offset;
         colliderOffset.x = visibleBounds.center.x;
         colliderOffset.y = (visualMinY + climbZoneMaxY) * 0.5f;
-        triggerCollider.offset = colliderOffset;
+        if (triggerCollider.offset != colliderOffset)
+        {
+            triggerCollider.offset = colliderOffset;
+        }
+
+#if UNITY_EDITOR
+        if (!Application.isPlaying && PrefabUtility.IsPartOfPrefabInstance(triggerCollider))
+        {
+            // Code-driven writes are not turned into prefab overrides automatically, so an
+            // authoring rebuild would silently lose the collider change on the next scene load.
+            PrefabUtility.RecordPrefabInstancePropertyModifications(triggerCollider);
+        }
+#endif
     }
 
     private bool TryGetVisibleBoundsInRootSpace(out Bounds visibleBounds)
