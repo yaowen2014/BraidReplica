@@ -37,7 +37,9 @@ public static class KC063PCMStreamMixerRewindBuilder
             CreateCamera();
             var rewindManager = new GameObject("TimeRewindManager").AddComponent<TimeRewindManager>();
             var rewindSettings = new SerializedObject(rewindManager);
-            rewindSettings.FindProperty("rewindDurationSeconds").floatValue = 30f;
+            // Small memory budget so the knowledge check still demonstrates history reclaim
+            // (the old 30 second rewind window is gone; capacity is now memory-driven).
+            rewindSettings.FindProperty("rewindMemoryBudgetMiB").floatValue = 2f;
             rewindSettings.ApplyModifiedPropertiesWithoutUndo();
             var mixerObject = new GameObject("PCM Stream Mixer", typeof(AudioSource), typeof(PcmStreamMixerRewindController));
             var mixer = mixerObject.GetComponent<PcmStreamMixerRewindController>();

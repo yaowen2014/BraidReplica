@@ -19,18 +19,29 @@ public sealed class RewindGlobalTimeline
         // Keep the raw events for diagnostics, but never reconstruct existence
         // by replaying the event stream at every target-frame restore.
         public readonly Dictionary<long, List<RewindEntityExistenceInterval>> ExistenceIntervalsByEntity = new();
+        /// <summary>Payload bytes retained by this segment (baselines plus differences).</summary>
+        public long PayloadBytes;
     }
 
     private sealed class FrameDifference
     {
         public readonly Dictionary<long, RewindEntityDifference> EntityDifferences = new();
+        /// <summary>Payload bytes stored by this frame's differences (see RetainedPayloadBytes).</summary>
+        public long PayloadBytes;
     }
 
     private readonly List<Segment> segments = new();
+    private long retainedPayloadBytes;
 
     public int SegmentCount => segments.Count;
     public long OldestFrameId => segments.Count > 0 ? segments[0].KeyframeFrameId : -1;
     public long NewestKeyframeFrameId => segments.Count > 0 ? segments[segments.Count - 1].KeyframeFrameId : -1;
+    /// <summary>
+    /// Payload bytes currently retained (keyframe baselines plus per-frame differences).
+    /// Only channel payloads are counted; object headers and list overhead are not, so the
+    /// managed heap footprint is roughly 1.5–2× this value.
+    /// </summary>
+    public long RetainedPayloadBytes => retainedPayloadBytes;
 
     public void CaptureKeyframe(long frameId, IEnumerable<RewindEntitySnapshot> entities)
     {
@@ -58,11 +69,14 @@ public sealed class RewindGlobalTimeline
                 {
                     throw new InvalidOperationException($"EntityId {entity.EntityId} appears more than once in keyframe {frameId}.");
                 }
+
+                segment.PayloadBytes += MeasureChannels(entity.Channels);
             }
         }
 
         RebuildExistenceIntervals(segment);
         segments.Add(segment);
+        retainedPayloadBytes += segment.PayloadBytes;
     }
 
     /// <summary>
@@ -120,7 +134,21 @@ public sealed class RewindGlobalTimeline
                     throw new InvalidOperationException($"EntityId {difference.EntityId} has no baseline in this keyframe segment.");
                 }
 
+                if (frameDifference.EntityDifferences.TryGetValue(difference.EntityId, out var replacedDifference))
+                {
+                    // Re-capturing the same entity in the same frame replaces the record; keep the
+                    // byte accounting balanced instead of counting both copies.
+                    var replacedBytes = MeasureChannels(replacedDifference.Channels);
+                    frameDifference.PayloadBytes -= replacedBytes;
+                    segment.PayloadBytes -= replacedBytes;
+                    retainedPayloadBytes -= replacedBytes;
+                }
+
                 frameDifference.EntityDifferences[difference.EntityId] = difference.Clone();
+                var differenceBytes = MeasureChannels(difference.Channels);
+                frameDifference.PayloadBytes += differenceBytes;
+                segment.PayloadBytes += differenceBytes;
+                retainedPayloadBytes += differenceBytes;
             }
         }
 
@@ -249,6 +277,7 @@ public sealed class RewindGlobalTimeline
             var segment = segments[segmentIndex];
             if (segment.KeyframeFrameId > frameId)
             {
+                retainedPayloadBytes -= segment.PayloadBytes;
                 segments.RemoveAt(segmentIndex);
                 continue;
             }
@@ -264,6 +293,12 @@ public sealed class RewindGlobalTimeline
 
             for (var i = 0; i < framesToRemove.Count; i++)
             {
+                if (segment.DifferencesByFrame.TryGetValue(framesToRemove[i], out var removedFrame))
+                {
+                    segment.PayloadBytes -= removedFrame.PayloadBytes;
+                    retainedPayloadBytes -= removedFrame.PayloadBytes;
+                }
+
                 segment.DifferencesByFrame.Remove(framesToRemove[i]);
             }
 
@@ -281,10 +316,43 @@ public sealed class RewindGlobalTimeline
     {
         while (segments.Count > 1 && segments[1].KeyframeFrameId <= earliestFrameId)
         {
+            retainedPayloadBytes -= segments[0].PayloadBytes;
             segments.RemoveAt(0);
         }
 
         return OldestFrameId;
+    }
+
+    /// <summary>
+    /// Drops the oldest segments until the retained payload fits <paramref name="targetBytes"/>,
+    /// keeping at least one segment so rewind still has a usable window. Returns the new oldest
+    /// frame id so the caller can keep its own frame list in sync.
+    /// </summary>
+    public long TrimToBytes(long targetBytes)
+    {
+        while (segments.Count > 1 && retainedPayloadBytes > targetBytes)
+        {
+            retainedPayloadBytes -= segments[0].PayloadBytes;
+            segments.RemoveAt(0);
+        }
+
+        return OldestFrameId;
+    }
+
+    private static long MeasureChannels(IReadOnlyList<RewindChannelState> channels)
+    {
+        if (channels == null)
+        {
+            return 0L;
+        }
+
+        long total = 0L;
+        for (var i = 0; i < channels.Count; i++)
+        {
+            total += channels[i]?.Payload?.LongLength ?? 0L;
+        }
+
+        return total;
     }
 
     private Segment GetActiveSegment()

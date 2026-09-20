@@ -16,6 +16,8 @@ public sealed class RewindHistoryStore
         public readonly long RestoreCount;
         public readonly double TotalRestoreMilliseconds;
         public readonly double MaxRestoreMilliseconds;
+        /// <summary>Channel payload bytes currently retained (see RewindGlobalTimeline.RetainedPayloadBytes).</summary>
+        public readonly long RetainedPayloadBytes;
 
         internal Statistics(RewindHistoryStore store)
         {
@@ -26,6 +28,7 @@ public sealed class RewindHistoryStore
             RestoreCount = store.restoreCount;
             TotalRestoreMilliseconds = store.totalRestoreMilliseconds;
             MaxRestoreMilliseconds = store.maxRestoreMilliseconds;
+            RetainedPayloadBytes = store.globalTimeline.RetainedPayloadBytes;
         }
     }
 

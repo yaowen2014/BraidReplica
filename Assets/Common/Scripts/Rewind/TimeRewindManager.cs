@@ -52,7 +52,12 @@ public sealed class TimeRewindManager : MonoBehaviour
         8
     };
 
-    [SerializeField, Min(1f)] private float rewindDurationSeconds = 10f;
+    [SerializeField, Min(0f), Tooltip("Rewind history budget in MiB. History is reclaimed oldest-first once the retained channel payload exceeds it (0 = no limit).")]
+    private float rewindMemoryBudgetMiB = 128f;
+    [SerializeField, Min(0.5f), Tooltip("How long the in-game notice stays visible after history starts being reclaimed.")]
+    private float memoryLimitNoticeSeconds = 6f;
+    [SerializeField, TextArea, Tooltip("Player-facing notice shown once per level when rewind memory reaches the budget.")]
+    private string memoryLimitNoticeMessage = "回溯内存已达上限，最旧的历史开始被丢弃。\n建议退出本关重新进入，即可恢复从关卡开头起的完整回溯。";
     [SerializeField] private Key rewindKey = Key.LeftShift;
     [SerializeField] private Key alternateRewindKey = Key.RightShift;
     [SerializeField, Min(0.01f)] private float overlayFadeInDuration = 0.2f;
@@ -94,6 +99,12 @@ public sealed class TimeRewindManager : MonoBehaviour
     private CanvasGroup overlayCanvasGroup;
     private Image overlayImage;
     private Text overlayText;
+    private CanvasGroup memoryNoticeGroup;
+    private Text memoryNoticeText;
+    private float memoryNoticeRemainingSeconds;
+    private bool memoryLimitNoticeShown;
+    private int reclaimedFrameCount;
+    private long lastReclaimedPayloadBytes;
     private bool isRewinding;
     private bool isDeathFreezeActive;
     private bool isPlayerStationaryDuringRewind;
@@ -117,7 +128,16 @@ public sealed class TimeRewindManager : MonoBehaviour
     public float RewindOverlayIntensity => rewindOverlayIntensity;
     public float RewindVisualIntensity => rewindDistortionIntensity;
     public bool IsPlayerStationaryDuringRewind => isRewinding && isPlayerStationaryDuringRewind;
-    public int BufferCapacity => Mathf.Max(1, Mathf.CeilToInt(rewindDurationSeconds / Time.fixedDeltaTime));
+    /// <summary>Rewind history budget in bytes (0 = unlimited; history is reclaimed oldest-first past it).</summary>
+    public long RewindMemoryBudgetBytes => (long)(Mathf.Max(0f, rewindMemoryBudgetMiB) * 1024d * 1024d);
+    /// <summary>Channel payload bytes currently retained by the rewind history.</summary>
+    public long RetainedPayloadBytes => historyStore.GlobalTimeline.RetainedPayloadBytes;
+    /// <summary>Frames dropped so far because the history exceeded the memory budget.</summary>
+    public int ReclaimedFrameCount => reclaimedFrameCount;
+    /// <summary>Retained payload bytes at the moment of the most recent reclaim.</summary>
+    public long LastReclaimedPayloadBytes => lastReclaimedPayloadBytes;
+    /// <summary>True once the in-game memory notice has been shown for this level.</summary>
+    public bool MemoryLimitNoticeShown => memoryLimitNoticeShown;
     public int KeyframeIntervalFrames => Mathf.Max(1, keyframeIntervalFrames);
     public RewindHistoryStore HistoryStore => historyStore;
     public RewindEntityRegistry EntityRegistry => entityRegistry;
@@ -252,6 +272,19 @@ public sealed class TimeRewindManager : MonoBehaviour
 
         UpdateRewindVisualState();
         UpdateOverlayVisuals();
+        UpdateMemoryNotice();
+    }
+
+    private void OnValidate()
+    {
+        rewindMemoryBudgetMiB = Mathf.Max(0f, rewindMemoryBudgetMiB);
+        memoryLimitNoticeSeconds = Mathf.Max(0.5f, memoryLimitNoticeSeconds);
+        if (rewindMemoryBudgetMiB <= 0f)
+        {
+            Debug.LogWarning(
+                $"[TimeRewind] {name}: rewindMemoryBudgetMiB = 0，回溯历史没有上限，会一直增长直到内存耗尽。",
+                this);
+        }
     }
 
     public void SetRewinding(bool shouldRewind)
@@ -340,14 +373,72 @@ public sealed class TimeRewindManager : MonoBehaviour
         CaptureGlobalStateFrame(frameId);
 
         timelineFrameIds.Add(frameId);
-        while (timelineFrameIds.Count > BufferCapacity)
-        {
-            timelineFrameIds.RemoveAt(0);
-            historyStore.PruneBefore(timelineFrameIds[0]);
-            globalKeyframeFrameId = historyStore.GlobalTimeline.NewestKeyframeFrameId;
-        }
+        TrimHistoryToMemoryBudget();
 
         currentTimelineFrameIndex = timelineFrameIds.Count - 1;
+    }
+
+    /// <summary>
+    /// Reclaims the oldest keyframe segments while the retained payload exceeds the memory budget
+    /// (batch down to 90% of the budget so the move cost is amortised), then keeps the frame list
+    /// and the history store in sync. At least <see cref="KeyframeIntervalFrames"/> × 2 frames are
+    /// always retained so rewind keeps working.
+    /// </summary>
+    private void TrimHistoryToMemoryBudget()
+    {
+        var budgetBytes = RewindMemoryBudgetBytes;
+        if (budgetBytes <= 0L)
+        {
+            return;
+        }
+
+        var timeline = historyStore.GlobalTimeline;
+        if (timeline.RetainedPayloadBytes <= budgetBytes)
+        {
+            return;
+        }
+
+        var minimumRetainedFrames = Mathf.Max(2, KeyframeIntervalFrames * 2);
+        if (timelineFrameIds.Count <= minimumRetainedFrames)
+        {
+            return;
+        }
+
+        var targetBytes = (long)(budgetBytes * 0.9d);
+        var newOldestFrameId = timeline.TrimToBytes(targetBytes);
+        if (newOldestFrameId < 0L)
+        {
+            return;
+        }
+
+        var removeCount = timelineFrameIds.IndexOf(newOldestFrameId);
+        if (removeCount < 0)
+        {
+            // The retained list and the segment list disagree (should not happen): find the first
+            // retained frame id that the timeline still knows about instead of guessing.
+            for (var index = 0; index < timelineFrameIds.Count; index++)
+            {
+                if (timelineFrameIds[index] >= newOldestFrameId)
+                {
+                    removeCount = index;
+                    break;
+                }
+            }
+        }
+
+        removeCount = Mathf.Min(removeCount, timelineFrameIds.Count - minimumRetainedFrames);
+        if (removeCount <= 0)
+        {
+            return;
+        }
+
+        var oldestAfterTrim = timelineFrameIds[removeCount];
+        timelineFrameIds.RemoveRange(0, removeCount);
+        historyStore.PruneBefore(oldestAfterTrim);
+        globalKeyframeFrameId = timeline.NewestKeyframeFrameId;
+        reclaimedFrameCount += removeCount;
+        lastReclaimedPayloadBytes = timeline.RetainedPayloadBytes;
+        ShowMemoryLimitNoticeOnce();
     }
 
     private void RegisterSceneEntities()
@@ -1155,7 +1246,8 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     private void EnsureOverlayUI()
     {
-        if (overlayCanvasGroup != null && overlayImage != null && overlayText != null)
+        if (overlayCanvasGroup != null && overlayImage != null && overlayText != null &&
+            memoryNoticeGroup != null && memoryNoticeText != null)
         {
             return;
         }
@@ -1229,6 +1321,103 @@ public sealed class TimeRewindManager : MonoBehaviour
         overlayText.raycastTarget = false;
         overlayText.horizontalOverflow = HorizontalWrapMode.Overflow;
         overlayText.verticalOverflow = VerticalWrapMode.Overflow;
+
+        // Memory notice: its own CanvasGroup so it is visible independently of the rewind overlay
+        // (that one only fades in while the player holds the rewind key).
+        var noticeTransform = canvasObject.Find("MemoryLimitNotice");
+        if (noticeTransform == null)
+        {
+            noticeTransform = new GameObject("MemoryLimitNotice", typeof(RectTransform)).transform;
+            noticeTransform.SetParent(canvasObject, false);
+        }
+
+        var noticeRect = noticeTransform.GetComponent<RectTransform>();
+        noticeRect.anchorMin = new Vector2(0.5f, 1f);
+        noticeRect.anchorMax = new Vector2(0.5f, 1f);
+        noticeRect.pivot = new Vector2(0.5f, 1f);
+        noticeRect.anchoredPosition = new Vector2(0f, -72f);
+        noticeRect.sizeDelta = new Vector2(820f, 108f);
+
+        var noticeBackground = noticeTransform.GetComponent<Image>();
+        if (noticeBackground == null)
+        {
+            noticeBackground = noticeTransform.gameObject.AddComponent<Image>();
+        }
+
+        noticeBackground.color = new Color(0.05f, 0.05f, 0.08f, 0.82f);
+        noticeBackground.raycastTarget = false;
+
+        memoryNoticeGroup = noticeTransform.GetComponent<CanvasGroup>();
+        if (memoryNoticeGroup == null)
+        {
+            memoryNoticeGroup = noticeTransform.gameObject.AddComponent<CanvasGroup>();
+        }
+
+        memoryNoticeGroup.alpha = 0f;
+        memoryNoticeGroup.blocksRaycasts = false;
+        memoryNoticeGroup.interactable = false;
+
+        var noticeLabelTransform = noticeTransform.Find("Label");
+        if (noticeLabelTransform == null)
+        {
+            noticeLabelTransform = new GameObject("Label", typeof(RectTransform)).transform;
+            noticeLabelTransform.SetParent(noticeTransform, false);
+        }
+
+        StretchToFullScreen(noticeLabelTransform.GetComponent<RectTransform>());
+        memoryNoticeText = noticeLabelTransform.GetComponent<Text>();
+        if (memoryNoticeText == null)
+        {
+            memoryNoticeText = noticeLabelTransform.gameObject.AddComponent<Text>();
+        }
+
+        memoryNoticeText.font = LoadBuiltinFont();
+        memoryNoticeText.fontSize = 20;
+        memoryNoticeText.alignment = TextAnchor.MiddleCenter;
+        memoryNoticeText.color = new Color(1f, 0.86f, 0.6f, 1f);
+        memoryNoticeText.raycastTarget = false;
+        memoryNoticeText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        memoryNoticeText.verticalOverflow = VerticalWrapMode.Overflow;
+        memoryNoticeText.text = memoryLimitNoticeMessage;
+    }
+
+    /// <summary>Shows the player-facing memory notice once per level, plus one development warning.</summary>
+    private void ShowMemoryLimitNoticeOnce()
+    {
+        if (memoryLimitNoticeShown)
+        {
+            return;
+        }
+
+        memoryLimitNoticeShown = true;
+        memoryNoticeRemainingSeconds = Mathf.Max(0.5f, memoryLimitNoticeSeconds);
+        if (memoryNoticeText != null)
+        {
+            memoryNoticeText.text = memoryLimitNoticeMessage;
+        }
+
+        if (memoryNoticeGroup != null)
+        {
+            memoryNoticeGroup.alpha = 1f;
+        }
+
+        Debug.LogWarning(
+            $"[TimeRewind] 回溯历史达到内存预算 {rewindMemoryBudgetMiB:F1} MiB：" +
+            $"已回收最旧 {reclaimedFrameCount} 帧，当前保留 {lastReclaimedPayloadBytes / (1024f * 1024f):F1} MiB。" +
+            "建议退出并重进关卡以恢复完整历史。", this);
+    }
+
+    /// <summary>Fades the memory notice out; independent of the rewind overlay's own alpha.</summary>
+    private void UpdateMemoryNotice()
+    {
+        if (memoryNoticeRemainingSeconds <= 0f || memoryNoticeGroup == null)
+        {
+            return;
+        }
+
+        memoryNoticeRemainingSeconds -= Time.unscaledDeltaTime;
+        var fadeSeconds = Mathf.Max(0.25f, memoryLimitNoticeSeconds * 0.25f);
+        memoryNoticeGroup.alpha = Mathf.Clamp01(memoryNoticeRemainingSeconds / fadeSeconds);
     }
 
     private void UpdateOverlayVisuals()

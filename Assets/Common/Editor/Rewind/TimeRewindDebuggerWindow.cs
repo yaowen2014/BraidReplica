@@ -89,6 +89,16 @@ public sealed class TimeRewindDebuggerWindow : EditorWindow
 
         using (new EditorGUILayout.HorizontalScope())
         {
+            var budgetBytes = manager.RewindMemoryBudgetBytes;
+            var retainedMiB = manager.RetainedPayloadBytes / (1024f * 1024f);
+            var budgetText = budgetBytes <= 0L ? "unlimited" : $"{budgetBytes / (1024f * 1024f):F0} MiB";
+            EditorGUILayout.LabelField("Retained payload", $"{retainedMiB:F1} MiB");
+            EditorGUILayout.LabelField("Budget", budgetText);
+            EditorGUILayout.LabelField("Reclaimed frames", manager.ReclaimedFrameCount.ToString());
+        }
+
+        using (new EditorGUILayout.HorizontalScope())
+        {
             inspectedFrameId = EditorGUILayout.LongField("Inspect frame", inspectedFrameId >= 0
                 ? inspectedFrameId
                 : manager.CurrentTimelineFrameId);
