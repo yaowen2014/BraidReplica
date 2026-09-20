@@ -14,6 +14,20 @@ UserSettings/
 /临时需求.md
 /问题相关.log
 
+# Unity 自动生成：崩溃恢复场景，每次崩溃都会新增文件
+/Assets/_Recovery/
+/Assets/_Recovery.meta
+
+# Unity 自动生成：UI Toolkit 默认主题
+# UnityThemes/UnityDefaultRuntimeTheme.tss 被 Assets/Common/Resources/SystemMenu/SystemMenuPanelSettings.asset
+# 引用（themeUss 的 guid），必须继续入库；这里只忽略该目录下其余生成物
+/Assets/UI Toolkit/*
+!/Assets/UI Toolkit/UnityThemes/
+/Assets/UI Toolkit/UnityThemes/*
+!/Assets/UI Toolkit/UnityThemes/UnityDefaultRuntimeTheme.tss
+!/Assets/UI Toolkit/UnityThemes/UnityDefaultRuntimeTheme.tss.meta
+/Assets/UI Toolkit.meta
+
 # IDE / generated project files
 .vs/
 *.csproj
