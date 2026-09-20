@@ -13,8 +13,18 @@
 Builder 会将该场景加入 Build Settings，并复用：
 
 - `Assets/Common/Materials/Sprites/GoldenHighlightSpriteLit.mat`
-- `Assets/Images/Maps/World3/World3MapSprite.png` 中的 `World3MapSprite_60`
-- `Assets/Images/Star_Transparent.png`
+- `Assets/Images/Maps/World3/World3MapSprite.png` 中的 `World3MapSprite_60`（木质 Sprite）
+- `Assets/Images/Maps/World3/World3MapSprite.png` 中的 `World3MapSprite_66`（非木质 Sprite）
+
+> Builder 是整场景重建：任何在场景里的手动改动（换 Sprite、挪位置、加对象）都会在下一次重建时被覆盖。需要长期保留的改动要写进 `Editor/KC053GoldenHighlightMaterialLabBuilder.cs`，场景只是它的产物。
+
+## 场景分区
+
+1. 上方三列（Original / Primary Preview / Shared Material）：由运行时面板驱动，用于逐项调参。
+2. 中部 `Non-wood transparent Sprite`：非木质 Sprite 的通用性检查。
+3. 下方 `Production Component & Sprite Mask Cases`：两个静态用例，不参与运行时面板。
+   1. `55%` 与 `100% + Emission`：直接使用生产组件 `GoldenHighlightSpriteRenderer` 的两个预设（`0.55 / 0.05` 与 `1 / 1.6`），可在 Inspector 里对照组件字段，也是原 Validation 场景固定样例的延续。
+   2. `Mask Clipping`：`MaskCase_SpriteMask` 是 `SpriteMask`（非木质 Sprite 轮廓、`alphaCutoff 0.2`、`frontSortingOrder 21`），`MaskCase_HighlightedWood` 是 `maskInteraction = VisibleInsideMask` 的高亮木纹，木纹只在遮罩轮廓内可见。
 
 ## 操作方式
 
@@ -34,3 +44,5 @@ Builder 会将该场景加入 Build Settings，并复用：
 - 关闭 Bloom 并保持 Emission，确认本体仍然发亮；再开启 Bloom，观察外扩泛光。
 - 调低 Alpha Multiplier，观察棋盘背景中的透明度变化。
 - 对比中间和右侧木板，确认共享材质不意味着所有对象必须拥有同一组参数。
+- 对照下方 `55%` 与 `100% + Emission`，确认生产组件 `GoldenHighlightSpriteRenderer` 的预设与运行时面板调出的效果一致。
+- 观察 `Mask Clipping`，确认高亮材质在 `SpriteMask` 下按遮罩轮廓裁剪；把 `maskInteraction` 改回 `None` 或把遮罩挪开，木纹应恢复完整显示。
