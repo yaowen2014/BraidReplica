@@ -111,6 +111,18 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
     [SerializeField] private Sprite horizontalBottomMiddleSprite;
     [SerializeField] private Sprite horizontalBottomRightSprite;
 
+    [Header("Horizontal Metal Strip")]
+    [SerializeField, Min(0f)] private float horizontalMetalStripTopOverlap = 0.05f;
+    [SerializeField, Min(0f)] private float horizontalMetalStripBottomOverlap = 0.05f;
+    [Tooltip("条带左端相对两行渲染包围盒并集收进的世界单位；默认值按当前美术标定。")]
+    [SerializeField, Min(0f)] private float horizontalMetalStripLeftInset = 0.0398f;
+    [Tooltip("条带右端相对两行渲染包围盒并集收进的世界单位；默认值按当前美术标定。")]
+    [SerializeField, Min(0f)] private float horizontalMetalStripRightInset = 0.0646f;
+    [Tooltip("顶行不透明美术下沿相对行中心的偏移；由 Rebuild Visuals 按贴图 alpha 自动测量，换美术后可手动修正。")]
+    [SerializeField] private float horizontalTopRowArtBottomOffset = -0.13f;
+    [Tooltip("底行不透明美术上沿相对行中心的偏移；由 Rebuild Visuals 按贴图 alpha 自动测量，换美术后可手动修正。")]
+    [SerializeField] private float horizontalBottomRowArtTopOffset = 0.07f;
+
     [Header("Vertical Visuals")]
     [SerializeField] private VerticalHeightPreset verticalHeightPreset = VerticalHeightPreset.Normal;
     [SerializeField, Min(0.01f)] private float verticalMiddleWidth = 0.76f;
@@ -526,7 +538,7 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         var targetMiddleWidth = GetResolvedHorizontalMiddleWidth();
         var sharedMiddleCount = GetSharedMiddleSegmentCount(targetMiddleWidth);
 
-        BuildHorizontalRow(
+        var topRow = BuildHorizontalRow(
             "TopRow",
             horizontalTopRowY,
             horizontalTopLeftSprite,
@@ -534,7 +546,7 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
             horizontalTopRightSprite,
             sharedMiddleCount,
             targetMiddleWidth);
-        BuildHorizontalRow(
+        var bottomRow = BuildHorizontalRow(
             "BottomRow",
             horizontalBottomRowY,
             horizontalBottomLeftSprite,
@@ -543,8 +555,192 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
             sharedMiddleCount,
             targetMiddleWidth);
 
+        // The collider follows the two rows only: the metal strip is created afterwards so it can
+        // never widen the gameplay bounds.
         UpdateHorizontalColliderFromVisualBounds();
+
+        MeasureHorizontalRowArtOffsets();
+        // Row span is taken from the rows that were just built: at runtime the previous visuals are
+        // still alive until the deferred Destroy runs, so a scene-wide bounds query would return the
+        // pre-rebuild width.
+        if (TryGetRowSpanX(topRow, bottomRow, out var minX, out var maxX))
+        {
+            CreateHorizontalMetalStrip(minX, maxX);
+        }
     }
+
+    private bool TryGetRowSpanX(Transform topRow, Transform bottomRow, out float minX, out float maxX)
+    {
+        minX = float.PositiveInfinity;
+        maxX = float.NegativeInfinity;
+        if (!TryEncapsulateRowX(topRow, ref minX, ref maxX) ||
+            !TryEncapsulateRowX(bottomRow, ref minX, ref maxX))
+        {
+            minX = 0f;
+            maxX = 0f;
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool TryEncapsulateRowX(Transform row, ref float minX, ref float maxX)
+    {
+        if (row == null || horizontalVisualRoot == null)
+        {
+            return false;
+        }
+
+        var renderers = row.GetComponentsInChildren<SpriteRenderer>(true);
+        if (renderers.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var renderer in renderers)
+        {
+            var localMin = horizontalVisualRoot.InverseTransformPoint(renderer.bounds.min).x;
+            var localMax = horizontalVisualRoot.InverseTransformPoint(renderer.bounds.max).x;
+            minX = Mathf.Min(minX, localMin);
+            maxX = Mathf.Max(maxX, localMax);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Metal strip that fills the seam between TopRow and BottomRow. Its span is driven by the
+    /// opaque art edges (option A of Issue #214): the top edge sits
+    /// <see cref="horizontalMetalStripTopOverlap"/> above the top row's art bottom, the bottom edge
+    /// sits <see cref="horizontalMetalStripBottomOverlap"/> below the bottom row's art top, so both
+    /// ends hide behind the row art while the seam is covered.
+    /// </summary>
+    private void CreateHorizontalMetalStrip(float rowMinX, float rowMaxX)
+    {
+        // The row renderer union still carries each sprite's transparent margin, so both ends are
+        // pulled in by the calibrated insets. That keeps the strip inside the art silhouette (no
+        // visible ends) at any horizontalMiddleWidth.
+        var minX = rowMinX + horizontalMetalStripLeftInset;
+        var maxX = rowMaxX - horizontalMetalStripRightInset;
+        if (verticalMetalMaskSprite == null || maxX <= minX)
+        {
+            return;
+        }
+
+        var stripTopY = horizontalTopRowY + horizontalTopRowArtBottomOffset + horizontalMetalStripTopOverlap;
+        var stripBottomY = horizontalBottomRowY + horizontalBottomRowArtTopOffset - horizontalMetalStripBottomOverlap;
+        var height = Mathf.Max(0.01f, stripTopY - stripBottomY);
+
+        var strip = new GameObject("MetalStrip");
+        var stripTransform = strip.transform;
+        stripTransform.SetParent(horizontalVisualRoot, false);
+        stripTransform.localPosition = new Vector3((minX + maxX) * 0.5f, (stripTopY + stripBottomY) * 0.5f, 0f);
+
+        var stripRenderer = strip.AddComponent<SpriteRenderer>();
+        stripRenderer.sprite = verticalMetalMaskSprite;
+        stripRenderer.sharedMaterial = verticalMetalMaterial;
+        stripRenderer.drawMode = SpriteDrawMode.Tiled;
+        stripRenderer.size = new Vector2(maxX - minX, height);
+        ApplySorting(stripRenderer, VerticalMetalSortingOffset);
+
+        var properties = new MaterialPropertyBlock();
+        stripRenderer.GetPropertyBlock(properties);
+        properties.SetFloat("_WearSeed", verticalAppearanceSeed);
+        // The strip's long edges are its top and bottom, so the shader parameter is fed the height
+        // (the shader keeps the vertical platform's X-axis edge treatment by request).
+        properties.SetFloat("_StripHalfWidth", height * 0.5f);
+        properties.SetVector("_WearTiling", new Vector4(0.35f, 0.35f, 0f, 0f));
+        stripRenderer.SetPropertyBlock(properties);
+    }
+
+#if UNITY_EDITOR
+    /// <summary>
+    /// Measures the opaque art edges of the two rows (alpha scan of the source atlas) and stores them
+    /// as row-relative offsets, so runtime rebuilds in scenes do not need texture read access.
+    /// </summary>
+    private void MeasureHorizontalRowArtOffsets()
+    {
+        if (Application.isPlaying)
+        {
+            return;
+        }
+
+        if (TryMeasureOpaqueArtSpan(horizontalTopMiddleSprite, out var topArtBottomOffset, out _))
+        {
+            horizontalTopRowArtBottomOffset = topArtBottomOffset;
+        }
+
+        if (TryMeasureOpaqueArtSpan(horizontalBottomMiddleSprite, out _, out var bottomArtTopOffset))
+        {
+            horizontalBottomRowArtTopOffset = bottomArtTopOffset;
+        }
+    }
+
+    private static bool TryMeasureOpaqueArtSpan(Sprite sprite, out float artBottomOffset, out float artTopOffset)
+    {
+        artBottomOffset = 0f;
+        artTopOffset = 0f;
+        if (sprite == null || sprite.texture == null)
+        {
+            return false;
+        }
+
+        var path = AssetDatabase.GetAssetPath(sprite.texture);
+        if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path))
+        {
+            return false;
+        }
+
+        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+        try
+        {
+            if (!texture.LoadImage(System.IO.File.ReadAllBytes(path)))
+            {
+                return false;
+            }
+
+            var rect = sprite.textureRect;
+            var x0 = Mathf.Clamp(Mathf.RoundToInt(rect.x), 0, texture.width - 1);
+            var y0 = Mathf.Clamp(Mathf.RoundToInt(rect.y), 0, texture.height - 1);
+            var x1 = Mathf.Clamp(Mathf.RoundToInt(rect.xMax), 1, texture.width);
+            var y1 = Mathf.Clamp(Mathf.RoundToInt(rect.yMax), 1, texture.height);
+            var pixels = texture.GetPixels(x0, y0, x1 - x0, y1 - y0);
+            var width = x1 - x0;
+            var height = y1 - y0;
+
+            var opaqueMinRow = int.MaxValue;
+            var opaqueMaxRow = int.MinValue;
+            for (var row = 0; row < height; row++)
+            {
+                for (var column = 0; column < width; column++)
+                {
+                    if (pixels[row * width + column].a <= 0.02f)
+                    {
+                        continue;
+                    }
+
+                    opaqueMinRow = Mathf.Min(opaqueMinRow, row);
+                    opaqueMaxRow = Mathf.Max(opaqueMaxRow, row);
+                }
+            }
+
+            if (opaqueMinRow == int.MaxValue)
+            {
+                return false;
+            }
+
+            var pixelsPerUnit = sprite.pixelsPerUnit;
+            var pivotY = sprite.pivot.y;
+            artBottomOffset = (opaqueMinRow - pivotY) / pixelsPerUnit;
+            artTopOffset = (opaqueMaxRow + 1 - pivotY) / pixelsPerUnit;
+            return true;
+        }
+        finally
+        {
+            DestroyImmediate(texture);
+        }
+    }
+#endif
 
     private void RebuildVerticalVisuals()
     {
@@ -666,7 +862,7 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         return topHeight + middleHeight + bottomHeight;
     }
 
-    private void BuildHorizontalRow(
+    private Transform BuildHorizontalRow(
         string rowName,
         float rowY,
         Sprite leftSprite,
@@ -702,6 +898,7 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         }
 
         CreateSegmentRenderer(rowTransform, "Right", rightSprite, rightCenterX);
+        return rowTransform;
     }
 
     private void CreateSegmentRenderer(Transform parent, string segmentName, Sprite sprite, float localX)
@@ -984,6 +1181,10 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         moveSpeed = Mathf.Max(0f, moveSpeed);
         horizontalMiddleWidth = Mathf.Max(0.01f, horizontalMiddleWidth);
         horizontalColliderHeight = Mathf.Max(0.01f, horizontalColliderHeight);
+        horizontalMetalStripTopOverlap = Mathf.Max(0f, horizontalMetalStripTopOverlap);
+        horizontalMetalStripBottomOverlap = Mathf.Max(0f, horizontalMetalStripBottomOverlap);
+        horizontalMetalStripLeftInset = Mathf.Max(0f, horizontalMetalStripLeftInset);
+        horizontalMetalStripRightInset = Mathf.Max(0f, horizontalMetalStripRightInset);
         verticalMiddleWidth = Mathf.Max(0.01f, verticalMiddleWidth);
     }
 
