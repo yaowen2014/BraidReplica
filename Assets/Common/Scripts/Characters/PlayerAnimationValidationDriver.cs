@@ -1,7 +1,8 @@
 using UnityEngine;
 
 [RequireComponent(typeof(Animator), typeof(Rigidbody2D), typeof(Collider2D))]
-public sealed class PlayerAnimationValidationDriver : MonoBehaviour
+[RewindState("game.player-animation-driver/v1")]
+public sealed partial class PlayerAnimationValidationDriver : MonoBehaviour, IRewindPostRestore
 {
     private enum AirPhase
     {
@@ -20,10 +21,15 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private float moveThreshold = 0.05f;
     [SerializeField, Min(0f)] private float climbMotionThreshold = 0.05f;
-    [SerializeField, Min(0f)] private float rewindFacingMovementThreshold = 0.001f;
     [SerializeField, Min(0f)] private float apexVerticalSpeedThreshold = 0.2f;
     [SerializeField, Min(0f)] private float fallEntryVerticalSpeedThreshold = 1.25f;
     [SerializeField] private float groundCheckDistance = 0.12f;
+
+    // The facing is authoritative presentation state, not a per-frame guess: it is recorded with the
+    // frame so a rewind can restore exactly what the player saw. Deriving it from the horizontal
+    // movement between two rewind frames flipped the sprite on rewind start (the first step could be
+    // read before the restored frame settled) and could not answer frames without movement at all.
+    [RewindField] private bool facingLeft;
 
     private Animator animator;
     private Rigidbody2D body;
@@ -31,8 +37,7 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private PlayerController playerController;
     private AirPhase currentAirPhase = AirPhase.JumpStart;
-    private Vector2 previousRewindPosition;
-    private bool hasPreviousRewindPosition;
+    private RewindEntity rewindEntity;
 
     private void Awake()
     {
@@ -41,6 +46,12 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         bodyCollider = GetComponent<Collider2D>();
         spriteRenderer = spriteRenderer != null ? spriteRenderer : GetComponent<SpriteRenderer>();
         playerController = GetComponent<PlayerController>();
+        EnsureCentralizedRewindEntity();
+    }
+
+    private void OnEnable()
+    {
+        EnsureCentralizedRewindEntity();
     }
 
     private void LateUpdate()
@@ -53,11 +64,10 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
         var manager = TimeRewindManager.Instance;
         if (manager != null && manager.IsRewindingFor(this))
         {
-            UpdateRewindFacing(manager.CurrentTimeSpeed);
+            // The frame's facing was restored with the rest of the channel payload: only mirror it.
+            ApplyFacingVisual();
             return;
         }
-
-        ResetRewindFacingTracking();
 
         var dead = IsDead();
         var moveSpeed = Mathf.Abs(GetPlayerDrivenHorizontalSpeed());
@@ -81,40 +91,39 @@ public sealed class PlayerAnimationValidationDriver : MonoBehaviour
                 var facingSpeed = GetFacingHorizontalSpeed();
                 if (Mathf.Abs(facingSpeed) > moveThreshold)
                 {
-                    spriteRenderer.flipX = facingSpeed < 0f;
+                    facingLeft = facingSpeed < 0f;
                 }
             }
+
+            ApplyFacingVisual();
         }
     }
 
-    private void UpdateRewindFacing(int timeSpeed)
+    public void SynchronizeRewindDerivedState()
     {
-        if (spriteRenderer == null || body == null)
-        {
-            ResetRewindFacingTracking();
-            return;
-        }
-
-        var currentPosition = body.position;
-        if (hasPreviousRewindPosition)
-        {
-            var horizontalDistance = currentPosition.x - previousRewindPosition.x;
-            if (timeSpeed != 0 && Mathf.Abs(horizontalDistance) > rewindFacingMovementThreshold)
-            {
-                spriteRenderer.flipX = timeSpeed < 0
-                    ? horizontalDistance > 0f
-                    : horizontalDistance < 0f;
-            }
-        }
-
-        previousRewindPosition = currentPosition;
-        hasPreviousRewindPosition = true;
+        ApplyFacingVisual();
     }
 
-    private void ResetRewindFacingTracking()
+    private void ApplyFacingVisual()
     {
-        previousRewindPosition = Vector2.zero;
-        hasPreviousRewindPosition = false;
+        if (spriteRenderer != null)
+        {
+            spriteRenderer.flipX = facingLeft;
+        }
+    }
+
+    private void EnsureCentralizedRewindEntity()
+    {
+        rewindEntity = rewindEntity != null ? rewindEntity : GetComponent<RewindEntity>();
+        if (rewindEntity == null)
+        {
+            rewindEntity = gameObject.AddComponent<RewindEntity>();
+        }
+
+        if (TimeRewindManager.Instance != null)
+        {
+            TimeRewindManager.Instance.RegisterEntity(rewindEntity);
+        }
     }
 
     private bool IsClimbing()
