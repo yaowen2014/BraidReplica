@@ -113,3 +113,49 @@ API 与行为：
 2. 逐帧采样：暗态 `(0, 0, 0)`、发光 0；亮态 `(1, 0.660, 0.080)`、发光 0.75；周期 1.999~2.000s，与 `period = 2` 一致；亮态平台占比 0.41（= 0.5 减去两端 0.15s 过渡）。
 3. `Time.timeScale = 0` 时闪烁值仍在 0~1 之间变化，收尾 `timeScale` 恢复为 1；收集后边框随 `Visual_Uncollected` 一起隐藏。
 4. EditMode 全量 175 条：172 通过 / 3 既有失败，与基线同一组失败。
+
+## 十、第三轮调整（已执行）：移除线宽参数
+
+用户反馈：第九节的"亮态线宽 +1 屏幕像素"实际效果不好，要求把 `Border` 上的线宽参数删掉。
+
+### 一、现状核查（已完成）
+
+1. 线宽相关的内容只有三处：`CollectibleUncollectedBorderVisual.cs`（`dimExtraWidthPixels` / `brightExtraWidthPixels` / `referenceCamera` + `ApplyWidth` / `PixelsToWorld` / `ResolveReferenceCamera` / 基准缩放缓存）、`Collectible.prefab`（Border 组件上对应三个字段）、以及 `World2-Hunt.unity` 里该 Collectible 实例的两条覆盖。
+2. `World2-Hunt.unity` 当前有**未提交的场景覆盖**：`fadeDuration = 1`、`dimExtraWidthPixels = 0`、`brightExtraWidthPixels = 0`——即用户已经把线宽差关掉、并把过渡调慢到 1 秒。
+3. `Collectible.cs` 与收集/回溯逻辑不依赖线宽，只有 `SetSprites(collected, uncollected)` 一处调用。
+
+### 二、改动范围
+
+1. **代码**：删除 `Header("Line Width (screen pixels)")` 整组字段与公开属性、`OnValidate` 里的对应夹取、`ApplyBlink` 中的 `ApplyWidth(...)` 调用；删除只服务线宽的 `referenceCamera`、`resolvedCamera`、`baseLocalScale` / `baseSpriteWidthWorld` / `baseScaleCaptured`、`ApplyWidth`、`PixelsToWorld`、`ResolveReferenceCamera`，以及 `ApplyVisualState` 里的基准缩放捕获/写回与"缩放后重新对齐"。保留：黑↔金两态闪烁（`period` / `brightRatio` / `fadeDuration` / `dimColor` / `brightColor` / `emissionColor` / `highlightStrength` / `dimEmissionStrength` / `brightEmissionStrength`）、按中心对齐、排序、编辑态预览只上色不改缩放。
+2. **结果**：边框线宽恒定等于美术设定值（`Border.localScale = (1,1,1)`，随父节点 0.3 缩放），亮态只换颜色与发光强度，不再变粗。
+3. **Prefab**：清掉 Border 组件上的 `referenceCamera` / `dimExtraWidthPixels` / `brightExtraWidthPixels` 三行（Unity 会在下次保存时自行丢弃，这里顺手清干净），其余字段、节点、缩放、排序不动。
+4. **场景**：默认**不动** `World2-Hunt.unity`（里面有用户未提交的调参）。两条失效的宽度覆盖在字段删除后会被 Unity 忽略并在下次保存时自动消失。
+5. **文档**：在第九节标注线宽部分已被本节取代；`Collectible.cs` 不改。
+
+### 三、验证
+
+1. Play 模式逐帧采样 `Border` 的 `bounds.size` 与 `localScale`：暗态与亮态应完全相同，且 `localScale` 全程等于美术值（不再有 1.0152 之类的因子）。
+2. 颜色仍为黑↔金两态，周期 2s；`Time.timeScale = 0` 时仍在闪，收尾恢复 1。
+3. 同机位截暗/亮两张图（真实相机 ortho 与屏幕分辨率），确认线宽不随闪烁变化、黑边/金边对比仍在。
+4. 收集后边框随 `Visual_Uncollected` 一起隐藏。
+5. EditMode 全量对基线（172 通过 / 3 既有失败）。
+6. 收尾：退出 Play、当前场景仍是用户原本的 `World2-Hunt`、`timeScale == 1`、音频未暂停。
+
+### 四、提交
+
+一条提交：`refactor(collectible): 移除边框线宽参数，只保留黑金闪烁 (#220)`，正文写取舍与验证结论并引用本文件；Issue #220 补一条评论。不提交用户场景与其他未提交改动。
+
+### 五、确认结果（用户已确认）
+
+1. 线宽彻底去掉：边框宽度恒定等于美术设定值，亮态只变色变亮。
+2. 顺手清掉 `World2-Hunt.unity` 里失效的宽度覆盖。
+3. prefab 的 `fadeDuration` 默认改为 1s。
+
+### 六、执行结果（2026-09-21）
+
+1. **代码**：`CollectibleUncollectedBorderVisual` 删掉 `Line Width (screen pixels)` 整组字段与公开属性、`OnValidate` 夹取、`ApplyBlink` 里的 `ApplyWidth(...)`，以及 `referenceCamera` / `resolvedCamera` / 基准缩放缓存 / `ApplyWidth` / `PixelsToWorld` / `ResolveReferenceCamera`；组件的序列化字段现在只剩 `borderMaterial`、`borderRenderer`、`targetRenderer`、`dimColor`、`brightColor`、`emissionColor`、`highlightStrength`、`sortingOrderOffset`、`period`、`brightRatio`、`fadeDuration`、`dimEmissionStrength`、`brightEmissionStrength`。`fadeDuration` 默认值 0.15 → **1**。
+2. **Prefab**：清掉 Border 组件上的 `referenceCamera` / `dimExtraWidthPixels` / `brightExtraWidthPixels` 三行。用户在确认期间自己调的两项**保持不动**：`dimColor = 0.3585` 灰、`Border.localScale = 1.1`（这就是现在边框更粗的来源）；`fadeDuration` 按确认值从 2 改成 1。
+3. **场景**：`World2-Hunt.unity` 清掉 5 条覆盖——两条失效的宽度覆盖，以及会把这个实例钉在旧值上的 `Border.m_LocalScale.x/y = 1` 与 `Border.m_Sprite`（后三条是第二轮编辑态预览写入 + prefab 磁盘变更协调时留下的痕迹，其中 `m_LocalScale = 1` 正好会屏蔽掉 prefab 的 1.1）。该文件里其余属于用户自己的调参未动，也**未提交**。
+4. **验证**：Play 模式（`World2-Hunt`，真实相机 ortho 4.68 / 屏高 1849）逐帧采样 8s：`bounds.x` 与 `localScale.x` 的采样最小/最大值完全相同（差 `0.000000`）——线宽在整个闪烁过程中恒定等于美术值 `1.1`；暗态 `(0.358, 0.358, 0.358)` + 发光 0 ↔ 亮态 `(1.000, 0.660, 0.080)` + 发光 0.75；周期 `2.000s`（配置 2s）；`Time.timeScale = 0` 时闪烁值仍在 0~1 之间变化且收尾恢复为 1；收集后边框随 `Visual_Uncollected` 一起隐藏。
+5. **回归**：EditMode 全量 175 条：172 通过 / 3 既有失败，与基线同一组失败。
+6. **截图**（真实相机 ortho 与屏幕分辨率，220×220）：暗态 `Assets/Screenshots/issue220b-dim-20260921-205332.png`、亮态 `Assets/Screenshots/issue220b-bright-20260921-205333.png`；两态线宽肉眼一致，只有颜色与发光变化。

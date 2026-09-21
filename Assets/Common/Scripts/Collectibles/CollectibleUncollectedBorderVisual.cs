@@ -4,9 +4,9 @@ using UnityEngine;
 /// Draws the uncollected gold border of a <see cref="Collectible"/>.
 ///
 /// The border sprite is the fragment's Collected artwork: the same puzzle piece drawn slightly
-/// larger and hollow, so rendering it behind the Uncollected artwork leaves a rim. The rim blinks
-/// between a dark state and a bright state; the bright state uses the configured gold and is drawn
-/// one screen pixel wider per side by scaling the border around the body centre.
+/// larger and hollow, so rendering it behind the Uncollected artwork leaves a rim. The rim keeps
+/// its authored width and blinks between a dark state and a bright state, the bright state using
+/// the configured gold.
 /// </summary>
 [ExecuteAlways]
 [DisallowMultipleComponent]
@@ -21,10 +21,8 @@ public sealed class CollectibleUncollectedBorderVisual : MonoBehaviour
     [Header("References")]
     [SerializeField] private Material borderMaterial;
     [SerializeField] private SpriteRenderer borderRenderer;
-    [Tooltip("未收集主体渲染器，用于对齐中心、设置排序与换算线宽。留空时从父节点自动解析。")]
+    [Tooltip("未收集主体渲染器，用于对齐中心与设置排序。留空时从父节点自动解析。")]
     [SerializeField] private SpriteRenderer targetRenderer;
-    [Tooltip("把屏幕像素换算成世界单位用的相机，留空时用 Camera.main。")]
-    [SerializeField] private Camera referenceCamera;
 
     [Header("Border")]
     [Tooltip("暗态颜色，默认纯黑。")]
@@ -43,24 +41,14 @@ public sealed class CollectibleUncollectedBorderVisual : MonoBehaviour
     [Tooltip("一个周期里亮态占比。")]
     [SerializeField] [Range(0f, 1f)] private float brightRatio = 0.5f;
     [Tooltip("亮暗过渡时长（秒），0 表示硬切。")]
-    [SerializeField] [Min(0f)] private float fadeDuration = 0.15f;
+    [SerializeField] [Min(0f)] private float fadeDuration = 1f;
     [SerializeField] [Min(0f)] private float dimEmissionStrength;
     [SerializeField] [Min(0f)] private float brightEmissionStrength = 0.75f;
-
-    [Header("Line Width (screen pixels)")]
-    [Tooltip("暗态相对当前线宽的额外宽度，单位是游戏画面像素。")]
-    [SerializeField] [Min(0f)] private float dimExtraWidthPixels;
-    [Tooltip("亮态相对当前线宽的额外宽度，单位是游戏画面像素；1 表示亮态每侧比暗态粗 1 个像素。")]
-    [SerializeField] [Min(0f)] private float brightExtraWidthPixels = 1f;
 
     private MaterialPropertyBlock propertyBlock;
     private Sprite collectedSprite;
     private Sprite uncollectedSprite;
-    private Vector3 baseLocalScale = Vector3.one;
-    private float baseSpriteWidthWorld;
-    private bool baseScaleCaptured;
     private bool visualStatePending;
-    private Camera resolvedCamera;
 
     public float Period => period;
     public float BrightRatio => brightRatio;
@@ -69,8 +57,6 @@ public sealed class CollectibleUncollectedBorderVisual : MonoBehaviour
     public Color BrightColor => brightColor;
     public float DimEmissionStrength => dimEmissionStrength;
     public float BrightEmissionStrength => brightEmissionStrength;
-    public float DimExtraWidthPixels => dimExtraWidthPixels;
-    public float BrightExtraWidthPixels => brightExtraWidthPixels;
 
     /// <summary>0 = 暗态，1 = 亮态，中间值表示正在过渡。</summary>
     public float CurrentBlinkValue { get; private set; }
@@ -83,7 +69,6 @@ public sealed class CollectibleUncollectedBorderVisual : MonoBehaviour
     private void OnEnable()
     {
         AssignReferences();
-        baseScaleCaptured = false;
         ApplyVisualState();
     }
 
@@ -94,8 +79,6 @@ public sealed class CollectibleUncollectedBorderVisual : MonoBehaviour
         fadeDuration = Mathf.Max(0f, fadeDuration);
         dimEmissionStrength = Mathf.Max(0f, dimEmissionStrength);
         brightEmissionStrength = Mathf.Max(0f, brightEmissionStrength);
-        dimExtraWidthPixels = Mathf.Max(0f, dimExtraWidthPixels);
-        brightExtraWidthPixels = Mathf.Max(0f, brightExtraWidthPixels);
         highlightStrength = Mathf.Clamp01(highlightStrength);
 
         AssignReferences();
@@ -173,23 +156,9 @@ public sealed class CollectibleUncollectedBorderVisual : MonoBehaviour
             return;
         }
 
-        // The authored scale is captured at the start of a play session; the editor preview never
-        // writes a scale, so the value that reaches the prefab asset is always the artist's.
-        if (!baseScaleCaptured && Application.isPlaying)
-        {
-            baseLocalScale = borderRenderer.transform.localScale;
-            baseScaleCaptured = true;
-        }
-
-        if (Application.isPlaying)
-        {
-            borderRenderer.transform.localScale = baseLocalScale;
-        }
-
+        // The border keeps its authored scale: only the colour and the emission strength blink.
         borderRenderer.sprite = sprite;
         borderRenderer.enabled = true;
-        // World width of the artwork at the authored scale, used to turn extra width into scale.
-        baseSpriteWidthWorld = borderRenderer.bounds.size.x;
 
         ApplySortingOrder();
         AlignWithTarget();
@@ -199,7 +168,7 @@ public sealed class CollectibleUncollectedBorderVisual : MonoBehaviour
         }
         else
         {
-            // Editor preview shows the bright state without the per-frame width scaling.
+            // Editor preview shows the bright state, without animating.
             CurrentBlinkValue = 1f;
             ApplyPropertyBlock(brightColor, brightEmissionStrength);
         }
@@ -253,7 +222,6 @@ public sealed class CollectibleUncollectedBorderVisual : MonoBehaviour
         ApplyPropertyBlock(
             Color.Lerp(dimColor, brightColor, value),
             Mathf.Lerp(dimEmissionStrength, brightEmissionStrength, value));
-        ApplyWidth(Mathf.Lerp(dimExtraWidthPixels, brightExtraWidthPixels, value));
     }
 
     /// <summary>0 = 暗态，1 = 亮态；过渡只发生在亮态窗口的两端。</summary>
@@ -279,67 +247,6 @@ public sealed class CollectibleUncollectedBorderVisual : MonoBehaviour
         }
 
         return value * value * (3f - 2f * value);
-    }
-
-    /// <summary>Scales the border around the body centre so each side grows by the extra width.</summary>
-    private void ApplyWidth(float extraWidthPixels)
-    {
-        if (!Application.isPlaying)
-        {
-            // Never write a computed scale outside play mode: it would be saved into the prefab.
-            return;
-        }
-
-        var borderTransform = borderRenderer.transform;
-        if (baseSpriteWidthWorld <= 0.0001f)
-        {
-            borderTransform.localScale = baseLocalScale;
-            return;
-        }
-
-        var extraWidthWorld = PixelsToWorld(extraWidthPixels);
-        var factor = 1f + 2f * extraWidthWorld / baseSpriteWidthWorld;
-        borderTransform.localScale = baseLocalScale * Mathf.Max(factor, 0.001f);
-
-        if (extraWidthWorld > 0f)
-        {
-            // Scaling happens around the pivot, so the sprite centre is realigned afterwards.
-            AlignWithTarget();
-        }
-    }
-
-    private float PixelsToWorld(float pixels)
-    {
-        if (pixels <= 0f)
-        {
-            return 0f;
-        }
-
-        var camera = ResolveReferenceCamera();
-        if (camera != null && camera.orthographic)
-        {
-            var screenHeight = Mathf.Max(Screen.height, 1);
-            return pixels * (camera.orthographicSize * 2f / screenHeight);
-        }
-
-        // Fallback keeps a sane border when there is no camera to convert with.
-        var sprite = borderRenderer != null ? borderRenderer.sprite : null;
-        return sprite != null && sprite.pixelsPerUnit > 0f ? pixels / sprite.pixelsPerUnit : 0f;
-    }
-
-    private Camera ResolveReferenceCamera()
-    {
-        if (referenceCamera != null)
-        {
-            return referenceCamera;
-        }
-
-        if (resolvedCamera == null)
-        {
-            resolvedCamera = Camera.main;
-        }
-
-        return resolvedCamera;
     }
 
     private void ApplyPropertyBlock(Color color, float emissionStrength)
