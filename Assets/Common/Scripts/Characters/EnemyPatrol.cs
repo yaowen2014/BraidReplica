@@ -528,6 +528,16 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindEntityStateChanne
         // the target frame's velocity. Clearing it here would run after that
         // restore on a paused FixedUpdate and erase an airborne cannon launch.
         body.simulated = false;
+
+        // Only a rewind rewrites these trackers from history. A death freeze has no
+        // history restore, so clearing them would leave every enemy looking airborne
+        // for as long as the timeline is stopped (#217).
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && !manager.IsRewinding)
+        {
+            return;
+        }
+
         isGroundedForAnimation = false;
         hadGroundMovementSupportLastFrame = false;
         hasAirborneVelocityBeforeSimulation = false;

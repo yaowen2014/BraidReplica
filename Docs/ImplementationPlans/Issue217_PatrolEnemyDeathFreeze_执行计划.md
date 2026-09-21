@@ -1,7 +1,7 @@
 # Issue #217 修复执行计划：死亡冻结后 PatrolEnemy 着地状态被清空（表现成浮空）
 
 日期：2026-09-21
-状态：**待确认**——用户确认后执行
+状态：**已执行完成**（2026-09-21）——见文末「九、执行结果」
 关联：GitHub Issue [#217](https://github.com/yaowen2014/BraidReplica/issues/217)
 
 ## 一、现象与实测数据
@@ -122,3 +122,22 @@ private void ApplyTimeControlPauseState()
 
 1. 是否需要在 `Assets/Common/Tests/Editor/` 增加一条针对该分支的回归测试？EditMode 下 `EnemyPatrol` 需要较完整的运行时依赖（刚体、碰撞体、管理器），直接构造成本较高；**建议先用探针做 Play 模式回归**，需要长期保护时再补测试脚手架。
 2. 修复后是否需要顺手把 `ApplyTimeControlPauseState()` 的注释补充为"死亡冻结不重置状态"的约定，避免以后又被改回去？**建议补**（已在方案 A 的代码里体现）。
+
+## 九、执行结果
+
+执行日期：2026-09-21
+
+1. 代码改动：`Assets/Common/Scripts/Characters/EnemyPatrol.cs` 的 `ApplyTimeControlPauseState()` 按方案 A 拆分——`body.simulated = false` 始终执行；`isGroundedForAnimation` 等四个追踪标志只在 `TimeRewindManager.Instance.IsRewinding` 时清零，并在注释里写明"死亡冻结不重置状态"的约定。
+2. Play 模式复测（同一探针，冻结生效后再等 40 帧采样）：
+
+   | 场景 | 死亡前 | 冻结稳态（修复后） |
+   | --- | --- | --- |
+   | `World2-Hunt`（6 敌） | grounded 6/6、simulated 6/6、animatorGrounded 6/6 | **grounded 6/6**、simulated 0/6、**animatorGrounded 6/6** |
+   | `World3-ThePit`（1 敌） | 1/1、1/1、1/1 | **1/1**、0/1、**1/1** |
+   | `World3-Tingling`（4 敌） | 4/4、4/4、4/4 | **4/4**、0/4、**4/4** |
+
+   对比修复前 `World2-Hunt` 的 0/6：着地与动画状态不再被清空，物理仍按预期冻结。
+3. 回溯回归（`World2-Hunt`，按住 Shift 60 帧）：回溯期间仍是 `grounded 0/6`（清零行为保留，与修复前一致），释放后回到 `6/6`、`simulated 6/6`，行为不变。
+4. EditMode 全量：**175 通过 / 3 既有失败**，与基线一致（3 条既有失败不变）。
+5. 收尾自查：`Time.timeScale == 1`、`AudioListener.pause == false`、编辑器不在 Play 模式、当前场景停在 `World2-Hunt`。
+6. 未做：未新增 EditMode 回归测试（第八节第 1 项的取舍），本次以 Play 模式探针作为回归证据。
