@@ -42,6 +42,11 @@ public sealed class LevelDoor : MonoBehaviour
     private PlayerController overlappingPlayer;
     private bool isLoadingScene;
 
+    private static readonly System.Collections.Generic.List<LevelDoor> activeDoors = new();
+
+    /// <summary>Doors currently enabled in the loaded scenes; used by interaction hints.</summary>
+    public static System.Collections.Generic.IReadOnlyList<LevelDoor> ActiveDoors => activeDoors;
+
     public string DoorId => doorId;
     public string TargetMapId => targetMapId;
     public string TargetLevel => targetLevel;
@@ -49,6 +54,7 @@ public sealed class LevelDoor : MonoBehaviour
     public DoorEndpointRole DoorRole => doorRole;
     public DoorEndpointRole TargetDoorRole => targetDoorRole;
     public bool IsDefaultEntry => isDefaultEntry;
+    public bool HasOverlappingPlayer => overlappingPlayer != null;
     public LevelDoorTargetMode TargetMode => targetMode;
     public Vector3 EntryPosition => transform.position;
 
@@ -193,6 +199,15 @@ public sealed class LevelDoor : MonoBehaviour
     {
         overlappingPlayer = null;
         isLoadingScene = false;
+        activeDoors.Remove(this);
+    }
+
+    private void OnEnable()
+    {
+        if (!activeDoors.Contains(this))
+        {
+            activeDoors.Add(this);
+        }
     }
 
     private void Reset()

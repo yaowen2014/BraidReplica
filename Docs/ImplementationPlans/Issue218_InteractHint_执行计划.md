@@ -1,7 +1,7 @@
 # Issue #218 执行计划：玩家头顶交互提示（提示基类 + 时间回溯提示 / 进门交互提示）
 
 日期：2026-09-21
-状态：**待确认**——用户确认后执行
+状态：**已执行完成**（2026-09-21）——见文末「七、执行结果」
 关联：GitHub Issue [#218](https://github.com/yaowen2014/BraidReplica/issues/218)
 
 已确认的四个取舍：
@@ -10,6 +10,8 @@
 2. 头顶跟随：**玩家预制体新增 `HintSocket` 子节点**（美术可控、稳定）；
 3. 文本渲染：**TMP**；
 4. 优先级：死亡冻结期间**只显示时间回溯提示**；进门提示的前提是"玩家可以进门" = **IsAlive + Grounded + 在门附近**。
+
+补充确认：闪烁默认 **1.0s 周期 / 可见占比 0.7**、使用 **unscaled time**；提示 prefab 放在 `Assets/Common/Prefabs/UI/`。
 
 ## 一、前置：处理上一轮遗留
 
@@ -109,3 +111,28 @@
 
 1. 提示 prefab 的存放目录用 `Assets/Common/Prefabs/UI/` 是否合适（若你希望与现有 `Prefabs/` 分类不同，请指定）。
 2. 闪烁是否接受默认 `1.0s` 周期、可见占比 0.5；以及是否用 unscaled time（建议是，暂停/冻结时也能闪）。
+
+## 七、执行结果
+
+执行日期：2026-09-21
+
+1. 前置清理：两段录屏已从 `Docs/Media/` 移回仓库根目录，`Docs/README.md` 的 `Media/` 行已撤销（录屏由用户自行上传到 Issue）。
+2. 新增代码（`Assets/Common/Scripts/UI/`）：
+   - `InteractHint.cs`：基类——`LateUpdate` 跟随 `HintSocket`（找不到时回退到碰撞体顶部）、可配置 `blinkCycleSeconds`（默认 1.0）/`blinkVisibleFraction`（默认 0.7）/`useUnscaledTime`（默认 true）、`Show()/Hide()/SetVisible(bool)`；
+   - `InteractHintService.cs`：常驻单例（`RuntimeInitializeOnLoadMethod`），每类提示只保留一个实例并复用；时间回溯提示条件 = `player.IsDead && TimeRewindManager.IsDeathFreezeActive`，进门提示条件 = `!IsDead && IsGrounded && 存在 LevelDoor.HasOverlappingPlayer && !LevelTransitionManager.IsTransitioning`；两者互斥（回溯提示优先）；
+   - `InteractHintCatalog.cs` + `Assets/Common/Resources/UI/InteractHintCatalog.asset`：Resources 侧的引用持有者（prefab 本体按要求仍在 `Prefabs/UI/`）。
+3. 新增资产：`Assets/Common/Prefabs/UI/InteractHint.prefab`（基类）、`TimeRewindInteractHint.prefab`（子图 14 + TMP 文本 `SHIFT`）、`DoorInteractHint.prefab`（子图 16、文字关闭）；由新增的可重复执行工具 `Tools/UI/Build Interact Hint Prefabs` 生成（`Assets/Common/Editor/UI/InteractHintPrefabBuilder.cs`，非破坏：已存在的 prefab 只补缺失结构、不覆盖美术改动）。
+4. 触发侧最小改动：`LevelDoor` 新增 `HasOverlappingPlayer` 与静态 `ActiveDoors` 注册表（`OnEnable/OnDisable`）；`Player.prefab` 新增 `HintSocket` 子节点（localPosition `(0, 0.85, 0)`，可由美术调整）。
+5. Play 模式验证（`World2-Hunt`）：
+
+   | 检查 | 结果 |
+   | --- | --- |
+   | 出生时站在门内（活着 + 着地） | 进门提示可见，sprite = `InteractHintSprite_16` |
+   | 死亡 + 时间冻结后 | 时间回溯提示可见（sprite = `InteractHintSprite_14`），进门提示隐藏 |
+   | 头顶跟随 | 提示位置与 `HintSocket` 的差值 `(0, 0, 0)` |
+   | 闪烁（默认 1.0s / 0.7） | 按 `unscaledDeltaTime` 累加实测 duty = **0.70**，`visibleDurations = 0.70s`、`hiddenDurations = 0.30s` |
+   | 闪烁（改成 0.3s 周期） | 实测 `on = 0.21s`、`off = 0.09s`（周期 0.30s、占比 0.70） |
+   | 实例数量 | 触发两类提示后总实例数稳定为 **2**，反复显示/隐藏不再增长 |
+6. EditMode 全量：**175 通过 / 3 既有失败**，与基线一致。
+7. 收尾自查：`Time.timeScale == 1`、`AudioListener.pause == false`、编辑器不在 Play 模式、当前场景停在 `World2-Hunt`。
+8. 未覆盖：真实复活流程（需要在游戏里走完整死亡→复活）未在探针中验证；本次以"冻结期间显示/解除后隐藏"的条件判断覆盖该路径，如需更严格验证可在复活流程里补一次 Play 检查。
