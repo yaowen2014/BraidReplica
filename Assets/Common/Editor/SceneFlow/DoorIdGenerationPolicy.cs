@@ -7,13 +7,15 @@ public enum DoorIdGenerationKind
     Custom,
     LevelEntryDoor,
     WorldLevelDoor,
-    WorldDoor
+    WorldDoor,
+    WorldExitDoor
 }
 
 public static class DoorIdGenerationPolicy
 {
     private const string LevelEntryDoorPrefabName = "LevelEntryDoor";
     private const string WorldDoorPrefabName = "WorldDoor";
+    private const string WorldExitDoorPrefabName = "WorldExitDoor";
 
     public static DoorIdGenerationKind GetKind(LevelDoor door)
     {
@@ -38,6 +40,13 @@ public static class DoorIdGenerationPolicy
         if (string.Equals(prefabName, WorldDoorPrefabName, StringComparison.Ordinal))
         {
             return DoorIdGenerationKind.WorldDoor;
+        }
+
+        // WorldExitDoor shares the world door appearance but its destination is resolved
+        // at runtime from the current scene, so it gets its own kind.
+        if (string.Equals(prefabName, WorldExitDoorPrefabName, StringComparison.Ordinal))
+        {
+            return DoorIdGenerationKind.WorldExitDoor;
         }
 
         if (prefabName.StartsWith("World", StringComparison.Ordinal) &&
@@ -111,6 +120,22 @@ public static class DoorIdGenerationPolicy
 
                 return LevelDoor.TryGetGeneratedDoorId(sourceMap.MapId, role, out generatedDoorId);
 
+            case DoorIdGenerationKind.WorldExitDoor:
+                if (role == DoorEndpointRole.Custom)
+                {
+                    return false;
+                }
+
+                if (sourceMap == null)
+                {
+                    error = "WorldExitDoor requires its scene to be registered in SceneFlowCatalog.";
+                    return false;
+                }
+
+                // The door id describes this endpoint (the current map); the destination is
+                // inferred at runtime from the current world, never from this id.
+                return LevelDoor.TryGetGeneratedDoorId(sourceMap.MapId, role, out generatedDoorId);
+
             case DoorIdGenerationKind.WorldDoor:
                 if (role == DoorEndpointRole.Custom)
                 {
@@ -149,6 +174,11 @@ public static class DoorIdGenerationPolicy
             return InferRoleFromMapId(sourceMap?.MapId, door.DoorId);
         }
 
+        if (kind == DoorIdGenerationKind.WorldExitDoor)
+        {
+            return InferRoleFromMapId(sourceMap?.MapId, door.DoorId);
+        }
+
         if (kind == DoorIdGenerationKind.WorldDoor && catalog != null && catalog.TryGetMap(door.TargetMapId, out var targetMap) &&
             targetMap.MapType == MapType.World && targetMap.WorldId > 0)
         {
@@ -169,6 +199,7 @@ public static class DoorIdGenerationPolicy
             DoorIdGenerationKind.LevelEntryDoor => "LevelEntryDoor: {TargetMapId}_entry",
             DoorIdGenerationKind.WorldLevelDoor => "World*-Level-Door: {CurrentMapId}_{DoorPurpose}",
             DoorIdGenerationKind.WorldDoor => "WorldDoor: world{TargetWorldId}_{DoorPurpose}",
+            DoorIdGenerationKind.WorldExitDoor => "WorldExitDoor: {CurrentMapId}_{DoorPurpose}（目标由当前 World 运行时推断）",
             _ => "Custom Door ID"
         };
     }

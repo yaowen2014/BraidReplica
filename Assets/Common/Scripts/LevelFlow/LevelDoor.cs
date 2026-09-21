@@ -11,6 +11,16 @@ public enum DoorEndpointRole
     Exit = 2
 }
 
+public enum LevelDoorTargetMode
+{
+    // Existing behaviour: the destination comes from the targetMapId / targetDoorId
+    // values configured in the Inspector.
+    Explicit = 0,
+    // Runtime inference: leave the current World and land on the Main scene door of
+    // the world the player is currently in (world{N}_entry).
+    WorldExit = 1
+}
+
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Collider2D))]
 public sealed class LevelDoor : MonoBehaviour
@@ -24,6 +34,7 @@ public sealed class LevelDoor : MonoBehaviour
     [SerializeField] private DoorEndpointRole doorRole;
     [SerializeField] private DoorEndpointRole targetDoorRole;
     [SerializeField] private bool isDefaultEntry;
+    [SerializeField] private LevelDoorTargetMode targetMode = LevelDoorTargetMode.Explicit;
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private AudioClip[] doorOpenClips;
 
@@ -38,7 +49,59 @@ public sealed class LevelDoor : MonoBehaviour
     public DoorEndpointRole DoorRole => doorRole;
     public DoorEndpointRole TargetDoorRole => targetDoorRole;
     public bool IsDefaultEntry => isDefaultEntry;
+    public LevelDoorTargetMode TargetMode => targetMode;
     public Vector3 EntryPosition => transform.position;
+
+    /// <summary>
+    /// Resolves the destination of a WorldExit door: leave the current world and land
+    /// on the Main scene door of that world (world{N}_entry). Pure function so the
+    /// runtime path and edit-mode tests share one implementation.
+    /// </summary>
+    public static bool TryResolveWorldExitTarget(
+        SceneFlowCatalog catalog,
+        MapDefinition currentMap,
+        out string targetMapId,
+        out string targetDoorId,
+        out string error)
+    {
+        targetMapId = string.Empty;
+        targetDoorId = string.Empty;
+        error = string.Empty;
+
+        if (catalog == null)
+        {
+            error = "[LevelDoor] SceneFlowCatalog is missing; a WorldExit door cannot resolve its destination.";
+            return false;
+        }
+
+        if (currentMap == null)
+        {
+            error = "[LevelDoor] This scene is not registered in SceneFlowCatalog; a WorldExit door cannot resolve its destination.";
+            return false;
+        }
+
+        if (currentMap.WorldId <= 0)
+        {
+            error = $"[LevelDoor] Scene '{currentMap.ScenePath}' does not belong to a world (WorldId={currentMap.WorldId}); a WorldExit door cannot resolve its destination.";
+            return false;
+        }
+
+        if (!catalog.TryGetMainEntry(out var mainEntry) || string.IsNullOrWhiteSpace(mainEntry.MapId))
+        {
+            error = "[LevelDoor] SceneFlowCatalog has no main entry; a WorldExit door cannot resolve its destination.";
+            return false;
+        }
+
+        if (!TryGetGeneratedDoorId($"world{currentMap.WorldId}", DoorEndpointRole.Entry, out var worldEntryDoorId))
+        {
+            error = $"[LevelDoor] Could not generate the entry door id for WorldId {currentMap.WorldId}.";
+            return false;
+        }
+
+        targetMapId = mainEntry.MapId;
+        targetDoorId = worldEntryDoorId;
+        return true;
+    }
 
     public static bool TryGetGeneratedDoorId(string mapId, DoorEndpointRole role, out string generatedDoorId)
     {
@@ -150,6 +213,34 @@ public sealed class LevelDoor : MonoBehaviour
         ResolveAudioSource();
     }
 
+    private bool TryResolveTransitionTarget(
+        out string resolvedTargetMapId,
+        out string resolvedTargetDoorId,
+        out string error)
+    {
+        if (targetMode != LevelDoorTargetMode.WorldExit)
+        {
+            resolvedTargetMapId = targetMapId;
+            resolvedTargetDoorId = targetDoorId;
+            error = string.Empty;
+            return true;
+        }
+
+        var catalog = SceneFlowCatalog.LoadDefault();
+        MapDefinition currentMap = null;
+        if (catalog != null)
+        {
+            catalog.TryGetMapForScene(gameObject.scene, out currentMap);
+        }
+
+        return TryResolveWorldExitTarget(
+            catalog,
+            currentMap,
+            out resolvedTargetMapId,
+            out resolvedTargetDoorId,
+            out error);
+    }
+
     private void TryEnterDoor()
     {
         if (overlappingPlayer == null)
@@ -163,13 +254,22 @@ public sealed class LevelDoor : MonoBehaviour
             return;
         }
 
+        if (!TryResolveTransitionTarget(
+                out var resolvedTargetMapId,
+                out var resolvedTargetDoorId,
+                out var resolutionError))
+        {
+            Debug.LogError(resolutionError, this);
+            return;
+        }
+
         bool transitionStarted;
-        if (!string.IsNullOrWhiteSpace(targetMapId))
+        if (!string.IsNullOrWhiteSpace(resolvedTargetMapId))
         {
             transitionStarted = LevelTransitionManager.TryBeginMapTransition(new SceneFlowTransitionRequest(
-                targetMapId,
+                resolvedTargetMapId,
                 SceneFlowEntryReason.Door,
-                targetDoorId,
+                resolvedTargetDoorId,
                 sourceDoorId: doorId,
                 sourceDoorName: name),
                 overlappingPlayer);
@@ -187,7 +287,7 @@ public sealed class LevelDoor : MonoBehaviour
                 doorId,
                 name,
                 targetLevel,
-                targetDoorId,
+                resolvedTargetDoorId,
                 overlappingPlayer);
         }
 

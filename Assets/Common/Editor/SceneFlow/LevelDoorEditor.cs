@@ -18,6 +18,7 @@ public sealed class LevelDoorEditor : Editor
     private SerializedProperty doorRoleProperty;
     private SerializedProperty targetDoorRoleProperty;
     private SerializedProperty defaultEntryProperty;
+    private SerializedProperty targetModeProperty;
     private SerializedProperty audioSourceProperty;
     private SerializedProperty doorOpenClipsProperty;
 
@@ -33,6 +34,7 @@ public sealed class LevelDoorEditor : Editor
         doorRoleProperty = serializedObject.FindProperty("doorRole");
         targetDoorRoleProperty = serializedObject.FindProperty("targetDoorRole");
         defaultEntryProperty = serializedObject.FindProperty("isDefaultEntry");
+        targetModeProperty = serializedObject.FindProperty("targetMode");
         audioSourceProperty = serializedObject.FindProperty("audioSource");
         doorOpenClipsProperty = serializedObject.FindProperty("doorOpenClips");
     }
@@ -53,7 +55,7 @@ public sealed class LevelDoorEditor : Editor
 
         serializedObject.Update();
         DrawDoorIdentity(door, hasSourceMap ? sourceMap : null);
-        DrawTarget(catalog, hasSourceMap ? sourceMap : null);
+        DrawTarget(door, catalog, hasSourceMap ? sourceMap : null);
         EditorGUILayout.Space();
         EditorGUILayout.PropertyField(defaultEntryProperty);
         EditorGUILayout.PropertyField(audioSourceProperty);
@@ -115,10 +117,25 @@ public sealed class LevelDoorEditor : Editor
         }
     }
 
-    private void DrawTarget(SceneFlowCatalog catalog, MapDefinition sourceMap)
+    private void DrawTarget(LevelDoor door, SceneFlowCatalog catalog, MapDefinition sourceMap)
     {
         EditorGUILayout.Space();
         EditorGUILayout.LabelField("Door Destination", EditorStyles.boldLabel);
+
+        if (targetModeProperty != null)
+        {
+            EditorGUILayout.PropertyField(targetModeProperty, new GUIContent("Target Mode"));
+        }
+
+        var targetMode = targetModeProperty == null
+            ? LevelDoorTargetMode.Explicit
+            : (LevelDoorTargetMode)targetModeProperty.enumValueIndex;
+        if (targetMode == LevelDoorTargetMode.WorldExit)
+        {
+            DrawWorldExitTargetPreview(door, catalog, sourceMap);
+            return;
+        }
+
         DrawTargetMapSelector(catalog, sourceMap);
 
         if (string.IsNullOrWhiteSpace(targetMapIdProperty.stringValue))
@@ -151,6 +168,37 @@ public sealed class LevelDoorEditor : Editor
         if (!string.IsNullOrWhiteSpace(targetLevelProperty.stringValue))
         {
             EditorGUILayout.HelpBox("targetLevel is legacy data and is ignored while Target Map is set.", MessageType.Info);
+        }
+    }
+
+    /// <summary>
+    /// A WorldExit door resolves its destination at runtime from the scene it lives in,
+    /// so the Inspector shows the resolved values instead of editable target fields.
+    /// </summary>
+    private void DrawWorldExitTargetPreview(LevelDoor door, SceneFlowCatalog catalog, MapDefinition sourceMap)
+    {
+        EditorGUILayout.HelpBox(
+            "WorldExit：退出当前 World，回到 Main 场景里本 World 的入口门（world{N}_entry）。" +
+            "目标在运行时按当前场景推断，Target Map / Target Door ID / Legacy Target Level 在此模式下不生效。",
+            MessageType.Info);
+
+        if (LevelDoor.TryResolveWorldExitTarget(catalog, sourceMap, out var targetMapId, out var targetDoorId, out var error))
+        {
+            EditorGUILayout.LabelField("Resolved Target Map", targetMapId);
+            EditorGUILayout.LabelField("Resolved Target Door ID", targetDoorId);
+            DrawTargetDoorExistenceHint(catalog, targetDoorId);
+        }
+        else
+        {
+            EditorGUILayout.HelpBox(error, MessageType.Error);
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetMapIdProperty.stringValue) ||
+            !string.IsNullOrWhiteSpace(targetDoorIdProperty.stringValue))
+        {
+            EditorGUILayout.HelpBox(
+                "场景实例上残留了显式模式的目标值；WorldExit 模式下会被忽略，可清空以免误导。",
+                MessageType.Warning);
         }
     }
 

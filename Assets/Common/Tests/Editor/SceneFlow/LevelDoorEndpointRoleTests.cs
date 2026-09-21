@@ -36,6 +36,7 @@ public sealed class LevelDoorEndpointRoleTests
     [TestCase("Assets/Common/Prefabs/LevelFlow/World2-Level-Door.prefab", DoorIdGenerationKind.WorldLevelDoor)]
     [TestCase("Assets/Common/Prefabs/LevelFlow/World3-Level-Door.prefab", DoorIdGenerationKind.WorldLevelDoor)]
     [TestCase("Assets/Common/Prefabs/LevelFlow/WorldDoor.prefab", DoorIdGenerationKind.WorldDoor)]
+    [TestCase("Assets/Common/Prefabs/LevelFlow/WorldExitDoor.prefab", DoorIdGenerationKind.WorldExitDoor)]
     public void PrefabUsesExpectedDoorIdGenerationKind(string prefabPath, DoorIdGenerationKind expectedKind)
     {
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
