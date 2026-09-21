@@ -1,7 +1,7 @@
 # Issue #216 修复执行计划：WorldExitDoor 放在关卡场景时被导航策略拒绝
 
 日期：2026-09-21
-状态：**待确认**——用户确认后执行
+状态：**已执行完成**（2026-09-21）——见文末「八、执行结果」
 关联：GitHub Issue [#216](https://github.com/yaowen2014/BraidReplica/issues/216)（commit `16afeff` 实现了 WorldExitDoor）
 
 ## 一、现象与复现
@@ -93,7 +93,26 @@ if (source.MapType == MapType.Level && target.MapType == MapType.MainEntry &&
 3. 不引入新的 WorldId 约束：`WorldExitDoor` 自身的解析已经要求 `WorldId > 0`；其他门沿用既有规则（如 `Level → Level` 也不额外约束）。
 4. 回滚：改动集中在 `TryValidateTransition()` 的一条规则与一处编辑器提示，`git revert` 即可回到当前行为。
 
-## 七、待确认
+## 七、已确认的取舍
 
-1. 规则是否要额外要求"关卡属于某个 World（`WorldId > 0`）"才允许回 MainEntry？**建议不加**（与既有规则保持一致，且 WorldExitDoor 自身已校验 WorldId）。
-2. 关卡里的出口门要不要也统一成 `WorldExitDoor`（即关卡出口直接回 Main），还是保留现有 `World*-Level-Door`（关卡 → 世界 hub）？**建议保留现状**，本次只放开路线。
+1. 规则**不额外要求**"关卡属于某个 World（`WorldId > 0`）"——与既有规则保持一致，`WorldExitDoor` 自身已校验 WorldId。
+2. 关卡里的出口门**不统一**成 `WorldExitDoor`，本次只放开路线；`WorldExitDoor` 由使用者手动放置。
+
+## 八、执行结果
+
+执行日期：2026-09-21
+
+1. `Assets/Common/Scripts/SceneFlow/SceneFlowNavigation.cs`：新增 `Level → MainEntry`（仅 `entryReason == Door`）规则，与既有 `World → MainEntry (Door)` 对称。
+2. `Assets/Common/Editor/SceneFlow/LevelDoorEditor.cs`：`WorldExit` 预览里增加路线校验，非法路线直接在 Inspector 报错。
+3. 测试：`SceneFlowNavigationTests` +2（`Level → MainEntry` Door 通过 / Portal 拒绝）、`WorldExitDoorTargetResolutionTests` +2（`world2_leap_of_faith` / `world3_tingling` 的解析结果必须是合法路线）。
+4. EditMode 全量：**175 通过 / 3 既有失败**（上一轮 171/3，正好 +4 条新用例）。
+5. Play 模式验证：
+
+   | 场景 | 类型 | 结果 |
+   | --- | --- | --- |
+   | `World2-Hunt` | Level | 场景 → `Main`，玩家落点 `(-6.85, 0.54)`，目标门 `world2_entry` 在 `(-6.85, 0.63)`（修复前此例被拒） |
+   | `World3-ThePit` | Level | 场景 → `Main`，玩家落点 `(-1.84, 0.54)`，目标门 `world3_entry` 在 `(-1.84, 0.63)`（修复前此例被拒） |
+   | `World2-Entry` | World | 场景 → `Main`，落点同上（不回归确认） |
+
+   三例的 `capturedErrors` 均为空；退出 Play 后 `timeScale = 1`、`AudioListener.pause = false`、编辑器回到原先打开的场景。
+6. 未做（按确认）：未把关卡出口门统一成 `WorldExitDoor`，未改动 `World*-Level-Door`。

@@ -38,6 +38,28 @@ public sealed class SceneFlowNavigationTests
     }
 
     [Test]
+    public void LevelCanReturnToMainEntryThroughDoor()
+    {
+        var level = CreateMap("level.cave.01", MapType.Level, worldId: 1);
+        var mainEntry = CreateMap("main.entry", MapType.MainEntry);
+
+        var isValid = SceneFlowNavigation.TryValidateTransition(level, mainEntry, SceneFlowEntryReason.Door, out var error);
+
+        Assert.That(isValid, Is.True, error);
+    }
+
+    [Test]
+    public void LevelCannotEnterMainEntryThroughPortal()
+    {
+        var level = CreateMap("level.cave.01", MapType.Level, worldId: 1);
+        var mainEntry = CreateMap("main.entry", MapType.MainEntry);
+
+        var isValid = SceneFlowNavigation.TryValidateTransition(level, mainEntry, SceneFlowEntryReason.Portal, out _);
+
+        Assert.That(isValid, Is.False);
+    }
+
+    [Test]
     public void WorldCannotEnterLevelFromAnotherWorld()
     {
         var world = CreateMap("world.forest", MapType.World, worldId: 1);

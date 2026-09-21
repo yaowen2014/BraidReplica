@@ -37,6 +37,27 @@ public sealed class WorldExitDoorTargetResolutionTests
         Assert.That(targetDoorId, Is.EqualTo(expectedTargetDoorId));
     }
 
+    [TestCase("world2_leap_of_faith")]
+    [TestCase("world3_tingling")]
+    public void ResolvedTargetIsAValidDoorRouteFromTheLevel(string mapId)
+    {
+        Assert.That(catalog.TryGetMap(mapId, out var currentMap), Is.True, $"catalog 里缺少 map '{mapId}'");
+        Assert.That(currentMap.MapType, Is.EqualTo(MapType.Level), $"'{mapId}' 应为关卡场景");
+
+        Assert.That(
+            LevelDoor.TryResolveWorldExitTarget(catalog, currentMap, out var targetMapId, out _, out var resolveError),
+            Is.True,
+            resolveError);
+        Assert.That(catalog.TryGetMap(targetMapId, out var targetMap), Is.True);
+
+        // 回归保护：解析出来的目标必须是 SceneFlowNavigation 允许的路线，
+        // 否则门会在运行时被 LevelTransitionManager 拒绝。
+        var isValid = SceneFlowNavigation.TryValidateTransition(
+            currentMap, targetMap, SceneFlowEntryReason.Door, out var routeError);
+
+        Assert.That(isValid, Is.True, routeError);
+    }
+
     [Test]
     public void SceneWithoutWorldIdIsRejected()
     {

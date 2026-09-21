@@ -186,7 +186,20 @@ public sealed class LevelDoorEditor : Editor
         {
             EditorGUILayout.LabelField("Resolved Target Map", targetMapId);
             EditorGUILayout.LabelField("Resolved Target Door ID", targetDoorId);
-            DrawTargetDoorExistenceHint(catalog, targetDoorId);
+
+            // Surface route problems here instead of at runtime: a level door may only reach
+            // MainEntry through a door transition (SceneFlowNavigation).
+            if (catalog != null && sourceMap != null &&
+                catalog.TryGetMap(targetMapId, out var resolvedTargetMap) &&
+                !SceneFlowNavigation.TryValidateTransition(
+                    sourceMap, resolvedTargetMap, SceneFlowEntryReason.Door, out var routeError))
+            {
+                EditorGUILayout.HelpBox(routeError, MessageType.Error);
+            }
+            else
+            {
+                DrawTargetDoorExistenceHint(catalog, targetDoorId);
+            }
         }
         else
         {

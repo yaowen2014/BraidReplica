@@ -43,6 +43,16 @@ public static class SceneFlowNavigation
             return true;
         }
 
+        // A door inside a level may leave its world and land on the Main scene door of that
+        // world (WorldExitDoor). Symmetric with the World -> MainEntry rule above: only door
+        // transitions are allowed, portals and system-menu routes stay rejected.
+        if (source.MapType == MapType.Level && target.MapType == MapType.MainEntry &&
+            entryReason == SceneFlowEntryReason.Door)
+        {
+            error = string.Empty;
+            return true;
+        }
+
         if (source.MapType == MapType.World && target.MapType == MapType.Level && target.WorldId == source.WorldId)
         {
             error = string.Empty;
