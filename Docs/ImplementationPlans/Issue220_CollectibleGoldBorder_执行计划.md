@@ -1,7 +1,7 @@
 # Issue #220 执行计划：未收集碎片金色脉冲边框（Collected 图垫底）
 
 日期：2026-09-21
-状态：**待确认**——用户确认后执行
+状态：**已执行**（2026-09-21）——执行结果与偏差见第八节
 关联：GitHub Issue [#220](https://github.com/yaowen2014/BraidReplica/issues/220)
 
 ## 一、目标
@@ -88,3 +88,10 @@ API 与行为：
 1. 金色直接取现成的 `_HighlightColor (1, 0.66, 0.08)` + `_EmissionColor (1, 0.48, 0.03)` 可以吗？
 2. 脉冲沿用参考实现的 **0.5Hz（2 秒一周期）**，还是更快 / 更慢？
 3. 脉冲强弱范围沿用参考实现（tint 0→0.15、emission 0.08→0.75）还是更克制（例如 emission 0.05→0.45）？我倾向先用参考值做一版截图给你看，再按观感调。
+
+## 八、执行记录（2026-09-21）
+
+1. **材质偏差：未采用 `IgnoreTimeRewindGlowSpriteLit`**。该 shader 的 `Universal2D` 通道里发光项是注释掉的（`// litColor.rgb += GetGlowEmission(glowMask);`），2D 渲染器下只有 `_GlowTintStrength` 的染色插值生效，计划里的 emission 脉冲几乎不可见。改为新增 `Assets/Common/Materials/Sprites/CollectibleGoldBorderSpriteLit.mat`（`GoldenHighlightSpriteLit` 系列，发光在 `Universal2D` 通道里生效）：`_HighlightStrength = 1` 把轮廓固定成 `_HighlightColor (1, 0.66, 0.08)`，脉冲改的是 `_EmissionStrength`（0.08→0.75，发光色 `(1, 0.48, 0.03)`）。用户确认的三个取舍不变：金色用现成值且可配、0.5Hz 且可配、强弱先用参考值。
+2. **碎片数量修正**：实际 `FragmentCollection` 只有 **22** 个碎片（World2 10 + World3 12），不是计划里按图集推的 24 个；两张图集各 12 组里有 2 组未被任何场景或配置引用。22 组全部满足"Collected 比 Uncollected 宽高各多 6.3~11.6 px"，因此每个碎片都拿得到边框。
+3. **对齐方式**：两张图尺寸与 pivot 都可能不同（World2 运行时是居中 pivot），因此边框按"两张图 bounds 中心在世界空间重合"定位，不假设 pivot。
+4. **验证数据**（改动前后同机位截图、逐帧属性块采样、冻结态采样、EditMode 结果）记录在 Issue #220 的评论里，本文件不重复维护第二份。

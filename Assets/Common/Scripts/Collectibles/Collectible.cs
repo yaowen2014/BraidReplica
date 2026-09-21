@@ -18,6 +18,7 @@ public sealed class Collectible : MonoBehaviour
     [FormerlySerializedAs("fragmentSpriteRenderer")]
     [SerializeField] private SpriteRenderer uncollectedSpriteRenderer;
     [SerializeField] private SpriteRenderer collectedSpriteRenderer;
+    [SerializeField] private CollectibleUncollectedBorderVisual uncollectedBorderVisual;
 
     private bool isCollected;
 
@@ -183,6 +184,11 @@ public sealed class Collectible : MonoBehaviour
         {
             collectedSpriteRenderer = collectedVisualRoot.GetComponentInChildren<SpriteRenderer>(true);
         }
+
+        if (uncollectedBorderVisual == null && uncollectedVisualRoot != null)
+        {
+            uncollectedBorderVisual = uncollectedVisualRoot.GetComponentInChildren<CollectibleUncollectedBorderVisual>(true);
+        }
     }
 
     private void EnsureBodyReference()
@@ -260,6 +266,14 @@ public sealed class Collectible : MonoBehaviour
 
         activeSpriteRenderer.sprite = sprite;
         activeSpriteRenderer.enabled = true;
+
+        if (!isCollected && uncollectedBorderVisual != null)
+        {
+            // The Collected artwork is a slightly larger hollow rim; behind the Uncollected
+            // artwork it reads as a gold border around the fragment.
+            uncollectedBorderVisual.SetSprites(definition.CollectedSprite, definition.UncollectedSprite);
+        }
+
         if (triggerCollider != null)
         {
             triggerCollider.enabled = !isCollected;
