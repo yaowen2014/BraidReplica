@@ -3,6 +3,7 @@
 日期：2026-09-20
 状态：**计划完成；§七 决策点已确认（含 2026-09-21 的容量模型修订），尚未开始实施**（尚未改动任何代码）
 修订：**2026-09-21** —— 音效事件表的容量模型改为「内存预算驱动」（默认 4 MiB，服务“单关连续游玩 60 分钟仍可完整回放音效”的目标），取消固定条数上限与按时间窗口裁剪；见 §3.11 与 §七决策 8。
+修订：**2026-09-22** —— 补 §3.14「BGM 的源指定（方案 C：场景实例 + `BgmCatalog`）」，并据此更新 A2 / A4、§六 验收矩阵、§七 决策 9 与 §八 工作量。
 
 关联文档：
 
@@ -110,6 +111,7 @@ KC063 继续引用这些类型（全局命名空间、同一程序集），因�
 
 - `TimeRewindManager` **不是** `DontDestroyOnLoad`（每关一份，来自 `Assets/Common/Prefabs/Systems/TimeRewindManager.prefab`）。
 - 因此 BGM/音频服务**按"每关一份"起步**；"跨场景常驻一首 BGM"留到明确需要时再做（届时可挂在 `LevelTransitionManager` 这类常驻对象上）。
+- BGM 的源指定方式（哪一关播哪首）见 3.14：由关卡场景里的 `BackgroundMusic` 实例 + `BgmCatalog` 目录资产共同决定。
 
 ### 3.7 回退开关
 
@@ -419,6 +421,44 @@ var rate = rewinding ? -Math.Max(MinimumRewindRate, Math.Abs(lastMeasuredRate)) 
 
 **验收项**：按住 Shift 一直退到历史边界，音频应**停止倒退**（不是继续倒放），且 `DriftSeekCount` 不再增长。
 
+### 3.14 BGM 的源指定（方案 C：场景实例 + `BgmCatalog`）
+
+回答"某个关卡要播放什么 BGM 该怎么指定"。旧实现（`BackgroundMusicRewindPlayer`）只有一个 `[SerializeField] AudioClip bgmClip`，这条路径对长曲不成立（3.2 / A5：长曲必须走 `StreamingAssets` 分块流式，且不能被 `AudioClip` 引用），因此新方案把**"这一关有没有 BGM、音量与淡入淡出"留在场景里**，把**"播哪首"放进一张目录资产**。
+
+**两份配置的分工**
+
+| 位置 | 负责 | 字段 |
+| --- | --- | --- |
+| 关卡场景里的 `Assets/Common/Prefabs/Audio/BackgroundMusic.prefab` 实例 | 这一关**有没有** BGM；音量/淡入淡出的场景级微调；可选的源覆盖 | `sourceIdOverride`（空 = 查目录）、`volumeOverride`、`fadeInSeconds` / `fadeOutSeconds`（负值 = 用目录默认）、`usePcmBgm`（3.7 的回退开关） |
+| `Assets/Common/Resources/Audio/BgmCatalog.asset`（新建，`BgmCatalog` ScriptableObject） | 全局总览：哪个关卡播哪首 | 条目 = key（`mapId`，兜底 `scenePath`）→ `sourceId` + 源类型（`ResidentAudioClip` / `StreamingOgg`）+ `audioClip` 或 `streamingRelativePath` + 默认 `volume` / `fadeInSeconds` / `fadeOutSeconds` / `loop` / `priority` |
+
+目录资产放在 `Assets/Common/Resources/` 下，与 `SceneFlowCatalog`、`FragmentCollection`、`InteractHintCatalog` 的既有风格一致（`Resources.Load` + 编辑器校验器）。
+
+**解析顺序（优先级明确、可测）**
+
+1. 实例上的 `sourceIdOverride` 非空 → 直接用它（这一关临时换一首，或特殊场景）；
+2. 否则用 `SceneManager.GetActiveScene().path` 查 `SceneFlowCatalog.TryGetMapForScenePath` 拿 `mapId`，再按 `mapId` 查 `BgmCatalog`；
+3. `mapId` 查不到时用 `scenePath` 兜底（覆盖 Main / 非关卡场景）；
+4. 都查不到 → **本关没有 BGM**：不报错、不播放；编辑器下给一条 info 级提示，方便发现"忘了配"。
+
+解析时机放在 `BgmPcmVoicePlayer.OnEnable`（场景里的实例自己解析），不额外引入常驻服务——与 3.6"每关一份"一致；`sourceId` 同时作为 `PcmSourceCache` 的注册键（3.4 / A5）。
+
+**源的两条路径**
+
+- `ResidentAudioClip`：短循环（≤ 30 s，例如 `bgm.wav` 9.6 s）在加载期 `GetData` → float32 常驻 + 重采样到设备采样率（3.2 第 1 条）。
+- `StreamingOgg`：长曲（`downstream.ogg` 396.9 s）源放 `Assets/StreamingAssets/Audio/BGM/`，由 `PcmSourceCache` 分块流式 + 双向预取（A5）；**该文件不允许被任何 `AudioClip` 字段引用**。
+
+**校验与测试**
+
+编辑器菜单 `Tools/Braid Replica/Audio/Validate Bgm Catalog` + Edit 用例：
+
+1. 每条 catalog 条目的 key 都能在 `SceneFlowCatalog` 里解析到（`mapId` 或 `scenePath`）；重复 key 报错；
+2. `StreamingOgg` 条目的 `streamingRelativePath` 必须位于 `Assets/StreamingAssets/Audio/BGM/` 下，且全仓不存在以 `AudioClip` 引用该文件的地方（A5 第 2 条）；
+3. 配了 BGM 的关卡场景必须存在 `BackgroundMusic.prefab` 实例（否则运行时没人播）；反之"场景有实例、目录无条目"时给出提示；
+4. 解析函数单测：`mapId` 命中、`scenePath` 兜底、实例覆盖优先、无配置时返回"无 BGM"且不抛异常。
+
+**跨关语义（保持现状）**：BGM 每关一份、进关从头播；"跨场景无缝续播"不在本轮范围（3.6）。因此目录只需要回答"这一关播哪首"，不需要表达"从哪一秒接上"。将来若要做，需要把"是否重置播放位置"做成配置项，并在 `LevelTransitionManager` 一侧处理。
+
 ## 四、阶段拆解
 
 ### A0 · 抽库与回归基线（约 0.5 天）
@@ -458,6 +498,7 @@ var rate = rewinding ? -Math.Max(MinimumRewindRate, Math.Abs(lastMeasuredRate)) 
 ### A2 · BGM 组件 `BgmPcmVoicePlayer`（约 1 天）
 
 - 加载：常驻短循环（`GetData` → float32，加载期重采样到设备采样率）。
+- 源解析：按 3.14 的顺序（实例 `sourceIdOverride` → `BgmCatalog` 按 `mapId` → `scenePath` 兜底 → 无 BGM），解析结果作为 `PcmSourceCache` 的注册/加载键；解析失败只提示、不抛异常。
 - 播放语义：BGM 是事件日志之外的**常驻 loop 事件**（与 KC063 一致），`Play/Stop/SetVolume`。
 - 回溯：负 `Rate × TransportRate`，可听到连续倒放。
 - 暂停/恢复/失焦/采样率变化 → 走传输切换重对齐。
@@ -479,9 +520,13 @@ var rate = rewinding ? -Math.Max(MinimumRewindRate, Math.Abs(lastMeasuredRate)) 
 - 回溯结束恢复正放时是否有接缝；
 - 暂停→恢复、切窗口、切音频设备后的位置一致性。
 
-### A4 · 接入关卡（约 0.5 天）
+### A4 · 接入关卡与 BGM 源指定（约 1 天）
 
-`Assets/Common/Prefabs/Audio/BackgroundMusic.prefab` 换用新实现（开关默认关闭），并**决定哪几关放 BGM**（关卡目前没有任何 BGM 引用，见第七节待决策 #1）。
+1. `Assets/Common/Prefabs/Audio/BackgroundMusic.prefab` 换用新实现（`usePcmBgm` 默认关闭，见 3.7），并加上 3.14 的实例字段（`sourceIdOverride` / `volumeOverride` / 淡入淡出覆盖）。
+2. 新建 `Assets/Common/Resources/Audio/BgmCatalog.asset`（类型与条目结构见 3.14）；按决策 1 先配一个条目：`World2-ThreeEasyPieces`（`mapId`），源 = `downstream.ogg` 的 `StreamingOgg`。
+3. 在 `Assets/Scenes/Main/World2/Levels/World2-ThreeEasyPieces.unity` 放一个 `BackgroundMusic.prefab` 实例；其余关卡本轮不放，保持"未配置 = 静音且不报错"（见决策 9）。
+4. 接入编辑器校验器 `Tools/Braid Replica/Audio/Validate Bgm Catalog` 与 3.14 的四条 Edit 用例。
+5. 不做跨关无缝续播（3.6、3.14）。
 
 ### A5 · 长曲流式 BGM（本轮确认执行，约 1.5 天）
 
@@ -577,6 +622,8 @@ var rate = rewinding ? -Math.Max(MinimumRewindRate, Math.Abs(lastMeasuredRate)) 
 | 回溯到历史边界 | 时间轴冻结时音频**停止倒退**、无周期性 seek（`DriftSeekCount` 不增长，见 3.13） | 按住 Shift 退到底 |
 | 音频线程 | 每次回调 `CallbackAllocatedBytes = 0`，`MaximumCallbackMilliseconds` 远低于预算 | 读数 |
 | 内存 | BGM 常驻增量 < 8 MB | Profiler |
+| BGM 源解析 | 目标关卡按 `BgmCatalog` 解析到 `downstream.ogg`；实例 `sourceIdOverride` 优先；未配置的关卡静音且无报错 | 编辑器运行 + Edit 用例（3.14） |
+| 长曲引用约束 | `downstream.ogg` 不被任何 `AudioClip` 字段引用（校验器通过，A5 第 2 条） | `Validate Bgm Catalog` |
 | 可回退 | `usePcmBgm = false` 时行为与改造前一致 | A/B 对比 |
 
 ### B 阶段（7 个音效）
@@ -604,6 +651,7 @@ var rate = rewinding ? -Math.Max(MinimumRewindRate, Math.Abs(lastMeasuredRate)) 
 6. **`SoundEntityKind` 的去留**（见 3.9）：保留但只作统计/诊断标签（推荐，零成本），还是直接删掉、语义由 `Loop` / `Priority` / `SpatialMode` 表达？
 7. **B 阶段事件记录形态**（见 3.10）：采用 **β**（7 个音效统一记录稀疏事件，推荐）还是 **α**（可推导优先，只记录"踩头击杀 / 炮台发射"两个）？
 8. **音效事件表的内存预算**（见 3.11）：默认 **4 MiB**（按“单关 60 分钟”目标、可见 60 分钟 @ 约 18 次/秒），还是按真实关卡实测峰值速率另定？
+9. **BGM 的指定方式**（见 3.14）：采用 **方案 C**（关卡场景放 `BackgroundMusic` 实例 + `BgmCatalog` 目录资产，实例覆盖优先），还是方案 A（纯场景内引用）/ 方案 B（纯目录）？
 
 决策
 1. **哪几关放 BGM**：当前先在 Assets/Scenes/Main/World2/Levels/World2-ThreeEasyPieces.unity 中接入，音频素材使用 `downstream.ogg`
@@ -614,6 +662,7 @@ var rate = rewinding ? -Math.Max(MinimumRewindRate, Math.Abs(lastMeasuredRate)) 
 6.  **`SoundEntityKind` 的去留**：去除
 7.  **B 阶段事件记录形态**（见 3.10）：采用 **β**（7 个音效统一记录稀疏事件，推荐）
 8.  **音效事件表的内存预算**（见 3.11）：默认 **4 MiB**，服务“单关连续游玩 60 分钟仍可完整回放音效”；不设固定条数上限、不按时间窗口裁剪，超过预算按最老端回收并告警，接入时按真实关卡实测峰值速率回填
+9.  **BGM 的指定方式**（见 3.14）：采用 **方案 C** —— 关卡场景放 `BackgroundMusic.prefab` 实例负责“这一关有没有 BGM + 音量/淡入淡出 + 可选源覆盖”，“播哪首”由 `Assets/Common/Resources/Audio/BgmCatalog.asset` 按 `mapId`（兜底 `scenePath`）解析；优先级为“实例 `sourceIdOverride` > 目录 > 无 BGM（静音、不报错）”
 
 ## 八、工作量估算
 
@@ -623,15 +672,15 @@ var rate = rewinding ? -Math.Max(MinimumRewindRate, Math.Abs(lastMeasuredRate)) 
 | A1 生产运行时 | 1.5 天 |
 | A2 BGM 组件 | 1 天 |
 | A3 A/B 对比 | 0.5 天 |
-| A4 接入关卡 | 0.5 天 |
+| A4 接入关卡与 BGM 源指定（场景实例 + `BgmCatalog` + 校验器，见 3.14） | 1 天 |
 | A5 长曲流式（本轮确认执行） | 1.5 天 |
-| **A 合计** | **约 5.5 天** |
+| **A 合计** | **约 6 天** |
 | B0 混音扩展 | 1 天 |
 | B1 音效事件化 | 1.5 天 |
 | B2 倒放验证 | 1 天 |
 | B3 验收与文档 | 0.5 天 |
 | **B 合计** | **约 4 天** |
-| **A + B 合计** | **约 9.5 个工作日**（含 A5 长曲流式，不含 C 阶段） |
+| **A + B 合计** | **约 10 个工作日**（含 A5 长曲流式与 A4 的 `BgmCatalog`，不含 C 阶段） |
 
 ## 九、风险与本计划的对应措施
 
