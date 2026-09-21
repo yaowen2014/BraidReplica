@@ -991,6 +991,15 @@ public sealed class TimeRewindManager : MonoBehaviour
                 continue;
             }
 
+            // Rewind-immune objects keep their live state. A conditional immunity
+            // (the player standing on a RewindImmunitySupportSurface) is captured
+            // normally but must not have recorded channel values written back onto
+            // it while the immunity is active.
+            if (ShouldIgnoreDuringTimeControl(entity))
+            {
+                continue;
+            }
+
             var components = entity.GetComponents<MonoBehaviour>();
             for (var channelIndex = 0; channelIndex < restoredEntity.Channels.Count; channelIndex++)
             {
