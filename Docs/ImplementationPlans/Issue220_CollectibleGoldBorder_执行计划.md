@@ -1,0 +1,90 @@
+# Issue #220 执行计划：未收集碎片金色脉冲边框（Collected 图垫底）
+
+日期：2026-09-21
+状态：**待确认**——用户确认后执行
+关联：GitHub Issue [#220](https://github.com/yaowen2014/BraidReplica/issues/220)
+
+## 一、目标
+
+未收集状态的 `Collectible` 边缘不明显：用碎片对应的 **`Collected` 图**垫一圈**固定金色**边框，并以**一闪一闪**的方式强调；24 个碎片（World2 12 + World3 12）使用**同一颜色与同一套脉冲参数**。
+
+## 二、现状与依据（已核对，与 Issue 一致）
+
+1. 两版图尺寸差 **9~16 px（5~8%）**，`Collected` 稳定更大 → 垫底即可形成边框；但两版 pivot 都是 `(0,0)`（左下角）且尺寸不同，**必须按 `sprite.bounds` 中心对齐**。
+2. `Assets/Common/Prefabs/Collectibles/Collectible.prefab` 的 `Visual_Uncollected` 目前只有一个 SpriteRenderer（`scale 0.3`、`sortingOrder 4`），收集后整根节点 `SetActive(false)`。
+3. 可复用材质与属性：`Assets/Common/Materials/Sprites/IgnoreTimeRewindGlowSpriteLit.mat`，shader 暴露 `[PerRendererData]` 的 `_GlowTintColor` / `_GlowTintStrength` / `_GlowEmissionColor` / `_GlowEmissionStrength` / `_GlowMaskPower`（可用 `MaterialPropertyBlock` 逐 renderer 覆盖，不必实例化材质）。
+4. 脉冲参考 `IgnoreTimeRewindVisual.ApplyPulse()`：`pulse = 0.5 + 0.5 × sin(t × 0.5 × 2π)`（0.5Hz ≈ 2 秒一周期），`Time.unscaledTime` 驱动，用 `MaterialPropertyBlock` 在 min/max 强度间插值；**粒子部分不采用**。
+5. 现成金色（与游戏内既有金色一致）：`GoldenHighlightSpriteLit.mat` 的 `_HighlightColor = (1, 0.66, 0.08)`、`_EmissionColor = (1, 0.48, 0.03)`。
+6. 实例规模：World2/World3 每关约 20~80 个收集物实例（KC019 两个场景分别 52 / 34 处引用）→ 每个多一个 renderer，需要注意批处理与每帧开销。
+
+## 三、方案（推荐）
+
+### 1. 新增组件 `CollectibleUncollectedBorderVisual`
+
+位置：`Assets/Common/Scripts/Collectibles/CollectibleUncollectedBorderVisual.cs`，挂在边框 renderer 所在节点上。
+
+| 配置 | 默认 | 说明 |
+| --- | --- | --- |
+| `glowMaterial` | `IgnoreTimeRewindGlowSpriteLit.mat` | 共享材质，逐 renderer 用属性块覆盖颜色 |
+| `goldTintColor` | `(1, 0.66, 0.08)` | 固定金色 |
+| `goldEmissionColor` | `(1, 0.48, 0.03)`（HDR） | 脉冲发光色 |
+| `pulseFrequency` | `0.5` | 0.5Hz ≈ 2 秒一周期 |
+| `minTintStrength` / `maxTintStrength` | `0` / `0.15` | 参考实现取值，可按观感调 |
+| `minEmissionStrength` / `maxEmissionStrength` | `0.08` / `0.75` | 同上 |
+| `sortingOrderOffset` | `-1` | 边框渲染在未收集图之下 |
+
+API 与行为：
+
+1. `SetSprites(Sprite collectedSprite, Sprite uncollectedSprite)`：赋边框 sprite，并按两个 sprite 的 `bounds` 中心差设置本节点局部偏移（对齐），同时按 `sortingOrderOffset` 设置 sortingOrder；
+2. `LateUpdate()`：`pulse = 0.5 + 0.5 × sin(Time.unscaledTime × pulseFrequency × 2π)`，把金色 tint / emission 强度写进 `MaterialPropertyBlock`（无粒子）；
+3. 只在自身 `isActiveAndEnabled` 时更新（收集后随 `Visual_Uncollected` 一起关闭，自然停更）。
+
+### 2. `Collectible` 接入
+
+`Assets/Common/Scripts/Collectibles/Collectible.cs`：
+
+1. 新增 `[SerializeField] private CollectibleUncollectedBorderVisual uncollectedBorderVisual;`，为空时从 `Visual_Uncollected` 自动解析（兼容没有边框节点的旧实例）；
+2. 在 `ApplyFragmentVisualState()` 中，未收集分支调用 `uncollectedBorderVisual.SetSprites(definition.CollectedSprite, definition.UncollectedSprite)`；
+3. 收集时不需额外处理（`uncollectedVisualRoot.SetActive(false)` 已覆盖）。
+
+### 3. `Collectible.prefab` 增加边框节点
+
+在 `Visual_Uncollected` 下新增子节点 `Border`：
+
+1. SpriteRenderer：`m_LocalScale = 0.3`（与主体一致）、`sortingOrder = 3`、共享材质 `IgnoreTimeRewindGlowSpriteLit.mat`、sprite 留空（运行时赋值）；
+2. 挂 `CollectibleUncollectedBorderVisual` 组件（使用上面的默认值）；
+3. 通过幂等 Editor 工具 `Tools/Collectibles/Ensure Uncollected Border` 生成（已存在则跳过；只新增节点与组件，不动既有引用、缩放与排序）。
+
+## 四、执行步骤（确认后）
+
+1. **先截基线**：在 KC019 场景里固定机位截一张"未收集碎片（无边框）"的截图，作为改动前对照。
+2. 写 `CollectibleUncollectedBorderVisual` 组件脚本。
+3. 改 `Collectible.cs`（字段 + 自动解析 + 调用）。
+4. 写并运行 Editor 幂等工具，给 `Collectible.prefab` 补上边框节点。
+5. 编译 + Play 验证（第五节）。
+6. EditMode 全量对基线（**175 通过 / 3 既有失败**）。
+7. 提交：`feat(collectible): 未收集碎片补金色脉冲边框 (#220)`，正文写取舍与验证结论，长文引用本计划；并在 Issue #220 补一条含验证数据的评论。
+
+## 五、验收标准与验证数据
+
+1. **肉眼明显**：KC019 场景同一碎片、同一机位，改动前 / 改动后截图对比，边框清晰可见（金色一圈）。
+2. **脉冲正确**：逐帧读取边框 renderer 的属性块，采样 `_GlowTintStrength` / `_GlowEmissionStrength`，记录周期（期望 ≈2.0s）与 min/max 值；并确认 `Time.timeScale = 0`（暂停）时节奏不变（unscaled time）。
+3. **24 个碎片一致**：抽样 World2/World3 各若干碎片，边框颜色与脉冲参数完全相同（同一 prefab 默认值 + 运行时只按 bounds 对齐，不按碎片改色）。
+4. **收集后消失**：探针确认收集后 `Visual_Uncollected`（含边框）为 inactive；已收集视觉与碎片 UI 不变。
+5. **不回归**：收集逻辑（`FragmentStateRepository`）与回溯状态正常；EditMode 结果与基线一致。
+6. 收尾自查：`Time.timeScale == 1`、`AudioListener.pause == false`、编辑器不在 Play 模式、场景恢复。
+
+## 六、风险与回退
+
+1. **发光 shader 的适配风险**：`IgnoreTimeRewindGlowSpriteLit` 是为"免疫回溯绿光"设计的，可能带有遮罩/形状约束，出现"发光形状不对或被裁"时按顺序退化为：
+   1. 改用 `SpriteColorOverlaySpriteUnlit`（`_OverlayColor` 纯色叠加），实现更简单；
+   2. 新增一个极简的纯色/描边 shader（粗细、颜色完全可控）。
+2. **性能**：每个碎片多一个 renderer 且每帧写属性块；关卡内 20~80 个实例属可接受范围。若发现开销，可把脉冲更新降频到每 0.1s 一次（视觉上无差别）或只对屏幕内实例更新。
+3. **边框粗细由美术图决定**（每侧 4.5~8 px，±3px）：如需完全统一，后续改用"同图副本 + 固定缩放"或 shader 描边。
+4. **回滚**：新增组件 + prefab 新增节点 + `Collectible` 两处小改动，`git revert` 单次提交即可。
+
+## 七、待你确认
+
+1. 金色直接取现成的 `_HighlightColor (1, 0.66, 0.08)` + `_EmissionColor (1, 0.48, 0.03)` 可以吗？
+2. 脉冲沿用参考实现的 **0.5Hz（2 秒一周期）**，还是更快 / 更慢？
+3. 脉冲强弱范围沿用参考实现（tint 0→0.15、emission 0.08→0.75）还是更克制（例如 emission 0.05→0.45）？我倾向先用参考值做一版截图给你看，再按观感调。
