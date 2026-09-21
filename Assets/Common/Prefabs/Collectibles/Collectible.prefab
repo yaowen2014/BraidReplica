@@ -198,13 +198,19 @@ MonoBehaviour:
   borderMaterial: {fileID: 2100000, guid: 52a31df9956a13a49915ff78e62f87a7, type: 2}
   borderRenderer: {fileID: 4781588064655629270}
   targetRenderer: {fileID: 2005190266149186163}
-  goldColor: {r: 1, g: 0.66, b: 0.08, a: 1}
-  goldEmissionColor: {r: 1, g: 0.48, b: 0.03, a: 1}
-  goldStrength: 1
+  referenceCamera: {fileID: 0}
+  dimColor: {r: 0, g: 0, b: 0, a: 1}
+  brightColor: {r: 1, g: 0.66, b: 0.08, a: 1}
+  emissionColor: {r: 1, g: 0.48, b: 0.03, a: 1}
+  highlightStrength: 1
   sortingOrderOffset: -1
-  pulseFrequency: 0.5
-  minEmissionStrength: 0.08
-  maxEmissionStrength: 0.75
+  period: 2
+  brightRatio: 0.5
+  fadeDuration: 0.15
+  dimEmissionStrength: 0
+  brightEmissionStrength: 0.75
+  dimExtraWidthPixels: 0
+  brightExtraWidthPixels: 1
 --- !u!1 &5007141895156115204
 GameObject:
   m_ObjectHideFlags: 0
