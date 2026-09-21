@@ -46,6 +46,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TimeRewindManager
   rewindMemoryBudgetMiB: 128
+  memoryLimitNoticeSeconds: 6
+  memoryLimitNoticeMessage: "\u56DE\u6EAF\u5185\u5B58\u5DF2\u8FBE\u4E0A\u9650\uFF0C\u6700\u65E7\u7684\u5386\u53F2\u5F00\u59CB\u88AB\u4E22\u5F03\u3002\n\u5EFA\u8BAE\u9000\u51FA\u672C\u5173\u91CD\u65B0\u8FDB\u5165\uFF0C\u5373\u53EF\u6062\u590D\u4ECE\u5173\u5361\u5F00\u5934\u8D77\u7684\u5B8C\u6574\u56DE\u6EAF\u3002"
   rewindKey: 51
   alternateRewindKey: 52
   overlayFadeInDuration: 0.2
@@ -53,6 +55,7 @@ MonoBehaviour:
   rewindVisualFadeInDuration: 0.16
   rewindVisualFadeOutDuration: 0.24
   playerRewindMovementEpsilon: 0.0001
+  keyframeIntervalFrames: 120
 --- !u!114 &8456943537827248746
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -66,4 +69,5 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerDeathWorldFreezeController
   player: {fileID: 0}
-  freezeDelaySeconds: 1
+  gameplayCamera: {fileID: 0}
+  bottomEdgeMargin: 0.02

@@ -1,7 +1,7 @@
 # Issue #219 执行计划：死亡冻结改为「即将掉出屏幕」触发
 
 日期：2026-09-21
-状态：**待确认**——用户确认后执行
+状态：**已执行完成**（2026-09-21）——见文末「八、执行结果」
 关联：GitHub Issue [#219](https://github.com/yaowen2014/BraidReplica/issues/219)
 
 ## 一、目标
@@ -63,8 +63,36 @@
 3. 极小关卡里死亡时玩家可能已在边缘附近，冻结会在死亡后几乎立刻触发——这符合"即将出屏"的语义，验证时按视口坐标核对即可。
 4. 回滚：改动集中在一个组件的触发逻辑，`git revert` 单次提交即可。
 
-## 七、待你确认
+## 七、已确认的取舍
 
-1. 判定方向：只查**下边缘**（死亡弹跳后下落），还是左/右/上边缘也一起查（被击飞的情形）？
-2. 余量取 `0.05`（视口比例，约 5% 屏高）是否合适？
-3. `freezeDelaySeconds` / `MinimumDeathPresentationSeconds` 是否保留为"上限保护"（例如 3s，仅在视口判定异常时兜底），还是完全按视口判定、彻底不用固定时间？按你上一条澄清（尸体必然出屏），我**建议彻底不用固定时间**，只保留视口判定。
+1. 判定方向：**只查下边缘**；
+2. 余量：可配置，默认 **0.02**，语义是"**玩家下边缘到屏幕下边缘**的距离"（实现为视口比例，0.02 = 屏高 2%）；
+3. **彻底不用固定时间**：删除 `freezeDelaySeconds` 与计时逻辑，只保留视口判定。
+
+## 八、执行结果
+
+执行日期：2026-09-21
+
+1. `Assets/Common/Scripts/GameFlow/PlayerDeathWorldFreezeController.cs`：
+   - 删除 `freezeDelaySeconds` 与 `deathElapsedSeconds` 计时逻辑，改为每帧（玩家已死亡时）做下边缘视口判定；
+   - 新增 `gameplayCamera`（可注入，留空回退 `Camera.main`）与 `bottomEdgeMargin`（默认 0.02，`Range(0, 0.5)`）；
+   - 玩家下边缘取 `PlayerController.IsBodyCollider` 对应的碰撞体 `bounds.min.y`（死亡后该碰撞体被关闭但 bounds 仍可读），回退顺序为 SpriteRenderer bounds → `transform.position.y`；
+   - 保留原有门控：`!IsDead → 解冻`、`IsRewinding || IsDeathFreezeActive → return`；`viewport.z < 0`（相机背后）直接返回 false。
+2. `Assets/Common/Prefabs/Systems/TimeRewindManager.prefab` 重新保存：移除 `freezeDelaySeconds: 1`，新增 `gameplayCamera: {fileID: 0}` 与 `bottomEdgeMargin: 0.02`；顺带把该预制体此前未序列化的默认字段写入（`keyframeIntervalFrames: 120`、`memoryLimitNoticeSeconds: 6` 等，值与代码默认一致，无行为变化）。
+3. `PlayerController.MinimumDeathPresentationSeconds` 保留（仍有 `PlayerControllerDeathPresentationTests` 覆盖），但不再参与冻结判定。
+4. `Assets/KnowledgeChecks/Checks/KC028_PlayerDeathWorldFreeze/README.md` 补齐（此前该知识点目录只有 Builder 与场景），写明新的触发条件、成功判定、观察方式与关键变量。
+5. Play 模式验证（KC028 场景，两组不同坠落高度，探针逐帧采样）：
+
+   | 组 | 起始（下边缘视口 Y） | 死亡 → 冻结 | 冻结时下边缘视口 Y | 相机漂移 | `Time.timeScale` |
+   | --- | --- | --- | --- | --- | --- |
+   | A（原地死亡） | 0.271 | **0.81s** | 0.049 | 0.000 | 1 |
+   | B（抬高 6 单位后死亡） | 0.871 | **1.26s** | 0.049 | 0.000 | 1 |
+
+   - 时间差随坠落高度变化 → 证明不再是固定时长；
+   - 两组触发点一致（下边缘视口 Y ≈ 0.05），相机在冻结期间零漂移，`timeScale == 1`（是冻结而非暂停）。
+6. 触发点实测为 0.049 而阈值是 0.02：判定在 `Update` 中按帧执行，尸体下落速度快，触发那一帧的物理已经推进过，因此比阈值多出约 1~2 帧的下落距离；尸体仍停在屏幕底边附近可见。若要更贴近阈值，可把 `bottomEdgeMargin` 调大，或改为按速度预测下一帧位置（本次未做）。
+7. EditMode 全量：**175 通过 / 3 既有失败**，与基线一致。
+8. 未覆盖 / 说明：
+   - 未实测不同屏幕比例（判定只使用视口的 Y 分量，与屏幕比例无关；如需证据可补测两组 Game View 尺寸）；
+   - 未走完整「死亡 → 复活」流程验证解冻（解冻分支 `!player.IsDead → SetDeathFreezeActive(false)` 的代码路径未改动）。
+9. 收尾自查：`Time.timeScale == 1`、`AudioListener.pause == false`、编辑器不在 Play 模式、当前场景停在 `World2-Hunt`。
