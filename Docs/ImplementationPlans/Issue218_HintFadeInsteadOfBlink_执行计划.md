@@ -1,7 +1,7 @@
 # Issue #218 后续：交互提示改为「长显示 + 短暂淡出/淡入」执行计划
 
 日期：2026-09-21
-状态：**待确认**——用户确认后执行
+状态：**已执行完成**（2026-09-21）——见文末「九、执行结果」
 关联：GitHub Issue [#218](https://github.com/yaowen2014/BraidReplica/issues/218)（实现提交 `d8514ed`）
 
 ## 一、背景
@@ -79,3 +79,28 @@ alpha
 
 1. `fadeOutFraction` / `fadeInFraction` 是否也开放为字段（默认各 10%）？还是固定 10%、只开放 `Duration` 与最低透明度？
 2. 最低透明度是按**比例**乘算（保留美术设定的基础透明度），还是按**绝对值**设置（直接写成 0.1）？建议按比例。
+
+## 九、执行结果
+
+执行日期：2026-09-21
+
+实现时按计划里的建议选项落地：`fadeOutFraction` / `fadeInFraction` **开放为字段**（默认各 0.1）；最低透明度**按比例乘算**渲染器的原始 alpha。
+
+1. 代码改动：
+   - `Assets/Common/Scripts/UI/InteractHint.cs`：移除 `blinkCycleSeconds` / `blinkVisibleFraction`，改为 `cycleDurationSeconds`（默认 1.0）、`minimumAlpha`（默认 0.1）、`fadeOutFraction` / `fadeInFraction`（默认各 0.1）；alpha 曲线为"保持满值 → 淡出到 `minimumAlpha` → 淡回满值"；缓存并乘算 `SpriteRenderer.color.a` 与 `TMP_Text.alpha`；不再 enable/disable 渲染器；`Show()` 只在**隐藏 → 显示**跳变时重置周期起点。
+   - `Assets/Common/Scripts/UI/InteractHintService.cs`：只在状态变化时驱动 `SetVisible`，避免每帧重复调用把淡出周期不断重置（这正是排错中发现的问题，见第 3 点）。
+   - 三个 prefab 已由 `Tools/UI/Build Interact Hint Prefabs` 重新序列化，新字段可在 Inspector 配置、变体可各自覆盖。
+2. Play 模式复测（`World2-Entry`，玩家出生即在门口触发区内、不会掉死，逐帧采样 sprite alpha）：
+
+   | 配置 | 采样窗口 | 完全显示 | 淡出 | 淡入 | 最低 alpha | 渲染器被禁用帧数 |
+   | --- | --- | --- | --- | --- | --- | --- |
+   | 1.0s / 0.1 | 7.64s（≈7.6 周期） | 6.22s（81.5%） | 0.75s（9.9%） | 0.67s（8.8%） | 0.11 | **0** |
+   | 0.3s / 0.1 | 3.47s（≈11.6 周期） | 2.78s | 0.39s | 0.30s | 0.12 | **0** |
+
+   比例与规格一致（80% 完全显示、各 10% 淡出/淡入），最低值受单帧量化影响略高于配置值；整个周期渲染器始终启用，不再有"整块消失"。
+3. 排错记录（供以后参考）：
+   1. 首次采样测不到淡出，原因一：探针在协程里调用 `SceneManager.LoadScene`，把 REPL 的协程驱动一起卸载，后续协程不再被驱动（症状是连"10 帧 ping"都超时）。改为"先退出/重进 Play 恢复驱动 + 场景在编辑模式先打开"。
+   2. 原因二（真实缺陷）：服务每帧调用 `SetVisible(true)`，而 `Show()` 每次都重置周期起点 → 相位永远停在 0、alpha 恒为 1。已按第一节的改法修复。
+4. EditMode 全量：**175 通过 / 3 既有失败**，与基线一致。
+5. 提交时一并带上了你在 prefab 上的手调（基类新增 `SortingGroup`（sorting layer 6）、`TimeRewindInteractHint` 的 `SHIFT` 字号 2 与字色覆盖）。
+6. 未覆盖：真实复活流程下的表现（与前一份计划相同，需要在游戏里完整走一次死亡→复活）。收尾自查：`Time.timeScale == 1`、`AudioListener.pause == false`、编辑器不在 Play 模式、当前场景停在 `World2-Hunt`。

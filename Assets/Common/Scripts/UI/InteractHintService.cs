@@ -104,7 +104,7 @@ public sealed class InteractHintService : MonoBehaviour
     {
         if (!visible)
         {
-            if (hint != null)
+            if (hint != null && hint.IsVisible)
             {
                 hint.SetVisible(false);
             }
@@ -125,6 +125,10 @@ public sealed class InteractHintService : MonoBehaviour
             hint.SetVisible(false);
         }
 
-        hint.SetVisible(true);
+        if (!hint.IsVisible)
+        {
+            // Only drive the hidden → visible transition; the hint keeps its own fade cycle.
+            hint.SetVisible(true);
+        }
     }
 }

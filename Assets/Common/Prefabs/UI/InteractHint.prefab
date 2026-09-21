@@ -219,7 +219,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -282,6 +282,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1525007886126281558}
   - component: {fileID: 8433483102637808096}
+  - component: {fileID: 947712875765956325}
   m_Layer: 0
   m_Name: InteractHint
   m_TagString: Untagged
@@ -321,6 +322,21 @@ MonoBehaviour:
   targetPlayer: {fileID: 0}
   hintSocketName: HintSocket
   worldOffset: {x: 0, y: 0, z: 0}
-  blinkCycleSeconds: 1
-  blinkVisibleFraction: 0.7
+  cycleDurationSeconds: 1
+  minimumAlpha: 0.1
+  fadeOutFraction: 0.1
+  fadeInFraction: 0.1
   useUnscaledTime: 1
+--- !u!210 &947712875765956325
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7373769964316004594}
+  m_Enabled: 1
+  m_SortingLayerID: 6
+  m_SortingLayer: 8
+  m_SortingOrder: 10
+  m_SortAtRoot: 0
+  m_Sort3DAs2D: 0
