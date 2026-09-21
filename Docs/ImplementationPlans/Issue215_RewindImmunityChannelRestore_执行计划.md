@@ -44,8 +44,10 @@ if (!restoredEntity.IsExist || !entityRegistry.TryGetEntity(restoredEntity.Entit
     continue;
 }
 
-// 免疫对象在时间控制期间保持当前状态，不写回历史值
-if (ShouldAlwaysIgnore(entity) || !IsRewindingFor(entity))
+// 免疫对象在时间控制期间保持当前状态，不写回历史值。
+// 直接用 ShouldIgnoreDuringTimeControl 而不是 !IsRewindingFor，避免依赖
+// "恢复一定发生在 isRewinding == true 时" 这个隐含前提。
+if (ShouldIgnoreDuringTimeControl(entity))
 {
     continue;
 }
@@ -53,10 +55,22 @@ if (ShouldAlwaysIgnore(entity) || !IsRewindingFor(entity))
 
 好处：
 
-1. 与 `ProcessRewindToImmuneCollisions()` 写法一致，语义单一——一个实体要么整帧恢复，要么整帧不恢复。
+1. 语义单一——一个实体要么整帧恢复，要么整帧不恢复。`ProcessRewindToImmuneCollisions()`（`TimeRewindManager.cs:1121`）用的是等价写法 `ShouldAlwaysIgnore(sourceEntity) || !IsRewindingFor(sourceEntity)`，该方法开头有 `if (!isRewinding) return;` 守卫，所以两者在那里等价；通道恢复循环没有这个守卫，因此这里直接调用 `ShouldIgnoreDuringTimeControl(entity)` 更稳妥（`TryRestoreGlobalFrame` 虽然在恢复前会 `SetRewinding(true)`，但不值得把这个隐含前提写进新代码）。
 2. 一次覆盖玩家全部通道（Transform / Rigidbody2D / Animator / 嵌套 Animator 播放），不需要按通道类型逐个打补丁。
 3. 判定传实体本身（`RewindEntity` 与玩家同 GameObject），`ShouldIgnoreDuringTimeControl()` 里 `component.gameObject == player.gameObject` 的条件天然成立，不必新增接口。
 4. 采集侧保持不动：免疫期间世界仍记录玩家真实状态，回溯结束后的下一帧采集自然抹平分歧。
+
+### 免疫判定的三层覆盖情况（修复前后对照）
+
+| 路径 | 常驻免疫（`IgnoreTimeRewind`） | 条件免疫（玩家站在免疫表面上） |
+| --- | --- | --- |
+| 采集历史 | 排除（`TimeRewindManager.cs:632`、`:669`） | **不排除**，且是有意为之：免疫是暂时的，离开表面后要能继续按历史回退（KC044 用例 5） |
+| 恢复状态 | 无需过滤（历史里没有它） | 修复前**没有过滤**（本 Issue），修复后由实体级过滤跳过 |
+| 脚本查询（`IsRewindingFor` / `ShouldAdvanceWorldSimulation`） | 返回 ignore | 返回 ignore，但只对玩家生效（判定里硬编码了 `player`） |
+| 生命周期还原（`RestoreGlobalEntityLifecycle`） | 不涉及（没有生命周期记录） | 不涉及（玩家在回溯中不会新建/销毁） |
+| 回溯期物理冻结、时间控制通知 | 跳过（`:1492`、`:1514`） | 不跳过：玩家仍被 `simulated = false` 冻结，表面上的位移由 `UpdateRewindImmunitySupportRider()` 接管 |
+
+结论：最终策略是"**常驻免疫不进历史；条件免疫照常进历史，但恢复时跳过**"。过滤器收敛到管理器一处，不需要为某个具体游戏物体在角色脚本里逐通道改回状态。
 
 ### 方案 B（不推荐）：在 `PlayerController` 里把被写回的状态每帧改回来
 
