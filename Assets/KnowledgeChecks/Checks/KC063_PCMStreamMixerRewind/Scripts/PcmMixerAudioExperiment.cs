@@ -369,7 +369,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         if (mixer == null) { Debug.LogError("[KC063] PCM Audio Experiment has no PCM Stream Mixer.", this); return; }
         outputRate = mixer.SampleRate;
         cache = new PcmSourceCache(
-            new KC063OggPcmSourceDecoder(),
+            new OggPcmSourceDecoder(),
             outputRate,
             Mathf.Max(1, Mathf.RoundToInt(blockSeconds * outputRate)),
             Mathf.Max(1, Mathf.RoundToInt(prefetchMarginSeconds * outputRate)),

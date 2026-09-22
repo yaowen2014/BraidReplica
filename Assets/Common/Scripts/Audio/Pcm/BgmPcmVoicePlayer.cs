@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using UnityEngine;
 
 /// <summary>
@@ -25,7 +26,7 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
     [SerializeField] private bool usePcmBgm;
     [Tooltip("Short looping source (<= 30 s) decoded once at load; long sources stream instead (A5).")]
     [SerializeField] private AudioClip residentClip;
-    [Tooltip("StreamingAssets-relative OGG path. Streaming playback lands in A5.")]
+    [Tooltip("StreamingAssets-relative OGG path (e.g. Audio/BGM/downstream.ogg). Empty means 'ask the catalog'.")]
     [SerializeField] private string streamingRelativePath;
     [Tooltip("Explicit source id (decimal or 0x-hex). Empty means 'resolve from the BGM catalog' (see plan 3.14).")]
     [SerializeField] private string sourceIdOverride;
@@ -33,6 +34,9 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
     [Header("Fades (applied once the mixer can retarget a live voice - plan B0)")]
     [SerializeField, Min(0f)] private float fadeInSeconds = 0.5f;
     [SerializeField, Min(0f)] private float fadeOutSeconds = 0.5f;
+    [Header("Streaming (plan A5)")]
+    [SerializeField, Min(1f)] private float streamingBlockSeconds = 30f;
+    [SerializeField, Min(0.25f)] private float streamingPrefetchSeconds = 5f;
 
     private PcmAudioOutput output;
     private PcmSourceCache cache;
@@ -164,33 +168,53 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
             return false;
         }
 
-        if (!string.IsNullOrWhiteSpace(streamingRelativePath) && residentClip == null)
+        // Source selection (plan §3.14): something configured on this instance wins (that is the
+        // "override" case), otherwise the catalog answers for the active scene.
+        var source = ResolveSource();
+        if (source.Kind == BgmSourceKind.None)
         {
-            // Streaming is A5; refusing loudly keeps a half-wired prefab from playing silence.
-            loadError = "streaming BGM is not wired yet (plan A5); assign a short Resident Clip for now.";
-            Debug.LogWarning($"[BgmPcmVoicePlayer] {loadError}", this);
+            loadError = "no BGM source configured for this level.";
             return false;
         }
 
-        if (residentClip == null)
+        if (source.Kind == BgmSourceKind.ResidentAudioClip)
         {
-            loadError = "no BGM source configured.";
-            return false;
+            residentClip = source.ResidentClip;
+            if (!TryLoadResidentClip(out var info, out var block))
+            {
+                return false;
+            }
+
+            ActiveSourceId = source.SourceId;
+            cache = new PcmSourceCache(
+                new ResidentSourceDecoder(info, block, ActiveSourceId),
+                output.SampleRate,
+                blockFrames: (int)Math.Max(1L, info.OutputFrameCount),
+                prefetchMarginFrames: 1,
+                maxResidentBlocks: 2);
+            cache.Register(new PcmSourceRegistration(ActiveSourceId, $"resident://{residentClip.name}", true, BgmStartTimelineSample, source.Volume, residentClip.name));
+        }
+        else
+        {
+            ActiveSourceId = source.SourceId;
+            var path = Path.Combine(Application.streamingAssetsPath, source.StreamingRelativePath.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(path))
+            {
+                loadError = $"streaming source '{source.StreamingRelativePath}' is missing under StreamingAssets.";
+                Debug.LogWarning($"[BgmPcmVoicePlayer] {loadError}", this);
+                return false;
+            }
+
+            cache = new PcmSourceCache(
+                new OggPcmSourceDecoder(),
+                output.SampleRate,
+                blockFrames: Mathf.Max(1, Mathf.RoundToInt(streamingBlockSeconds * output.SampleRate)),
+                prefetchMarginFrames: Mathf.Max(1, Mathf.RoundToInt(streamingPrefetchSeconds * output.SampleRate)),
+                // 60 s resident window = two 30 s blocks (plan §3.2).
+                maxResidentBlocks: 2);
+            cache.Register(new PcmSourceRegistration(ActiveSourceId, path, true, BgmStartTimelineSample, source.Volume, source.StreamingRelativePath));
         }
 
-        if (!TryLoadResidentClip(out var info, out var block))
-        {
-            return false;
-        }
-
-        ActiveSourceId = TryParseSourceId(sourceIdOverride, out var overrideId) ? overrideId : DeriveSourceId();
-        cache = new PcmSourceCache(
-            new ResidentSourceDecoder(info, block, ActiveSourceId),
-            output.SampleRate,
-            blockFrames: (int)Math.Max(1L, info.OutputFrameCount),
-            prefetchMarginFrames: 1,
-            maxResidentBlocks: 2);
-        cache.Register(new PcmSourceRegistration(ActiveSourceId, $"resident://{residentClip.name}", true, BgmStartTimelineSample, volume, residentClip.name));
         scheduler = new PcmVoiceScheduler();
         scheduler.Configure(output);
         // A level's BGM is a single looping event; there is nothing old to forget.
@@ -199,6 +223,55 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
         wasRewinding = false;
         loadError = null;
         return true;
+    }
+
+    /// <summary>Resolved source for this level: instance fields first, then the catalog (plan §3.14).</summary>
+    private ResolvedSource ResolveSource()
+    {
+        var overrideId = TryParseSourceId(sourceIdOverride, out var parsedId) ? parsedId : 0UL;
+        if (!string.IsNullOrWhiteSpace(streamingRelativePath))
+        {
+            return new ResolvedSource(BgmSourceKind.StreamingOgg, overrideId != 0UL ? overrideId : DeriveSourceId(streamingRelativePath), null, streamingRelativePath, volume);
+        }
+
+        if (residentClip != null)
+        {
+            return new ResolvedSource(BgmSourceKind.ResidentAudioClip, overrideId != 0UL ? overrideId : DeriveSourceId(residentClip.name), residentClip, string.Empty, volume);
+        }
+
+        var catalog = BgmCatalog.LoadDefault();
+        if (catalog == null)
+        {
+            return default;
+        }
+
+        var resolved = catalog.Resolve(new SceneFlowBgmLevelKeySource(), UnityEngine.SceneManagement.SceneManager.GetActiveScene().path, sourceIdOverride);
+        if (resolved.Resolution != BgmSourceResolution.CatalogEntry || resolved.Entry == null)
+        {
+            return default;
+        }
+
+        var entry = resolved.Entry;
+        var sourceId = entry.TryGetSourceId(out var catalogId) ? catalogId : DeriveSourceId(entry.StreamingRelativePath ?? string.Empty);
+        return new ResolvedSource(entry.SourceKind, sourceId, entry.ResidentClip, entry.StreamingRelativePath, entry.Volume);
+    }
+
+    private readonly struct ResolvedSource
+    {
+        public ResolvedSource(BgmSourceKind kind, ulong sourceId, AudioClip clip, string streamingPath, float volume)
+        {
+            Kind = kind;
+            SourceId = sourceId;
+            ResidentClip = clip;
+            StreamingRelativePath = streamingPath ?? string.Empty;
+            Volume = volume;
+        }
+
+        public BgmSourceKind Kind { get; }
+        public ulong SourceId { get; }
+        public AudioClip ResidentClip { get; }
+        public string StreamingRelativePath { get; }
+        public float Volume { get; }
     }
 
     /// <summary>Parses a configured source id: decimal, 0x-hex, or empty (meaning "resolve from the catalog").</summary>
@@ -219,14 +292,16 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
         return ulong.TryParse(text, out sourceId);
     }
 
-    private ulong DeriveSourceId()
+    private ulong DeriveSourceId() => DeriveSourceId(residentClip != null ? residentClip.name : string.Empty);
+
+    private static ulong DeriveSourceId(string sourceName)
     {
         // FNV-1a over the clip name: stable across sessions, so a rebind (level reload, A/B toggle)
         // reuses the same source identity instead of looking like a new source every time.
         const ulong offset = 0xCBF29CE484222325UL;
         const ulong prime = 0x100000001B3UL;
         var hash = offset;
-        var name = residentClip.name;
+        var name = sourceName ?? string.Empty;
         for (var index = 0; index < name.Length; index++)
         {
             hash ^= name[index];
