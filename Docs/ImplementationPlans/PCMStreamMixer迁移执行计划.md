@@ -1,7 +1,7 @@
 # PCMStreamMixer 迁移执行计划（A + B）
 
 日期：2026-09-20
-状态：**计划完成；§七 决策点已确认（含 2026-09-21 的容量模型修订），尚未开始实施**（尚未改动任何代码）
+状态：**实施中** —— §七 决策点已确认；A0 已完成，A1 进行中（见“实施进度”）
 修订：**2026-09-21** —— 音效事件表的容量模型改为「内存预算驱动」（默认 4 MiB，服务“单关连续游玩 60 分钟仍可完整回放音效”的目标），取消固定条数上限与按时间窗口裁剪；见 §3.11 与 §七决策 8。
 修订：**2026-09-22** —— 补 §3.14「BGM 的源指定（方案 C：场景实例 + `BgmCatalog`）」，并据此更新 A2 / A4、§六 验收矩阵、§七 决策 9 与 §八 工作量。
 
@@ -11,6 +11,15 @@
 - `音频Voice模型迁移执行计划.md`（KC063 里 voice 模型的实施记录与实测数据）
 - `Docs/Audio_VoiceModel_Architecture.md`（voice 模型架构原理）
 - `Docs/Audio_Resampling_Basics.md`（变速播放与重采样原理）
+
+## 实施进度
+
+| 阶段 | 状态 |
+| --- | --- |
+| A0 抽库 | ✅ 已完成（`bb48451`）：4 个纯逻辑文件移入 `Assets/Common/Scripts/Audio/Pcm/`；KC063 Play 34 s 读数 voices=1 / seek=0 / missing=0 / alloc=0 / dropped=0 / rate=1.000 |
+| A1 生产运行时 | 🟡 进行中：`PcmTimelineTransport` 已完成（9 条 Edit 用例，含主线程零分配断言，EditMode 181 通过 / 3 既有失败）；`PcmVoiceScheduler`、`PcmSourceCache`、`PcmAudioOutput` 的更名与读数补齐待做 |
+| A2 / A3 / A4 / A5 | ⏳ 未开始 |
+| B0 / B1 / B2 / B3 | ⏳ 未开始 |
 
 ## 一、范围
 

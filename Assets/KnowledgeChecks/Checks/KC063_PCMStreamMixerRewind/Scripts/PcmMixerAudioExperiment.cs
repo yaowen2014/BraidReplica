@@ -31,11 +31,8 @@ public sealed class PcmMixerClipEntry
 public sealed class PcmMixerAudioExperiment : MonoBehaviour
 {
     private const ulong CannonSourceId = 0xC0000001UL;
-    /// <summary>Window used to measure how fast the timeline itself is moving.</summary>
-    private const double TransportWindowSeconds = 0.3d;
-    /// <summary>Below this the timeline is treated as paused, so the last known speed is kept.</summary>
-    private const double MinimumMeasurableRate = 0.02d;
-    private const double MinimumRewindRate = 0.5d;
+    // The transport window / measurable-rate / minimum-rewind-rate / jump-threshold constants now
+    // live in the production transport (see PcmTimelineTransport defaults).
     /// <summary>
     /// Drift controller time constant. The voice rate is bent by <c>c = drift / (T × transport)</c>
     /// so the offset decays with time constant T without ever moving the playhead. A residual
@@ -65,14 +62,6 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     /// second; smoothing first leaves only the real offset.
     /// </summary>
     private const double DriftSmoothingSeconds = 0.5d;
-    /// <summary>
-    /// A single frame that advances the timeline by more than this is a discontinuity, not motion.
-    /// Unity catches fixed steps up in bursts, and the game timeline has been measured jumping
-    /// 615,360 samples (12.8 s) inside one frame after heavy rewind work. The jump is subtracted
-    /// out of the clock the audio follows, so the music keeps playing at its own speed instead of
-    /// being fast-forwarded or repositioned; the next transport change re-syncs exactly.
-    /// </summary>
-    private const double TimelineJumpThresholdSeconds = 1d;
     /// <summary>
     /// How long a bound voice may stay missing from the audio thread before it is re-issued.
     /// Longer than one DSP callback, so a voice that was just started is not restarted.
@@ -165,20 +154,12 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     private ulong nextVoiceId = 1UL;
     private bool wasRewinding;
     private long gridEventIndex = 1L;
-    private double transportWindowStartTime;
-    private double transportWindowStartSample;
-    private bool hasTransportWindow;
-    private double lastMeasuredRate = 1d;
     /// <summary>
-    /// Sum of the timeline discontinuities the audio deliberately did not follow. Subtracting it
-    /// from the published sample gives the clock the voices track: the game timeline's motion
-    /// without its catch-up jumps. Reset whenever the transport changes, because that is when the
-    /// voices are re-aligned to the absolute timeline anyway.
+    /// Published transport: timeline → rate, with simulator catch-up jumps kept out of the audio
+    /// clock. The production component owns this logic (<see cref="PcmTimelineTransport"/>); this
+    /// script only feeds it the current sample and forwards the resulting rate to the mixer.
     /// </summary>
-    private double timelineJumpOffsetFrames;
-    private long lastAbsoluteTimelineSample;
-    private bool hasLastAbsoluteTimelineSample;
-    private long timelineJumpCount;
+    private readonly PcmTimelineTransport transport = new();
     /// <summary>Last measured BGM drift, kept as a readout: it is the quantity drift chasing must bound.</summary>
     private double lastBgmDriftFrames;
 
@@ -238,7 +219,9 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     /// <summary>Rate the drift controller currently asks the BGM voice to run at (1 = nominal).</summary>
     public double BgmVoiceRate => bgmRegistered && voiceBindings.TryGetValue(bgmEntity.Id, out var binding) ? binding.Rate : 1d;
     /// <summary>Timeline discontinuities the audio deliberately did not follow. Informational.</summary>
-    public long TimelineJumpCount => timelineJumpCount;
+    public long TimelineJumpCount => transport.TimelineJumpCount;
+    /// <summary>The production transport driving the audio clock (see PcmTimelineTransport).</summary>
+    public PcmTimelineTransport Transport => transport;
     public int CannonFrameCount => (int)Math.Min(int.MaxValue, cannonFrameCount);
     public int CannonChannels => cannonChannels;
     public string CacheRanges => string.Join(" | ", streams.Where(stream => stream.IsReady).Select(stream => $"{DisplayName(stream)}: {string.Join(", ", stream.Blocks.Values.OrderBy(block => block.BlockIndex).Select(block => $"{block.StartFrame / (double)outputRate:F1}-{block.EndFrameExclusive / (double)outputRate:F1}s"))}"));
@@ -273,9 +256,13 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         // direction change is the one that re-seeks every live voice.
         var transportChanged = rewinding != wasRewinding;
 
-        AccumulateTimelineJumps(timelineSample, transportChanged);
-        var motionTimelineSample = timelineSample - timelineJumpOffsetFrames;
-        UpdateTransport(motionTimelineSample, rewinding, transportChanged);
+        var motionTimelineSample = transport.Advance(
+            timelineSample,
+            rewinding,
+            transportChanged,
+            Time.unscaledTimeAsDouble,
+            outputRate);
+        mixer.SetTransportRate(transport.Rate);
         // Event placement and the active set stay in absolute timeline time: that is the clock the
         // game schedules sounds on. Only the voices follow the jump-free clock.
         AppendScheduledGridEvents(timelineSample, rewinding);
@@ -376,64 +363,6 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
             bgmRegistered = true;
             return;
         }
-    }
-
-    /// <summary>
-    /// A transport change re-syncs everything to the absolute timeline, so any discontinuity
-    /// accumulated before it becomes irrelevant. Everything else accumulates the difference.
-    /// </summary>
-    private void AccumulateTimelineJumps(long timelineSample, bool transportChanged)
-    {
-        if (transportChanged || !hasLastAbsoluteTimelineSample)
-        {
-            timelineJumpOffsetFrames = 0d;
-            lastAbsoluteTimelineSample = timelineSample;
-            hasLastAbsoluteTimelineSample = true;
-            return;
-        }
-
-        var delta = timelineSample - lastAbsoluteTimelineSample;
-        lastAbsoluteTimelineSample = timelineSample;
-        if (Math.Abs(delta) > outputRate * TimelineJumpThresholdSeconds)
-        {
-            // A whole simulation jump landed inside one frame: keep it out of the audio clock.
-            timelineJumpOffsetFrames += delta;
-            timelineJumpCount++;
-        }
-    }
-
-    /// <summary>
-    /// Publishes the transport rate the audio thread multiplies into every voice rate.
-    /// Forward playback is exactly +1 so the stream free-runs against the audio clock;
-    /// rewind speed is measured from the timeline, so any rewind rate works without
-    /// hard-coding one, and the sound is heard running backwards.
-    /// </summary>
-    private void UpdateTransport(double timelineSample, bool rewinding, bool transportChanged)
-    {
-        if (transportChanged || !hasTransportWindow)
-        {
-            hasTransportWindow = true;
-            transportWindowStartTime = Time.unscaledTimeAsDouble;
-            transportWindowStartSample = timelineSample;
-        }
-
-        var now = Time.unscaledTimeAsDouble;
-        var elapsed = now - transportWindowStartTime;
-        if (elapsed >= TransportWindowSeconds && mixer.SampleRate > 0)
-        {
-            var measured = (timelineSample - transportWindowStartSample) / (elapsed * mixer.SampleRate);
-            transportWindowStartTime = now;
-            transportWindowStartSample = timelineSample;
-            // The timeline is frame-quantised, so a single window can read as zero even
-            // mid-rewind; only a settled window is allowed to replace the known speed.
-            if (Math.Abs(measured) >= MinimumMeasurableRate)
-            {
-                lastMeasuredRate = measured;
-            }
-        }
-
-        var rate = rewinding ? -Math.Max(MinimumRewindRate, Math.Abs(lastMeasuredRate)) : 1d;
-        mixer.SetTransportRate(rate);
     }
 
     /// <summary>Turns the deterministic grid into ordinary events as the timeline reaches them.</summary>
@@ -747,8 +676,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         nextEventId = 1UL;
         nextVoiceId = 1UL;
         gridEventIndex = 1L;
-        hasTransportWindow = false;
-        lastMeasuredRate = 1d;
+        transport.Reset();
         wasRewinding = false;
         for (var index = 0; index < ConfiguredClipCount; index++)
         {
