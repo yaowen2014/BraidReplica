@@ -210,6 +210,7 @@ public static class BgmCatalogAssetUtility
                 contents.AddComponent<AudioSource>();
             }
 
+            var changed = false;
             var createdOutput = false;
             if (contents.GetComponent<PcmAudioOutput>() == null)
             {
@@ -224,10 +225,42 @@ public static class BgmCatalogAssetUtility
                 createdPlayer = true;
             }
 
-            if (createdOutput || createdPlayer)
+            // The PCM stream gets its own AudioSource: the legacy player uses the one on the root,
+            // and the A/B switch must not have the two fighting over a single source.
+            const string streamSourceName = "PcmStreamSource";
+            var streamSourceTransform = contents.transform.Find(streamSourceName);
+            if (streamSourceTransform == null)
+            {
+                streamSourceTransform = new GameObject(streamSourceName).transform;
+                streamSourceTransform.SetParent(contents.transform, false);
+                changed = true;
+            }
+
+            var streamSource = streamSourceTransform.GetComponent<AudioSource>();
+            if (streamSource == null)
+            {
+                streamSource = streamSourceTransform.gameObject.AddComponent<AudioSource>();
+                changed = true;
+            }
+
+            streamSource.playOnAwake = false;
+            streamSource.loop = true;
+            streamSource.spatialBlend = 0f;
+
+            var output = contents.GetComponent<PcmAudioOutput>();
+            var serialized = new SerializedObject(output);
+            var overrideProperty = serialized.FindProperty("outputSourceOverride");
+            if (overrideProperty.objectReferenceValue == null)
+            {
+                overrideProperty.objectReferenceValue = streamSource;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+                changed = true;
+            }
+
+            if (createdOutput || createdPlayer || changed)
             {
                 PrefabUtility.SaveAsPrefabAsset(contents, PrefabPath);
-                Debug.Log($"[BgmCatalog] wired {PrefabPath} with PcmAudioOutput + BgmPcmVoicePlayer (usePcmBgm stays off)");
+                Debug.Log($"[BgmCatalog] wired {PrefabPath}: PcmAudioOutput + BgmPcmVoicePlayer + dedicated {streamSourceName} AudioSource (usePcmBgm stays off)");
             }
         }
         finally

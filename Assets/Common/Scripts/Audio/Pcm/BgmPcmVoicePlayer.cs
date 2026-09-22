@@ -39,6 +39,9 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
     [SerializeField, Min(0.25f)] private float streamingPrefetchSeconds = 5f;
 
     private PcmAudioOutput output;
+    private BackgroundMusicRewindPlayer legacyPlayer;
+    private bool lastAppliedUsePcmBgm;
+    private bool switchAppliedOnce;
     private PcmSourceCache cache;
     private PcmVoiceScheduler scheduler;
     private readonly PcmTimelineTransport transport = new();
@@ -77,6 +80,7 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
     private void Awake()
     {
         output = GetComponent<PcmAudioOutput>();
+        legacyPlayer = GetComponent<BackgroundMusicRewindPlayer>();
     }
 
     private void OnApplicationFocus(bool hasFocus) => realignRequested = true;
@@ -110,11 +114,57 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
             return;
         }
 
+        ApplySwitchState();
         BeginPcmPlayback();
+    }
+
+    /// <summary>
+    /// A/B switch (plan §3.7): exactly one player may drive audio. Without this the legacy player
+    /// keeps playing on the shared AudioSource and the PCM stream is heard "underneath" it.
+    /// </summary>
+    private void ApplySwitchState()
+    {
+        lastAppliedUsePcmBgm = usePcmBgm;
+        switchAppliedOnce = true;
+        if (usePcmBgm)
+        {
+            if (legacyPlayer != null)
+            {
+                legacyPlayer.enabled = false;
+            }
+
+            // The legacy player uses the AudioSource on this GameObject; the PCM stream has its own
+            // (outputSourceOverride), so stopping the shared one is safe and necessary.
+            if (output != null && output.HasDedicatedSource)
+            {
+                var sharedSource = GetComponent<AudioSource>();
+                if (sharedSource != null)
+                {
+                    sharedSource.Stop();
+                }
+            }
+
+            return;
+        }
+
+        if (legacyPlayer != null)
+        {
+            legacyPlayer.enabled = true;
+        }
     }
 
     private void Update()
     {
+        // Honour a switch flipped in the inspector while playing.
+        if (Application.isPlaying && switchAppliedOnce && usePcmBgm != lastAppliedUsePcmBgm)
+        {
+            ApplySwitchState();
+            if (usePcmBgm && !IsBgmRegistered)
+            {
+                BeginPcmPlayback();
+            }
+        }
+
         if (!usePcmBgm || cache == null || scheduler == null || output == null)
         {
             return;

@@ -30,6 +30,8 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
 
     [SerializeField, Range(0.05f, 1f)] private float masterGain = 0.25f;
     [SerializeField] private bool autoStart = true;
+    [Tooltip("Dedicated AudioSource for the PCM stream. Leave empty to use the AudioSource on this GameObject.")]
+    [SerializeField] private AudioSource outputSourceOverride;
     [SerializeField, Tooltip("Hermite interpolation for fractional playback rates. At ±1 the playhead is integral and interpolation is exact either way.")]
     private bool useHermiteInterpolation = true;
 
@@ -87,6 +89,8 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
     private int voiceSnapshotVersion;
 
     public int SampleRate => sampleRate;
+    /// <summary>True when the PCM stream owns its own AudioSource instead of sharing the GameObject's.</summary>
+    public bool HasDedicatedSource => outputSourceOverride != null;
     public int DspBufferFrames => dspBufferFrames;
     public int InternalChunkFrames => Mathf.RoundToInt(sampleRate * (InternalChunkMilliseconds / 1000f));
     public int VoiceCapacity => MaxVoices;
@@ -240,7 +244,14 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
 
     private void CreateOutput()
     {
-        outputSource = GetComponent<AudioSource>();
+        outputSource = outputSourceOverride != null ? outputSourceOverride : GetComponent<AudioSource>();
+        if (outputSource == null)
+        {
+            UnityEngine.Debug.LogError("[PcmAudioOutput] no AudioSource available for the PCM stream.", this);
+            enabled = false;
+            return;
+        }
+
         outputSource.playOnAwake = false;
         outputSource.loop = true;
         outputSource.spatialBlend = 0f;
