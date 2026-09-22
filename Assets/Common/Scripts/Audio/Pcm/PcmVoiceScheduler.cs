@@ -42,8 +42,15 @@ public sealed class PcmVoiceBinding
 /// </summary>
 public sealed class PcmVoiceScheduler : IPcmPlayheadSource
 {
-    /// <summary>How far back one-shot events are kept so rewind can rebuild voices.</summary>
-    public const float DefaultEventLogRetentionSeconds = 60f;
+    /// <summary>Rough per-record footprint used to turn the memory budget into a record count.</summary>
+    public const int EventRecordBytes = 64;
+
+    /// <summary>
+    /// Memory budget for the retained event log (plan 3.11 / B1). The log has no time limit: it keeps
+    /// whatever fits, and reclaims the oldest records once it does not. 4 MiB covers a 60 minute level
+    /// at roughly 18 events per second.
+    /// </summary>
+    public const long DefaultEventLogMemoryBudgetBytes = 4L * 1024L * 1024L;
 
     /// <summary>Last-resort drift bound. A re-seek repositions the stream and is audible.</summary>
     public const double DefaultDriftSeekThresholdSeconds = 20d;
@@ -95,8 +102,11 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
     private readonly double voiceStartGraceSeconds;
 
     private IPcmVoiceOutput output;
-    private float eventLogRetentionSeconds = DefaultEventLogRetentionSeconds;
-    private ulong nextEventId = 1UL;
+    private long eventLogMemoryBudgetBytes = DefaultEventLogMemoryBudgetBytes;
+    private long reclaimedEventCount;
+    private int memoryBudgetWarningCount;
+    private long lastAbsoluteTimelineSample;
+    private bool hasLastAbsoluteTimelineSample;
     private ulong nextVoiceId = 1UL;
     private bool bgmRegistered;
     private SoundEntity bgmEntity;
@@ -125,12 +135,21 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
     /// <summary>Drift bound in frames; exposed so diagnostics can show the threshold in seconds.</summary>
     public double DriftSeekThresholdSeconds => driftSeekThresholdSeconds;
 
-    /// <summary>Retention window for one-shot events. 0 means "keep everything" (budget-driven later).</summary>
-    public float EventLogRetentionSeconds
+    /// <summary>Memory budget for the retained event log. Records are reclaimed oldest-first when exceeded.</summary>
+    public long EventLogMemoryBudgetBytes
     {
-        get => eventLogRetentionSeconds;
-        set => eventLogRetentionSeconds = Math.Max(0f, value);
+        get => eventLogMemoryBudgetBytes;
+        set => eventLogMemoryBudgetBytes = Math.Max(EventRecordBytes, value);
     }
+
+    /// <summary>Records dropped because the budget was exceeded. A level should normally stay at zero.</summary>
+    public long ReclaimedEventCount => reclaimedEventCount;
+
+    /// <summary>How often the budget warning fired (once per exceeded window).</summary>
+    public int MemoryBudgetWarningCount => memoryBudgetWarningCount;
+
+    /// <summary>Approximate bytes the retained event log occupies.</summary>
+    public long RetainedEventBytes => (long)eventLog.Count * EventRecordBytes;
 
     public bool HasBgm => bgmRegistered;
     public int EventCount => eventLog.Count;
@@ -155,7 +174,9 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
     {
         eventLog.Clear();
         voiceBindings.Clear();
-        nextEventId = 1UL;
+        reclaimedEventCount = 0L;
+        memoryBudgetWarningCount = 0;
+        hasLastAbsoluteTimelineSample = false;
         nextVoiceId = 1UL;
         bgmRegistered = false;
         bgmEntity = default;
@@ -180,8 +201,16 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
         float gainLeft = -1f,
         float gainRight = -1f)
     {
+        // Deterministic id from (source, start sample): re-adding the same logical event after a
+        // branch rebuilds the identical record instead of a duplicate one (plan 3.11, beta).
+        var id = DeriveEventId(sourceId, Math.Max(0L, startTimelineSample));
+        if (ContainsEvent(id))
+        {
+            return FindEvent(id);
+        }
+
         var entity = new SoundEntity(
-            SoundEntityTimeline.CannonEntityIdBase + nextEventId++,
+            id,
             kind,
             sourceId,
             Math.Max(0L, startTimelineSample),
@@ -193,7 +222,95 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
             gainLeft,
             gainRight);
         eventLog.Add(entity);
+        EnforceMemoryBudget();
         return entity;
+    }
+
+    /// <summary>Id derived from the source and its start position, so it is stable across branches.</summary>
+    public static ulong DeriveEventId(ulong sourceId, long startTimelineSample)
+    {
+        unchecked
+        {
+            var hash = 1469598103934665603UL;
+            hash = (hash ^ sourceId) * 1099511628211UL;
+            hash = (hash ^ (ulong)startTimelineSample) * 1099511628211UL;
+            return hash == 0UL ? 1UL : hash;
+        }
+    }
+
+    private bool ContainsEvent(ulong id)
+    {
+        for (var index = eventLog.Count - 1; index >= 0; index--)
+        {
+            if (eventLog[index].Id == id)
+            {
+                return true;
+            }
+
+            // The log is sorted by start position, so once we walk past the same start we can stop.
+            if (eventLog[index].Id < id && index < eventLog.Count - 1)
+            {
+                break;
+            }
+        }
+
+        return false;
+    }
+
+    private SoundEntity FindEvent(ulong id)
+    {
+        for (var index = 0; index < eventLog.Count; index++)
+        {
+            if (eventLog[index].Id == id)
+            {
+                return eventLog[index];
+            }
+        }
+
+        return default;
+    }
+
+    /// <summary>
+    /// Reclaims the oldest records when the log outgrows its budget (plan 3.11 / B1): voices still
+    /// bound to a reclaimed record are stopped first, and the oldest 10% is dropped in one pass so
+    /// the cost is amortised instead of paid every Add.
+    /// </summary>
+    private void EnforceMemoryBudget()
+    {
+        if (RetainedEventBytes <= eventLogMemoryBudgetBytes)
+        {
+            return;
+        }
+
+        var target = eventLogMemoryBudgetBytes * 9L / 10L / EventRecordBytes;
+        var removeCount = 0;
+        while (removeCount < eventLog.Count && eventLog.Count - removeCount > target)
+        {
+            var entity = eventLog[removeCount];
+            if (voiceBindings.TryGetValue(entity.Id, out var binding))
+            {
+                if (output == null || !output.TryEnqueueVoiceCommand(new PcmVoiceCommand(PcmVoiceCommandKind.Stop, binding.VoiceId)))
+                {
+                    break;
+                }
+
+                voiceBindings.Remove(entity.Id);
+                StoppedVoiceCount++;
+            }
+
+            removeCount++;
+        }
+
+        if (removeCount > 0)
+        {
+            eventLog.RemoveRange(0, removeCount);
+            reclaimedEventCount += removeCount;
+            memoryBudgetWarningCount++;
+            UnityEngine.Debug.LogWarning(
+                $"[PcmVoiceScheduler] event log exceeded its {eventLogMemoryBudgetBytes / (1024f * 1024f):F1} MiB budget: " +
+                $"reclaimed {removeCount} oldest records, {RetainedEventBytes / (1024f * 1024f):F2} MiB retained. " +
+                "Leave and re-enter the level to recover the full history.");
+        }
     }
 
     /// <summary>Registers the single always-present looping BGM event.</summary>
@@ -334,7 +451,9 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
             return;
         }
 
-        PruneEventLog(absoluteTimelineSample, sampleRate);
+        DiscardFutureEventsOnBranch(absoluteTimelineSample, transportChanged);
+        lastAbsoluteTimelineSample = absoluteTimelineSample;
+        hasLastAbsoluteTimelineSample = true;
         var driftSeekFrames = (long)Math.Round(driftSeekThresholdSeconds * sampleRate);
 
         if (bgmRegistered)
@@ -349,28 +468,32 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
     }
 
     /// <summary>
-    /// Drops events that fell out of the retention window. Runs before the active set is rebuilt so
-    /// a voice that is somehow still bound is stopped instead of leaked.
+    /// Branch discard (plan 3.11): when a rewind ends and playback continues forward, the records
+    /// that pointed at the abandoned future are dropped, so the timeline never replays sounds from a
+    /// branch the player did not take.
     /// </summary>
-    private void PruneEventLog(long timelineSample, int sampleRate)
+    private void DiscardFutureEventsOnBranch(long absoluteTimelineSample, bool transportChanged)
     {
-        if (eventLogRetentionSeconds <= 0f)
+        if (!transportChanged || !hasLastAbsoluteTimelineSample || absoluteTimelineSample >= lastAbsoluteTimelineSample)
         {
             return;
         }
 
-        var retentionFrames = (long)Math.Round(eventLogRetentionSeconds * sampleRate);
-        var oldestAllowed = timelineSample - retentionFrames;
+        // Events are appended in start order, so records from the abandoned future are the tail.
         var removeCount = 0;
-        while (removeCount < eventLog.Count &&
-               eventLog[removeCount].StartTimelineSample + eventLog[removeCount].SourceFrameCount < oldestAllowed)
+        for (var index = eventLog.Count - 1; index >= 0; index--)
         {
-            var entity = eventLog[removeCount];
+            var entity = eventLog[index];
+            if (entity.StartTimelineSample <= absoluteTimelineSample)
+            {
+                break;
+            }
+
             if (voiceBindings.TryGetValue(entity.Id, out var binding))
             {
-                // A voice that is still bound has to be stopped before its event is forgotten; if
-                // the command cannot be queued the event is kept and retried next frame.
-                if (!output.TryEnqueueVoiceCommand(new PcmVoiceCommand(PcmVoiceCommandKind.Stop, binding.VoiceId)))
+                // A voice bound to an abandoned record has to be stopped first; if the ring is full
+                // the record stays and the next Update retries (the branch point does not move).
+                if (output == null || !output.TryEnqueueVoiceCommand(new PcmVoiceCommand(PcmVoiceCommandKind.Stop, binding.VoiceId)))
                 {
                     break;
                 }
@@ -384,7 +507,7 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
 
         if (removeCount > 0)
         {
-            eventLog.RemoveRange(0, removeCount);
+            eventLog.RemoveRange(eventLog.Count - removeCount, removeCount);
         }
     }
 

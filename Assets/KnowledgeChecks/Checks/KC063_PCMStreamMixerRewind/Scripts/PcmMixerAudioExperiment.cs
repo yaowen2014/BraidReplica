@@ -383,7 +383,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         cannonError = null;
         firedCannonCount = 0;
         EnsureScheduler();
-        scheduler.EventLogRetentionSeconds = eventLogRetentionSeconds;
+        // Retention is budget-driven now (plan 3.11 / B1): the panel's legacy seconds field no longer feeds the scheduler.
         scheduler.Reset();
         gridEventIndex = 1L;
         transport.Reset();

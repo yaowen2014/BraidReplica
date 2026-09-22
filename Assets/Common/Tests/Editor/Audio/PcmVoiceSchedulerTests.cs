@@ -66,11 +66,11 @@ public sealed class PcmVoiceSchedulerTests
         }
     }
 
-    private static PcmVoiceScheduler CreateScheduler(FakeVoiceOutput output, float retentionSeconds = 60f)
+    private static PcmVoiceScheduler CreateScheduler(FakeVoiceOutput output, long memoryBudgetBytes = PcmVoiceScheduler.DefaultEventLogMemoryBudgetBytes)
     {
         var scheduler = new PcmVoiceScheduler();
         scheduler.Configure(output);
-        scheduler.EventLogRetentionSeconds = retentionSeconds;
+        scheduler.EventLogMemoryBudgetBytes = memoryBudgetBytes;
         return scheduler;
     }
 
@@ -211,17 +211,50 @@ public sealed class PcmVoiceSchedulerTests
     }
 
     [Test]
-    public void RetentionPruning_DropsOldEventsAndStopsTheirVoices()
+    public void MemoryBudget_ReclaimsTheOldestEventsAndWarns()
     {
         var output = new FakeVoiceOutput();
-        var scheduler = CreateScheduler(output, retentionSeconds: 10f);
-        AddCannonEvent(scheduler, 0L, frameCount: OneSecond);
-        scheduler.Update(0L, 0d, false, SampleRate, 1d, 0d, 0.02d);
-        Assert.AreEqual(1, scheduler.EventCount);
+        // Room for exactly four records (4 x 64 B), so the fifth event forces a reclaim.
+        var scheduler = CreateScheduler(output, memoryBudgetBytes: 4 * PcmVoiceScheduler.EventRecordBytes);
+        for (var index = 0; index < 10; index++)
+        {
+            AddCannonEvent(scheduler, index * OneSecond, frameCount: OneSecond);
+        }
 
-        scheduler.Update(100L * OneSecond, 100d * OneSecond, false, SampleRate, 1d, 1d, 0.02d);
+        Assert.LessOrEqual(scheduler.RetainedEventBytes, 4 * PcmVoiceScheduler.EventRecordBytes, "the budget is respected");
+        Assert.Greater(scheduler.ReclaimedEventCount, 0L, "the oldest records were reclaimed");
+        Assert.Greater(scheduler.MemoryBudgetWarningCount, 0, "exceeding the budget warns");
+    }
 
-        Assert.AreEqual(0, scheduler.EventCount, "events outside the retention window are dropped");
+    [Test]
+    public void DeterministicId_ReAddingTheSameEventDoesNotDuplicateIt()
+    {
+        var output = new FakeVoiceOutput();
+        var scheduler = CreateScheduler(output);
+
+        var first = AddCannonEvent(scheduler, 5L * OneSecond, frameCount: OneSecond);
+        var second = AddCannonEvent(scheduler, 5L * OneSecond, frameCount: OneSecond);
+
+        Assert.AreEqual(1, scheduler.EventCount, "the same (source, start) is one event, not two");
+        Assert.AreEqual(first.Id, second.Id);
+        Assert.AreEqual(42UL, first.SourceId);
+    }
+
+    [Test]
+    public void BranchDiscard_DropsEventsFromTheAbandonedFuture()
+    {
+        var output = new FakeVoiceOutput();
+        var scheduler = CreateScheduler(output);
+        AddCannonEvent(scheduler, 2L * OneSecond, frameCount: OneSecond);    // taken branch
+        AddCannonEvent(scheduler, 10L * OneSecond, frameCount: OneSecond);   // future branch
+        AddCannonEvent(scheduler, 20L * OneSecond, frameCount: OneSecond);   // future branch
+        scheduler.Update(20L * OneSecond, 20d * OneSecond, false, SampleRate, 1d, 0d, 0.02d);
+
+        // Rewind ends at 5 s and playback continues forward: everything starting after 5 s is gone.
+        scheduler.Update(5L * OneSecond, 5d * OneSecond, true, SampleRate, 1d, 1d, 0.02d);
+
+        Assert.AreEqual(1, scheduler.EventCount, "records from the abandoned future are discarded");
+        Assert.AreEqual(2L * OneSecond, scheduler.CountRetainedEvents(SoundEntityKind.CannonFire) == 1 ? 2L * OneSecond : -1L);
     }
 
     [Test]
