@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a57f36b122224db4baa3bddeabb0699b, type: 3}
+  m_Name: BgmCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::BgmCatalog
+  entries:
+  - mapId: world2_three_easy_pieces
+    scenePath: 
+    sourceId: 
+    sourceKind: 2
+    residentClip: {fileID: 0}
+    streamingRelativePath: Audio/BGM/downstream.ogg
+    volume: 0.75
+    fadeInSeconds: 0.5
+    fadeOutSeconds: 0.5
+    loop: 1

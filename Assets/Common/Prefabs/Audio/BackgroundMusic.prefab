@@ -11,6 +11,8 @@ GameObject:
   - component: {fileID: 4062068424462218643}
   - component: {fileID: 6848119131296616131}
   - component: {fileID: 7677947474986100323}
+  - component: {fileID: 4009635057004477076}
+  - component: {fileID: 874809171615754796}
   m_Layer: 0
   m_Name: BackgroundMusic
   m_TagString: Untagged
@@ -146,3 +148,37 @@ MonoBehaviour:
   bgmClip: {fileID: 8300000, guid: 55ab2057fafa739469d93a1322826e32, type: 3}
   playOnStart: 1
   volume: 0.75
+--- !u!114 &4009635057004477076
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 320250956903306765}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d449527a930456047b047d6a96efabdc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PcmAudioOutput
+  masterGain: 0.25
+  autoStart: 1
+  useHermiteInterpolation: 1
+--- !u!114 &874809171615754796
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 320250956903306765}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9879dbec761462c4bbc89a46e6a65d3e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BgmPcmVoicePlayer
+  usePcmBgm: 0
+  residentClip: {fileID: 0}
+  streamingRelativePath: 
+  sourceIdOverride: 
+  volume: 0.75
+  fadeInSeconds: 0.5
+  fadeOutSeconds: 0.5
