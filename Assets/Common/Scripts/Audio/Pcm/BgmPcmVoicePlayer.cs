@@ -40,6 +40,7 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
     private readonly PcmTimelineTransport transport = new();
     private bool bgmRegistered;
     private bool wasRewinding;
+    private bool realignRequested;
     private string loadError;
 
     public bool IsPcmActive => usePcmBgm;
@@ -74,6 +75,29 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
         output = GetComponent<PcmAudioOutput>();
     }
 
+    private void OnApplicationFocus(bool hasFocus) => realignRequested = true;
+
+    private void OnApplicationPause(bool isPaused) => realignRequested = true;
+
+    private void OnAudioConfigurationChanged(bool deviceWasChanged) => realignRequested = true;
+
+    /// <summary>Forces one unconditional re-align on the next frame (pause / focus / device change).</summary>
+    public void RequestTransportRealign() => realignRequested = true;
+
+    /// <summary>Playhead of the live BGM voice, for verification readouts. False while it is unbound.</summary>
+    public bool TryGetBgmPlayhead(out double playheadFrames)
+    {
+        playheadFrames = 0d;
+        return scheduler != null
+               && scheduler.TryGetBinding(SoundEntityTimeline.BgmEntityId, out var binding)
+               && output != null
+               && output.TryGetVoicePlayhead(binding.VoiceId, out playheadFrames);
+    }
+
+    /// <summary>Voice id currently bound to the BGM event, or 0 when none is bound.</summary>
+    public ulong BgmVoiceId =>
+        scheduler != null && scheduler.TryGetBinding(SoundEntityTimeline.BgmEntityId, out var binding) ? binding.VoiceId : 0UL;
+
     private void Start()
     {
         if (!usePcmBgm)
@@ -100,7 +124,10 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
 
         var timelineSample = output.PublishedTimelineSample;
         var rewinding = output.IsReverseTransport;
-        var transportChanged = rewinding != wasRewinding;
+        // Pause/resume, focus changes and audio device changes all invalidate the transport clock:
+        // each one forces exactly one unconditional re-align (plan §二 "传输切换").
+        var transportChanged = rewinding != wasRewinding || realignRequested;
+        realignRequested = false;
         var motionSample = transport.Advance(
             timelineSample,
             rewinding,
