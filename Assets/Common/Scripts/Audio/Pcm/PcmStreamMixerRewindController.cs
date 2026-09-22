@@ -14,7 +14,7 @@ using UnityEngine;
 /// </summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(AudioSource))]
-public sealed class PcmStreamMixerRewindController : MonoBehaviour
+public sealed class PcmStreamMixerRewindController : MonoBehaviour, IPcmVoiceOutput
 {
     private const int OutputChannels = 2;
     private const int InternalChunkMilliseconds = 20;

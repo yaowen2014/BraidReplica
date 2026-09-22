@@ -17,7 +17,7 @@
 | 阶段 | 状态 |
 | --- | --- |
 | A0 抽库 | ✅ 已完成（`bb48451`）：4 个纯逻辑文件移入 `Assets/Common/Scripts/Audio/Pcm/`；KC063 Play 34 s 读数 voices=1 / seek=0 / missing=0 / alloc=0 / dropped=0 / rate=1.000 |
-| A1 生产运行时 | 🟡 进行中：`PcmTimelineTransport` 已完成（9 条 Edit 用例，含主线程零分配断言，EditMode 181 通过 / 3 既有失败）；`PcmVoiceScheduler`、`PcmSourceCache`、`PcmAudioOutput` 的更名与读数补齐待做 |
+| A1 生产运行时 | 🟡 进行中：`PcmTimelineTransport` ✅、`PcmVoiceScheduler` ✅（19 条 Edit 用例，含主线程零分配断言，EditMode 191 通过 / 3 既有失败，KC063 读数与基线一致）；`PcmSourceCache` 与 `PcmAudioOutput` 更名待做 |
 | A2 / A3 / A4 / A5 | ⏳ 未开始 |
 | B0 / B1 / B2 / B3 | ⏳ 未开始 |
 

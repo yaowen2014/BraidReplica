@@ -33,40 +33,10 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     private const ulong CannonSourceId = 0xC0000001UL;
     // The transport window / measurable-rate / minimum-rewind-rate / jump-threshold constants now
     // live in the production transport (see PcmTimelineTransport defaults).
-    /// <summary>
-    /// Drift controller time constant. The voice rate is bent by <c>c = drift / (T × transport)</c>
-    /// so the offset decays with time constant T without ever moving the playhead. A residual
-    /// clock mismatch settles at <c>mismatch × T</c>: the audio and game clocks agree to ~0.05%,
-    /// which parks the drift in the low milliseconds instead of walking into a seek.
-    /// </summary>
-    private const double ChaseTimeConstantSeconds = 2d;
-    /// <summary>Rate correction ceiling. 1.5% is about 26 cents: inaudible inside a game mix.</summary>
-    private const double MaxChaseRateDeviation = 0.015d;
-    /// <summary>
-    /// Smallest rate change worth a command, so the controller does not publish one every frame.
-    /// 0.1% is roughly 1.7 cents: inaudible as a quantisation step.
-    /// </summary>
-    private const double ChaseRateEpsilon = 0.001d;
-    /// <summary>Below this the transport is treated as stopped, so the correction uses forward sign.</summary>
-    private const double MinimumTransportMagnitude = 0.05d;
-    /// <summary>
-    /// How long a voice is left alone after a seek. The audio thread only republishes its playhead
-    /// once per callback, so seeking again on the very next frame would re-read the pre-seek
-    /// position and fire another seek: a storm that turns into a stream of audible jumps.
-    /// </summary>
-    private const double SeekSettleSeconds = 0.5d;
-    /// <summary>
-    /// Low-pass time constant for the measured drift. The timeline advances in whole fixed frames
-    /// (960 samples here) while the playhead is continuous, so a raw drift reading is a 20 ms
-    /// sawtooth. Feeding that straight into the controller would wobble the rate tens of times a
-    /// second; smoothing first leaves only the real offset.
-    /// </summary>
-    private const double DriftSmoothingSeconds = 0.5d;
-    /// <summary>
-    /// How long a bound voice may stay missing from the audio thread before it is re-issued.
-    /// Longer than one DSP callback, so a voice that was just started is not restarted.
-    /// </summary>
-    private const double VoiceStartGraceSeconds = 0.5d;
+    // The drift-controller constants (chase time constant, rate ceiling, rate epsilon, minimum
+    // transport magnitude, seek settle, drift smoothing, voice start grace) now live in the
+    // production scheduler (see PcmVoiceScheduler defaults). The panel's serialized tuning fields
+    // below are forwarded to it in Awake.
 
     private sealed class StreamRuntime
     {
@@ -100,16 +70,6 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         public Exception Error { get; }
     }
 
-    /// <summary>Main-thread bookkeeping for one live voice. The playhead itself lives on the audio thread.</summary>
-    private sealed class VoiceBinding
-    {
-        public ulong VoiceId;
-        public double Rate = 1d;
-        public double BoundAtUnscaledTime;
-        public double SmoothedDriftFrames;
-        public double SeekSettleUntil;
-    }
-
     [SerializeField] private PcmStreamMixerRewindController mixer;
     [SerializeField] private PcmMixerClipEntry[] clips = Array.Empty<PcmMixerClipEntry>();
     [SerializeField, Min(1f)] private float cacheWindowSeconds = 60f;
@@ -134,9 +94,12 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     private readonly List<StreamRuntime> streams = new();
     private readonly ConcurrentQueue<InfoResult> completedInfo = new();
     private readonly ConcurrentQueue<BlockResult> completedBlocks = new();
-    /// <summary>One-shot events only. BGM is a single always-present looping event.</summary>
-    private readonly List<SoundEntity> eventLog = new();
-    private readonly Dictionary<ulong, VoiceBinding> voiceBindings = new();
+    /// <summary>
+    /// Event log, voice bindings and drift controller: the production scheduler
+    /// (see <see cref="PcmVoiceScheduler"/>). This script only decides *which* events exist.
+    /// Created in <c>Awake</c> so the panel's tuning fields feed it.
+    /// </summary>
+    private PcmVoiceScheduler scheduler;
     private int outputRate, cacheBlockFrames, prefetchMarginFrames;
     private long cacheHits, cacheMisses;
     private PcmCacheBlock cannonBlock;
@@ -145,13 +108,6 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     private bool cannonLoadRequested;
     private string cannonError;
     private int firedCannonCount;
-    private int restartedVoiceCount;
-    private int transportSeekCount;
-    private int driftSeekCount;
-    private bool bgmRegistered;
-    private SoundEntity bgmEntity;
-    private ulong nextEventId = 1UL;
-    private ulong nextVoiceId = 1UL;
     private bool wasRewinding;
     private long gridEventIndex = 1L;
     /// <summary>
@@ -160,9 +116,6 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     /// script only feeds it the current sample and forwards the resulting rate to the mixer.
     /// </summary>
     private readonly PcmTimelineTransport transport = new();
-    /// <summary>Last measured BGM drift, kept as a readout: it is the quantity drift chasing must bound.</summary>
-    private double lastBgmDriftFrames;
-
     public int ConfiguredClipCount => clips?.Length ?? 0;
     public int LoadedClipCount => streams.Count(stream => stream.IsReady);
     public int FailedClipCount => streams.Count(stream => !string.IsNullOrEmpty(stream.Error));
@@ -179,20 +132,14 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     {
         get { var completed = streams.Sum(stream => stream.CompletedDecodes); return completed == 0 ? 0d : streams.Sum(stream => stream.DecodeTicks) * 1000d / System.Diagnostics.Stopwatch.Frequency / completed; }
     }
-    public int EventLogCount => eventLog.Count;
-    public int BoundVoiceCount => voiceBindings.Count;
+    public int EventLogCount => scheduler.EventCount;
+    public int BoundVoiceCount => scheduler.BindingCount;
     public int ActiveEventCount
     {
         get
         {
             var timelineSample = mixer == null ? 0L : mixer.PublishedTimelineSample;
-            var count = bgmRegistered && SoundEntityTimeline.IsActiveAt(bgmEntity, timelineSample) ? 1 : 0;
-            for (var index = 0; index < eventLog.Count; index++)
-            {
-                if (SoundEntityTimeline.IsActiveAt(eventLog[index], timelineSample)) count++;
-            }
-
-            return count;
+            return scheduler.CountActive(timelineSample);
         }
     }
     public string LastCannonEntityId => firedCannonCount == 0 ? "None" : $"fired#{firedCannonCount}";
@@ -205,19 +152,19 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     public bool UseDeterministicCannonGrid => useDeterministicCannonGrid;
     public int FiredCannonCount => firedCannonCount;
     /// <summary>Voices re-issued because the audio thread had lost them. Must stay 0 normally.</summary>
-    public int RestartedVoiceCount => restartedVoiceCount;
+    public int RestartedVoiceCount => (int)scheduler.RestartedVoiceCount;
     /// <summary>Seeks issued because the transport changed direction. Expected: one per voice per change.</summary>
-    public int TransportSeekCount => transportSeekCount;
+    public int TransportSeekCount => (int)scheduler.TransportSeekCount;
     /// <summary>Seeks issued because the drift crossed the hard bound. Normal play must keep this at 0.</summary>
-    public int DriftSeekCount => driftSeekCount;
-    public int RetainedCannonEventCount => eventLog.Count(entity => entity.Kind == SoundEntityKind.CannonFire);
+    public int DriftSeekCount => (int)scheduler.DriftSeekCount;
+    public int RetainedCannonEventCount => scheduler.CountRetainedEvents(SoundEntityKind.CannonFire);
     public float EventLogRetentionSeconds => Mathf.Max(1f, eventLogRetentionSeconds);
     public float DriftChaseTimeConstantSeconds => Mathf.Max(0.1f, driftChaseTimeConstantSeconds);
     public float ChaseRateDeviationLimit => Mathf.Clamp(maxChaseRateDeviation, 0.001f, 0.05f);
     public float DriftSeekThresholdSeconds => Mathf.Max(0.5f, driftSeekThresholdSeconds);
-    public double BgmDriftSeconds => outputRate <= 0 ? 0d : lastBgmDriftFrames / outputRate;
+    public double BgmDriftSeconds => outputRate <= 0 ? 0d : scheduler.LastBgmDriftFrames / outputRate;
     /// <summary>Rate the drift controller currently asks the BGM voice to run at (1 = nominal).</summary>
-    public double BgmVoiceRate => bgmRegistered && voiceBindings.TryGetValue(bgmEntity.Id, out var binding) ? binding.Rate : 1d;
+    public double BgmVoiceRate => scheduler.BgmRate;
     /// <summary>Timeline discontinuities the audio deliberately did not follow. Informational.</summary>
     public long TimelineJumpCount => transport.TimelineJumpCount;
     /// <summary>The production transport driving the audio clock (see PcmTimelineTransport).</summary>
@@ -226,7 +173,11 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     public int CannonChannels => cannonChannels;
     public string CacheRanges => string.Join(" | ", streams.Where(stream => stream.IsReady).Select(stream => $"{DisplayName(stream)}: {string.Join(", ", stream.Blocks.Values.OrderBy(block => block.BlockIndex).Select(block => $"{block.StartFrame / (double)outputRate:F1}-{block.EndFrameExclusive / (double)outputRate:F1}s"))}"));
 
-    public void Configure(PcmStreamMixerRewindController outputMixer) => mixer = outputMixer;
+    public void Configure(PcmStreamMixerRewindController outputMixer)
+    {
+        mixer = outputMixer;
+        scheduler.Configure(outputMixer);
+    }
     public void ConfigureCannonFireClip(AudioClip clip) => cannonFireClip = clip;
     public void SetClips(PcmMixerClipEntry[] entries)
     {
@@ -236,8 +187,29 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
 
     private void Start()
     {
+        EnsureScheduler();
         BeginStreams();
         KC063CannonWaveformDisplay.EnsureRuntimeDisplay(this, mixer);
+    }
+
+    private void Awake() => EnsureScheduler();
+
+    /// <summary>
+    /// Creates the production scheduler and points it at the mixer. The mixer is a serialized
+    /// reference here (the scene wires it), so the scheduler cannot rely on <see cref="Configure"/>
+    /// being called at runtime.
+    /// </summary>
+    private void EnsureScheduler()
+    {
+        if (scheduler == null)
+        {
+            scheduler = new PcmVoiceScheduler(
+                driftSeekThresholdSeconds: DriftSeekThresholdSeconds,
+                chaseTimeConstantSeconds: DriftChaseTimeConstantSeconds,
+                maxChaseRateDeviation: ChaseRateDeviationLimit);
+        }
+
+        scheduler.Configure(mixer);
     }
 
     private void OnDestroy() => streams.Clear();
@@ -266,7 +238,14 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         // Event placement and the active set stay in absolute timeline time: that is the clock the
         // game schedules sounds on. Only the voices follow the jump-free clock.
         AppendScheduledGridEvents(timelineSample, rewinding);
-        PublishVoiceCommands(timelineSample, motionTimelineSample, transportChanged);
+        scheduler.Update(
+            timelineSample,
+            motionTimelineSample,
+            transportChanged,
+            outputRate,
+            mixer.TransportRate,
+            Time.unscaledTimeAsDouble,
+            Time.unscaledDeltaTime);
         PublishCacheSnapshot();
         if (streams.Count > 0) ScheduleForPlaybackCursor();
         wasRewinding = rewinding;
@@ -321,22 +300,12 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         bool loop,
         float gain)
     {
-        var entity = new SoundEntity(
-            SoundEntityTimeline.CannonEntityIdBase + nextEventId++,
-            kind,
-            sourceId,
-            Math.Max(0L, startTimelineSample),
-            frameCount,
-            Math.Max(1, channels),
-            loop,
-            gain);
-        eventLog.Add(entity);
-        return entity;
+        return scheduler.Add(kind, sourceId, startTimelineSample, frameCount, channels, loop, gain);
     }
 
     private void RegisterBgmEvent()
     {
-        if (bgmRegistered || outputRate <= 0)
+        if (scheduler.HasBgm || outputRate <= 0)
         {
             return;
         }
@@ -351,7 +320,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
                 continue;
             }
 
-            bgmEntity = new SoundEntity(
+            scheduler.RegisterBgm(new SoundEntity(
                 SoundEntityTimeline.BgmEntityId,
                 SoundEntityKind.Bgm,
                 stream.SourceId,
@@ -359,8 +328,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
                 stream.Info.OutputFrameCount,
                 stream.Info.Channels,
                 true,
-                stream.Entry.gain);
-            bgmRegistered = true;
+                stream.Entry.gain));
             return;
         }
     }
@@ -386,251 +354,6 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
                 cannonFireGain);
             gridEventIndex++;
         }
-    }
-
-    /// <summary>
-    /// Drops events that fell out of the rewind window. Must run after the command buffer is
-    /// cleared so a voice that is somehow still bound can be stopped instead of leaked.
-    /// </summary>
-    private void PruneEventLog(long timelineSample)
-    {
-        var retentionFrames = (long)Math.Round(EventLogRetentionSeconds * outputRate);
-        var oldestAllowed = timelineSample - retentionFrames;
-        var removeCount = 0;
-        while (removeCount < eventLog.Count &&
-               eventLog[removeCount].StartTimelineSample + eventLog[removeCount].SourceFrameCount < oldestAllowed)
-        {
-            var entity = eventLog[removeCount];
-            if (voiceBindings.TryGetValue(entity.Id, out var binding))
-            {
-                // A voice that is still bound has to be stopped before its event is forgotten;
-                // if the command cannot be queued the event is kept and retried next frame.
-                if (!mixer.TryEnqueueVoiceCommand(new PcmVoiceCommand(PcmVoiceCommandKind.Stop, binding.VoiceId)))
-                {
-                    break;
-                }
-
-                voiceBindings.Remove(entity.Id);
-            }
-
-            removeCount++;
-        }
-
-        if (removeCount > 0)
-        {
-            eventLog.RemoveRange(0, removeCount);
-        }
-    }
-
-    /// <summary>
-    /// Turns "what should be audible at this timeline position" into voice commands. A voice is
-    /// re-seeked only when the transport changed or the drift exceeds the hard bound; the
-    /// steady-state correction is a rate nudge, which never skips or repeats a sample.
-    /// </summary>
-    private void PublishVoiceCommands(long absoluteTimelineSample, double continuousTimelineSample, bool transportChanged)
-    {
-        PruneEventLog(absoluteTimelineSample);
-        var driftSeekFrames = (long)Math.Round(DriftSeekThresholdSeconds * outputRate);
-        var transportRate = mixer.TransportRate;
-
-        if (bgmRegistered)
-        {
-            UpdateEventVoice(bgmEntity, absoluteTimelineSample, continuousTimelineSample, transportChanged, driftSeekFrames, transportRate);
-        }
-
-        for (var index = 0; index < eventLog.Count; index++)
-        {
-            UpdateEventVoice(eventLog[index], absoluteTimelineSample, continuousTimelineSample, transportChanged, driftSeekFrames, transportRate);
-        }
-    }
-
-    private void UpdateEventVoice(
-        in SoundEntity entity,
-        long absoluteTimelineSample,
-        double continuousTimelineSample,
-        bool transportChanged,
-        long driftSeekFrames,
-        double transportRate)
-    {
-        var isActive = SoundEntityTimeline.IsActiveAt(entity, absoluteTimelineSample);
-        var hasBinding = voiceBindings.TryGetValue(entity.Id, out var binding);
-        var actualPlayhead = 0d;
-        var hasVoicePlayhead = hasBinding && mixer.TryGetVoicePlayhead(binding.VoiceId, out actualPlayhead);
-
-        if (isActive && !hasVoicePlayhead)
-        {
-            if (!hasBinding)
-            {
-                StartEventVoice(entity, absoluteTimelineSample);
-                return;
-            }
-
-            // The audio thread does not have this voice any more. Its Start was rejected, or its
-            // slot was stolen by a newer sound. Re-issuing after a short grace period means a
-            // dropped command can delay a sound but never silence it.
-            if (Time.unscaledTimeAsDouble - binding.BoundAtUnscaledTime >= VoiceStartGraceSeconds)
-            {
-                RestartEventVoice(entity, binding, absoluteTimelineSample);
-            }
-
-            return;
-        }
-
-        if (!isActive && hasBinding)
-        {
-            if (mixer.TryEnqueueVoiceCommand(new PcmVoiceCommand(PcmVoiceCommandKind.Stop, binding.VoiceId)))
-            {
-                voiceBindings.Remove(entity.Id);
-            }
-
-            return;
-        }
-
-        if (!isActive || !hasBinding)
-        {
-            return;
-        }
-
-        // Seeks aim at the game's absolute timeline; drift is measured against the continuous one,
-        // so a timeline discontinuity does not read as an offset that needs a reposition.
-        var expectedPlayhead = (double)(absoluteTimelineSample - entity.StartTimelineSample);
-        var chasePlayhead = continuousTimelineSample - entity.StartTimelineSample;
-        var settling = Time.unscaledTimeAsDouble < binding.SeekSettleUntil;
-        // A transport change always realigns: it is the one moment where the stream position is
-        // observable (the music has to be at the timeline's position when a rewind starts, and it
-        // has to be back in step when the rewind ends). The settle window must never swallow it.
-        if (transportChanged)
-        {
-            transportSeekCount++;
-            SeekVoice(binding, entity, expectedPlayhead);
-            return;
-        }
-
-        // Positive drift means the voice is behind the timeline (it must speed up slightly).
-        var driftFrames = chasePlayhead - actualPlayhead;
-        if (entity.Loop && entity.SourceFrameCount > 0L)
-        {
-            // A looping voice reports a wrapped playhead, so compare over the shortest arc.
-            var period = (double)entity.SourceFrameCount;
-            driftFrames -= Math.Round(driftFrames / period) * period;
-        }
-
-        if (entity.Id == SoundEntityTimeline.BgmEntityId)
-        {
-            lastBgmDriftFrames = driftFrames;
-        }
-
-        // Smooth before reacting: the sawtooth from the frame-quantised timeline is measurement
-        // noise, not a real offset, and reacting to it would make the rate jitter audibly.
-        var smoothing = Mathf.Min(1f, Time.unscaledDeltaTime / (float)DriftSmoothingSeconds);
-        binding.SmoothedDriftFrames += (driftFrames - binding.SmoothedDriftFrames) * smoothing;
-
-        // A re-seek repositions the audible stream, so it is a last resort that reacts to the
-        // smoothed offset (never to the frame-quantised sawtooth) and is deliberately loose:
-        // after heavy rewind work Unity's fixed-step catch-up can run the game clock several
-        // percent fast for a while, and repositioning the music to chase that is worse than
-        // letting the offset live until the next transport change re-aligns it exactly.
-        if (!settling && Math.Abs(binding.SmoothedDriftFrames) >= driftSeekFrames)
-        {
-            driftSeekCount++;
-            SeekVoice(binding, entity, expectedPlayhead);
-            return;
-        }
-
-        // Proportional controller: bend the rate instead of moving the playhead. The correction
-        // is divided by the transport rate because rewinding reverses which direction closes the
-        // gap: while running backwards a voice that is behind has to rewind faster, not slower.
-        // Because the audible stream is never repositioned, this is what keeps normal playback
-        // at zero seeks even though the audio clock and the game timeline disagree slightly.
-        var transportMagnitude = Math.Abs(transportRate) < MinimumTransportMagnitude ? 1d : Math.Abs(transportRate);
-        var signedTransport = transportRate < 0d ? -transportMagnitude : transportMagnitude;
-        var correction = binding.SmoothedDriftFrames / (outputRate * DriftChaseTimeConstantSeconds * signedTransport);
-        var limit = MaxChaseRateDeviation;
-        correction = correction > limit ? limit : correction < -limit ? -limit : correction;
-        var rate = 1d + correction;
-        if (Math.Abs(rate - binding.Rate) > ChaseRateEpsilon)
-        {
-            if (mixer.TryEnqueueVoiceCommand(new PcmVoiceCommand(PcmVoiceCommandKind.SetRate, binding.VoiceId, 0UL, 0d, rate)))
-            {
-                binding.Rate = rate;
-            }
-        }
-    }
-
-    private void StartEventVoice(in SoundEntity entity, long timelineSample)
-    {
-        var playhead = (double)(timelineSample - entity.StartTimelineSample);
-        var voiceId = nextVoiceId++;
-        if (!mixer.TryEnqueueVoiceCommand(BuildStartCommand(entity, voiceId, playhead)))
-        {
-            // Queue full: retry next frame rather than binding a voice the audio thread never sees.
-            return;
-        }
-
-        voiceBindings[entity.Id] = new VoiceBinding
-        {
-            VoiceId = voiceId,
-            Rate = 1d,
-            BoundAtUnscaledTime = Time.unscaledTimeAsDouble
-        };
-    }
-
-    private void RestartEventVoice(in SoundEntity entity, VoiceBinding binding, long timelineSample)
-    {
-        // Drop whatever the audio thread may still hold under the old id, then start afresh.
-        mixer.TryEnqueueVoiceCommand(new PcmVoiceCommand(PcmVoiceCommandKind.Stop, binding.VoiceId));
-        var playhead = (double)(timelineSample - entity.StartTimelineSample);
-        var voiceId = nextVoiceId++;
-        if (!mixer.TryEnqueueVoiceCommand(BuildStartCommand(entity, voiceId, playhead)))
-        {
-            return;
-        }
-
-        binding.VoiceId = voiceId;
-        binding.Rate = 1d;
-        binding.BoundAtUnscaledTime = Time.unscaledTimeAsDouble;
-        binding.SeekSettleUntil = Time.unscaledTimeAsDouble + SeekSettleSeconds;
-        binding.SmoothedDriftFrames = 0d;
-        restartedVoiceCount++;
-    }
-
-    private static PcmVoiceCommand BuildStartCommand(in SoundEntity entity, ulong voiceId, double playhead)
-    {
-        return new PcmVoiceCommand(
-            PcmVoiceCommandKind.Start,
-            voiceId,
-            entity.SourceId,
-            playhead,
-            1d,
-            entity.SourceChannels,
-            (int)Math.Min(int.MaxValue, entity.SourceFrameCount),
-            entity.Loop,
-            entity.Gain,
-            (long)playhead);
-    }
-
-    private void SeekVoice(VoiceBinding binding, in SoundEntity entity, double expectedPlayhead)
-    {
-        if (!mixer.TryEnqueueVoiceCommand(new PcmVoiceCommand(
-                PcmVoiceCommandKind.Seek,
-                binding.VoiceId,
-                entity.SourceId,
-                expectedPlayhead,
-                1d,
-                entity.SourceChannels,
-                (int)Math.Min(int.MaxValue, entity.SourceFrameCount),
-                entity.Loop,
-                entity.Gain,
-                (long)expectedPlayhead)))
-        {
-            // Retry next frame: the transport change and the drift are both still true.
-            return;
-        }
-
-        binding.Rate = 1d;
-        binding.BoundAtUnscaledTime = Time.unscaledTimeAsDouble;
-        binding.SeekSettleUntil = Time.unscaledTimeAsDouble + SeekSettleSeconds;
-        binding.SmoothedDriftFrames = 0d;
     }
 
     private void PublishCacheSnapshot()
@@ -669,12 +392,9 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         cannonLoadRequested = false;
         cannonError = null;
         firedCannonCount = 0;
-        eventLog.Clear();
-        voiceBindings.Clear();
-        bgmRegistered = false;
-        bgmEntity = default;
-        nextEventId = 1UL;
-        nextVoiceId = 1UL;
+        EnsureScheduler();
+        scheduler.EventLogRetentionSeconds = eventLogRetentionSeconds;
+        scheduler.Reset();
         gridEventIndex = 1L;
         transport.Reset();
         wasRewinding = false;
@@ -752,19 +472,9 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     /// <summary>The read position of a source, taken from a live voice whenever one exists.</summary>
     private long ResolveStreamPlayheadFrame(StreamRuntime stream, long frameCount)
     {
-        for (var index = 0; index < eventLog.Count; index++)
+        if (scheduler.TryGetSourcePlayhead(stream.SourceId, out var playhead))
         {
-            var entity = eventLog[index];
-            if (entity.SourceId != stream.SourceId || !voiceBindings.TryGetValue(entity.Id, out var binding)) continue;
-            if (!mixer.TryGetVoicePlayhead(binding.VoiceId, out var playhead)) continue;
             return WrapSourceFrame((long)Math.Floor(playhead), frameCount, stream.Entry.loop);
-        }
-
-        if (bgmRegistered && bgmEntity.SourceId == stream.SourceId &&
-            voiceBindings.TryGetValue(bgmEntity.Id, out var bgmBinding) &&
-            mixer.TryGetVoicePlayhead(bgmBinding.VoiceId, out var bgmPlayhead))
-        {
-            return WrapSourceFrame((long)Math.Floor(bgmPlayhead), frameCount, stream.Entry.loop);
         }
 
         var localFrame = mixer.PublishedTimelineSample - stream.StartTimelineSample;
