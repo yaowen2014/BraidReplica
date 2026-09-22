@@ -337,7 +337,7 @@ public sealed partial class KeyDoor : MonoBehaviour, IRewindEntityFactory, IRewi
     {
         if (audioSource != null && clip != null)
         {
-            audioSource.PlayOneShot(clip);
+            PcmSfx.Play(clip, transform.position, audioSource);
         }
     }
 }

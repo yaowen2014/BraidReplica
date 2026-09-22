@@ -1907,7 +1907,7 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
 
             if (selectedClipIndex == 0)
             {
-                audioSource.PlayOneShot(clip);
+                PcmSfx.Play(clip, transform.position, audioSource);
                 return;
             }
 
@@ -1969,7 +1969,7 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
 
             if (selectedClipIndex-- == 0)
             {
-                audioSource.PlayOneShot(clip);
+                PcmSfx.Play(clip, transform.position, audioSource);
                 return;
             }
         }
@@ -1988,7 +1988,7 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
             return;
         }
 
-        audioSource.PlayOneShot(clip);
+        PcmSfx.Play(clip, transform.position, audioSource);
     }
 
     private void PlayClimbingStompClip()
@@ -1998,7 +1998,7 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
             return;
         }
 
-        audioSource.PlayOneShot(climbingStompClip);
+        PcmSfx.Play(climbingStompClip, transform.position, audioSource);
     }
 
     private void PlayRandomDeathClip()
@@ -2048,7 +2048,7 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
             return;
         }
 
-        audioSource.PlayOneShot(enemyKillClip);
+        PcmSfx.Play(enemyKillClip, transform.position, audioSource);
     }
 
     private int GetGroundConnectivityHorizontalSign()

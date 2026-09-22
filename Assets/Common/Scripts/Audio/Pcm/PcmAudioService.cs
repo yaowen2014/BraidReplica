@@ -18,14 +18,19 @@ public sealed class PcmAudioService : MonoBehaviour
     [SerializeField, Min(1f)] private float streamingBlockSeconds = 30f;
     [SerializeField, Min(0.25f)] private float streamingPrefetchSeconds = 5f;
     [SerializeField, Min(2)] private int maxResidentBlocks = 2;
+    [Header("Sound effects (plan B1)")]
+    [Tooltip("Route gameplay sound effects through the PCM voice model. Off keeps PlayOneShot everywhere.")]
+    [SerializeField] private bool usePcmSfx;
 
     private PcmAudioOutput output;
     private PcmVoiceScheduler scheduler;
     private PcmSourceCache cache;
     private readonly PcmTimelineTransport transport = new();
     private readonly Dictionary<ulong, PcmSourceInfo> residentClipInfo = new();
+    private static readonly List<PcmAudioService> ActiveServices = new();
     private bool wasRewinding;
     private bool realignRequested;
+    private bool lastAppliedUsePcmSfx;
     private long cacheHits;
     private long cacheMisses;
 
@@ -37,6 +42,59 @@ public sealed class PcmAudioService : MonoBehaviour
     public long CacheHits => cacheHits;
     public long CacheMisses => cacheMisses;
 
+    /// <summary>
+    /// The service of the active scene, if any. <see cref="PcmSfx"/> uses this to decide between the
+    /// PCM path and the legacy one; a level without a service simply keeps using PlayOneShot.
+    /// </summary>
+    public static bool TryGetActive(out PcmAudioService service)
+    {
+        var activeScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        for (var index = 0; index < ActiveServices.Count; index++)
+        {
+            var candidate = ActiveServices[index];
+            if (candidate != null && candidate.IsReady && candidate.gameObject.scene == activeScene)
+            {
+                service = candidate;
+                return true;
+            }
+        }
+
+        for (var index = 0; index < ActiveServices.Count; index++)
+        {
+            var candidate = ActiveServices[index];
+            if (candidate != null && candidate.IsReady)
+            {
+                service = candidate;
+                return true;
+            }
+        }
+
+        service = null;
+        return false;
+    }
+
+    private void OnEnable()
+    {
+        if (!ActiveServices.Contains(this))
+        {
+            ActiveServices.Add(this);
+        }
+
+        ApplySfxSwitch();
+    }
+
+    private void OnDisable() => ActiveServices.Remove(this);
+
+    /// <summary>
+    /// A/B switch for the migrated sound effects (plan B1): the level's service owns the choice, so a
+    /// level can be compared side by side without touching code.
+    /// </summary>
+    private void ApplySfxSwitch()
+    {
+        lastAppliedUsePcmSfx = usePcmSfx;
+        PcmSfx.UsePcmPath = usePcmSfx;
+    }
+
     private void Awake()
     {
         output = GetComponent<PcmAudioOutput>();
@@ -47,6 +105,12 @@ public sealed class PcmAudioService : MonoBehaviour
 
     private void Update()
     {
+        // Honour the switch being flipped in the inspector while playing.
+        if (Application.isPlaying && usePcmSfx != lastAppliedUsePcmSfx)
+        {
+            ApplySfxSwitch();
+        }
+
         // Unity does not guarantee that this Awake runs after the output's, so the cache is built
         // lazily on the first frame where the output has a sample rate.
         if (cache == null)
@@ -174,12 +238,28 @@ public sealed class PcmAudioService : MonoBehaviour
     /// </summary>
     public bool TryPlaySfx(AudioClip clip, ulong sourceId, long startTimelineSample, float gain)
     {
+        return TryPlaySfx(clip, sourceId, startTimelineSample, gain, -1f, -1f);
+    }
+
+    /// <summary>Plays one sound effect with frozen per-channel gains (plan §3.8 level 1).</summary>
+    public bool TryPlaySfx(AudioClip clip, ulong sourceId, long startTimelineSample, float gain, float gainLeft, float gainRight)
+    {
         if (!IsReady || !TryEnsureResidentClip(clip, sourceId, out var info, out _) || info.OutputFrameCount <= 0L)
         {
             return false;
         }
 
-        scheduler.Add(SoundEntityKind.Sfx, sourceId, startTimelineSample, info.OutputFrameCount, info.Channels, false, gain);
+        scheduler.Add(
+            SoundEntityKind.Sfx,
+            sourceId,
+            startTimelineSample,
+            info.OutputFrameCount,
+            info.Channels,
+            false,
+            gain,
+            0,
+            gainLeft,
+            gainRight);
         return true;
     }
 

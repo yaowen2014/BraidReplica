@@ -289,7 +289,7 @@ public sealed partial class KeyPickup : MonoBehaviour, IRewindEntityReferenceRes
     {
         if (audioSource != null && clip != null)
         {
-            audioSource.PlayOneShot(clip);
+            PcmSfx.Play(clip, transform.position, audioSource);
         }
     }
 }

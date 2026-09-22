@@ -218,7 +218,7 @@ public sealed partial class LeverSwitch2D : MonoBehaviour, IRewindPostRestore
                 : null;
         if (clip != null)
         {
-            audioSource.PlayOneShot(clip);
+            PcmSfx.Play(clip, transform.position, audioSource);
         }
     }
 

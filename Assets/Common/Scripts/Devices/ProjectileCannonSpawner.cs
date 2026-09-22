@@ -447,7 +447,7 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindEntityStateC
 
             if (selectedClipIndex-- == 0)
             {
-                fireAudioSource.PlayOneShot(clip);
+                PcmSfx.Play(clip, transform.position, fireAudioSource);
                 return;
             }
         }

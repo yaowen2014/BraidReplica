@@ -14,7 +14,18 @@ public enum SoundEntityKind
 /// </summary>
 public readonly struct SoundEntity
 {
-    public SoundEntity(ulong id, SoundEntityKind kind, ulong sourceId, long startTimelineSample, long sourceFrameCount, int sourceChannels, bool loop, float gain, int priority = 0)
+    public SoundEntity(
+        ulong id,
+        SoundEntityKind kind,
+        ulong sourceId,
+        long startTimelineSample,
+        long sourceFrameCount,
+        int sourceChannels,
+        bool loop,
+        float gain,
+        int priority = 0,
+        float gainLeft = -1f,
+        float gainRight = -1f)
     {
         Id = id;
         Kind = kind;
@@ -25,6 +36,8 @@ public readonly struct SoundEntity
         Loop = loop;
         Gain = gain;
         Priority = priority;
+        GainLeft = gainLeft;
+        GainRight = gainRight;
     }
 
     public ulong Id { get; }
@@ -40,6 +53,9 @@ public readonly struct SoundEntity
     /// registered with <see cref="SoundEntityTimeline.BgmPriority"/> so it is never stolen.
     /// </summary>
     public int Priority { get; }
+    /// <summary>Per-channel gains frozen at trigger time; negative means "use <see cref="Gain"/>".</summary>
+    public float GainLeft { get; }
+    public float GainRight { get; }
 }
 
 /// <summary>

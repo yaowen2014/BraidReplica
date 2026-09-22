@@ -300,7 +300,7 @@ public sealed class CannonSpawner : MonoBehaviour, IRewindEntityFactory, IRewind
 
             if (selectedClipIndex-- == 0)
             {
-                fireAudioSource.PlayOneShot(clip);
+                PcmSfx.Play(clip, transform.position, fireAudioSource);
                 return;
             }
         }

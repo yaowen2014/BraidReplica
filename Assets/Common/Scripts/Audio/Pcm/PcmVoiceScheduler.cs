@@ -175,7 +175,10 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
         long frameCount,
         int channels,
         bool loop,
-        float gain)
+        float gain,
+        int priority = 0,
+        float gainLeft = -1f,
+        float gainRight = -1f)
     {
         var entity = new SoundEntity(
             SoundEntityTimeline.CannonEntityIdBase + nextEventId++,
@@ -185,7 +188,10 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
             frameCount,
             Math.Max(1, channels),
             loop,
-            gain);
+            gain,
+            priority,
+            gainLeft,
+            gainRight);
         eventLog.Add(entity);
         return entity;
     }
@@ -508,8 +514,8 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
                 VoiceId = voiceId,
                 Rate = 1d,
                 BoundAtSeconds = nowSeconds,
-                GainLeft = entity.Gain,
-                GainRight = entity.Gain
+                GainLeft = entity.GainLeft >= 0f ? entity.GainLeft : entity.Gain,
+                GainRight = entity.GainRight >= 0f ? entity.GainRight : entity.Gain
             };
         StartedVoiceCount++;
     }
@@ -530,8 +536,8 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
         binding.BoundAtSeconds = nowSeconds;
         binding.SeekSettleUntilSeconds = nowSeconds + seekSettleSeconds;
         binding.SmoothedDriftFrames = 0d;
-        binding.GainLeft = entity.Gain;
-        binding.GainRight = entity.Gain;
+        binding.GainLeft = entity.GainLeft >= 0f ? entity.GainLeft : entity.Gain;
+        binding.GainRight = entity.GainRight >= 0f ? entity.GainRight : entity.Gain;
         RestartedVoiceCount++;
     }
 
@@ -548,7 +554,9 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
                 entity.Loop,
                 entity.Gain,
                 (long)expectedPlayhead,
-                entity.Priority)))
+                entity.Priority,
+                entity.GainLeft,
+                entity.GainRight)))
         {
             // Retry next frame: the transport change and the drift are both still true.
             return;
@@ -573,6 +581,8 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
             entity.Loop,
             entity.Gain,
             (long)playhead,
-            entity.Priority);
+            entity.Priority,
+            entity.GainLeft,
+            entity.GainRight);
     }
 }
