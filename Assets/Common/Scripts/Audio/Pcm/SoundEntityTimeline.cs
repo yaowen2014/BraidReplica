@@ -12,7 +12,7 @@ public enum SoundEntityKind
 /// </summary>
 public readonly struct SoundEntity
 {
-    public SoundEntity(ulong id, SoundEntityKind kind, ulong sourceId, long startTimelineSample, long sourceFrameCount, int sourceChannels, bool loop, float gain)
+    public SoundEntity(ulong id, SoundEntityKind kind, ulong sourceId, long startTimelineSample, long sourceFrameCount, int sourceChannels, bool loop, float gain, int priority = 0)
     {
         Id = id;
         Kind = kind;
@@ -22,6 +22,7 @@ public readonly struct SoundEntity
         SourceChannels = sourceChannels;
         Loop = loop;
         Gain = gain;
+        Priority = priority;
     }
 
     public ulong Id { get; }
@@ -32,6 +33,11 @@ public readonly struct SoundEntity
     public int SourceChannels { get; }
     public bool Loop { get; }
     public float Gain { get; }
+    /// <summary>
+    /// Preemption weight used by the voice table (plan B0). Sound effects use the default; BGM is
+    /// registered with <see cref="SoundEntityTimeline.BgmPriority"/> so it is never stolen.
+    /// </summary>
+    public int Priority { get; }
 }
 
 /// <summary>
@@ -43,6 +49,9 @@ public static class SoundEntityTimeline
 {
     public const ulong BgmEntityId = 1UL;
     public const ulong CannonEntityIdBase = 0x100000000UL;
+
+    /// <summary>Highest weight in the voice table: nothing may preempt the BGM voice.</summary>
+    public const int BgmPriority = int.MaxValue;
 
     /// <summary>True while the event's timeline interval contains <paramref name="timelineSample"/>.</summary>
     public static bool IsActiveAt(in SoundEntity entity, long timelineSample)

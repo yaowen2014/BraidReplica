@@ -417,7 +417,8 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
             source.Info.OutputFrameCount,
             source.Info.Channels,
             true,
-            volume));
+            volume,
+            SoundEntityTimeline.BgmPriority));
         bgmRegistered = true;
     }
 

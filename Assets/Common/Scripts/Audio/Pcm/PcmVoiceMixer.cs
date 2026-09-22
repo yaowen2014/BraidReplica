@@ -9,6 +9,8 @@ public enum PcmVoiceCommandKind
     Seek,
     /// <summary>Change playback rate without moving the playhead (used for drift chasing).</summary>
     SetRate,
+    /// <summary>Retarget a live voice's per-channel gain without restarting it (plan B0/3.8).</summary>
+    SetGain,
     StopAll
 }
 
@@ -24,7 +26,10 @@ public readonly struct PcmVoiceCommand
         int frameCount = 0,
         bool loop = false,
         float gain = 1f,
-        long startSourceFrame = 0L)
+        long startSourceFrame = 0L,
+        int priority = 0,
+        float gainLeft = -1f,
+        float gainRight = -1f)
     {
         Kind = kind;
         VoiceId = voiceId;
@@ -36,6 +41,9 @@ public readonly struct PcmVoiceCommand
         Loop = loop;
         Gain = gain;
         StartSourceFrame = startSourceFrame;
+        Priority = priority;
+        GainLeft = gainLeft;
+        GainRight = gainRight;
     }
 
     public PcmVoiceCommandKind Kind { get; }
@@ -49,6 +57,13 @@ public readonly struct PcmVoiceCommand
     public float Gain { get; }
     /// <summary>Source frame the voice was asked to start at, kept for diagnostics.</summary>
     public long StartSourceFrame { get; }
+
+    /// <summary>Preemption weight: a starting voice may steal a lower-priority voice (BGM uses the highest).</summary>
+    public int Priority { get; }
+
+    /// <summary>Per-channel gain; negative means "derive from <see cref="Gain"/> (mono)".</summary>
+    public float GainLeft { get; }
+    public float GainRight { get; }
 }
 
 /// <summary>
@@ -135,8 +150,23 @@ public struct PcmVoice
     public int FrameCount;
     public bool Loop;
     public float Gain;
+    /// <summary>Preemption weight carried over from the Start command.</summary>
+    public int Priority;
+    /// <summary>
+    /// Per-channel gain. Both default to 0 with <see cref="Gain"/> set, which the mixer reads as
+    /// "mono"; use <see cref="SetStereoGain"/> to place the voice in the stereo field.
+    /// </summary>
+    public float GainLeft;
+    public float GainRight;
     public bool Active;
     public long StartSourceFrame;
+
+    /// <summary>Places the voice in the stereo field. Keeps <see cref="Gain"/> as the mono fallback.</summary>
+    public void SetStereoGain(float left, float right)
+    {
+        GainLeft = left;
+        GainRight = right;
+    }
     /// <summary>Monotonic creation order, used to steal the oldest voice when the pool is full.</summary>
     public long StartOrder;
 }
@@ -147,6 +177,63 @@ public struct PcmVoice
 /// </summary>
 public static class PcmVoiceMixer
 {
+    /// <summary>
+    /// Slot allocation policy (plan B0). A starting voice takes a free slot; when the table is full
+    /// it preempts the <em>lowest priority</em> voice, oldest first, and it may never preempt a voice
+    /// of equal or higher priority — that is what keeps BGM alive while 30 sound effects play.
+    /// Pure and allocation-free so the policy can be unit-tested without an audio device.
+    /// </summary>
+    public static bool TrySelectSlot(PcmVoice[] voices, int capacity, int incomingPriority, out int slot, out bool stolen)
+    {
+        stolen = false;
+        slot = -1;
+        if (voices == null || voices.Length == 0)
+        {
+            return false;
+        }
+
+        var limit = Math.Min(Math.Max(0, capacity), voices.Length);
+        for (var index = 0; index < limit; index++)
+        {
+            if (!voices[index].Active)
+            {
+                slot = index;
+                return true;
+            }
+        }
+
+        var victimSlot = -1;
+        var victimPriority = int.MaxValue;
+        var victimOrder = long.MaxValue;
+        for (var index = 0; index < limit; index++)
+        {
+            var voice = voices[index];
+            if (voice.Priority > victimPriority)
+            {
+                continue;
+            }
+
+            if (voice.Priority == victimPriority && voice.StartOrder >= victimOrder)
+            {
+                continue;
+            }
+
+            victimPriority = voice.Priority;
+            victimOrder = voice.StartOrder;
+            victimSlot = index;
+        }
+
+        if (victimSlot < 0 || victimPriority > incomingPriority)
+        {
+            // Every slot holds something at least as important: drop this Start instead of stealing.
+            return false;
+        }
+
+        slot = victimSlot;
+        stolen = true;
+        return true;
+    }
+
     /// <summary>Above this playback rate the mixer averages across the step to limit aliasing.</summary>
     public const double AntiAliasingRateThreshold = 2d;
     private const int MaxAntiAliasingTaps = 4;
@@ -240,7 +327,10 @@ public static class PcmVoiceMixer
                         continue;
                     }
 
-                    var value = sample * voice.Gain;
+                    // Per-channel gain (plan B0): a voice that never set stereo gains stays mono, so
+                    // every existing caller keeps the exact behaviour it had before.
+                    var channelGain = ResolveChannelGain(voice, channel, destinationChannels);
+                    var value = sample * channelGain;
                     destination[destinationOffset + channel] += value;
                     if (hasDiagnosticScratch && isDiagnosticVoice)
                     {
@@ -439,5 +529,26 @@ public static class PcmVoiceMixer
             var value = destination[index];
             destination[index] = value > 1f ? 1f : value < -1f ? -1f : value;
         }
+    }
+
+    /// <summary>
+    /// Resolves the gain for one output channel. Voices that never called
+    /// <see cref="PcmVoice.SetStereoGain"/> carry their mono gain in <see cref="PcmVoice.Gain"/>
+    /// and keep the old behaviour: the same value on every channel.
+    /// </summary>
+    private static float ResolveChannelGain(in PcmVoice voice, int channel, int destinationChannels)
+    {
+        var hasStereo = voice.GainLeft != 0f || voice.GainRight != 0f;
+        if (!hasStereo)
+        {
+            return voice.Gain;
+        }
+
+        if (destinationChannels <= 1)
+        {
+            return (voice.GainLeft + voice.GainRight) * 0.5f;
+        }
+
+        return channel == 0 ? voice.GainLeft : voice.GainRight;
     }
 }

@@ -22,7 +22,9 @@
 | A3 双实现 A/B 对比 | 🟡 客观项已完成：KC063 场景内独立 rig 实测（前向 6 s → 按住 Shift 回溯 7 s → 松开 6 s → 强制重对齐），回溯期 `reverse=True / rate=-0.996`、播放头 375081→260259 连续反向、每次传输切换恰好 +1 次 transport seek、`driftSeek=0`、同一 voice id（无重启）、`missing=0`、`alloc=0`；主观听感对比（与旧路径同段试听）留待 A4 接关卡后用 `usePcmBgm` 开关人工确认 |
 | A4 接入关卡与 BGM 源指定 | 🟡 已完成接线：`BgmCatalog`（mapId/scenePath 解析 + 四条 Edit 用例）、`Assets/Common/Resources/Audio/BgmCatalog.asset`（`world2_three_easy_pieces` → `Audio/BGM/downstream.ogg`，StreamingOgg）、`BackgroundMusic.prefab` 加上 `PcmAudioOutput` + `BgmPcmVoicePlayer`（`usePcmBgm` 默认关闭）、`World2-ThreeEasyPieces` 放入实例、校验器 `Tools/Braid Replica/Audio/Validate Bgm Catalog` 通过（1 条 1 警告：流式源待 A5 落到 StreamingAssets）；主观听感与流式播放待 A5 |
 | A5 长曲流式 BGM | 🟡 已实现并部分验证：`downstream.ogg` 复制到 `Assets/StreamingAssets/Audio/BGM/`；解码器 `OggPcmChunkDecoder` 与生产适配器 `OggPcmSourceDecoder` 移入 `Assets/Common/Scripts/Audio/Pcm/`（KC063 复用同一实现）；`BgmPcmVoicePlayer` 支持流式源（块 30 s、预取余量 5 s、常驻 2 块 = 60 s 窗口、双向预取），并按计划采用"首块就绪再建 voice"。实测：前向 6 s / 回溯 8 s / 恢复 6 s 三段 `blocks=2`、`missing=0`、`alloc=0`、无 drift seek，单块解码约 183–237 ms（8× 回溯下每块 3.75 s 预算内，余量约 18×），`decodeReq` 随方向切换推进（2→3→4）证明双向预取生效；**待做**：-2/-4/-8 档回溯、曲首↔曲尾跨块回绕、多分钟连续播放与主观听感 |
-| B0 / B1 / B2 / B3 | ⏳ 未开始 |
+| B0 混音核心扩展 | ✅ 已完成：每声道增益（`PcmVoice.GainLeft/GainRight`，未设置时保持原单声道行为）、`PcmVoiceCommandKind.SetGain` + 调度器侧节流（`TryUpdateVoiceGain`，epsilon 抑制）、抢占策略改为"最低优先级 → 最旧"且**不允许抢占同等或更高优先级**（`PcmVoiceMixer.TrySelectSlot`，被拒的 Start 计入 `RejectedVoiceCount`），BGM 注册为 `SoundEntityTimeline.BgmPriority`；新增 5 条 Edit 用例，EditMode 211 条 208 通过 / 3 既有失败 |
+| B1 7 个音效事件化 | 🟡 已定方案：**方案 1**（每关一份音效服务组件，持有 `PcmAudioOutput` + 一个 `PcmVoiceScheduler` + 一个 `PcmSourceCache`，BGM 注册进同一服务），`PcmSfx` 为代码入口、查不到服务回落 `PlayOneShot`，并保留全局回退开关；实现待做 |
+| B2 / B3 | ⏳ 未开始 |
 
 ## 一、范围
 

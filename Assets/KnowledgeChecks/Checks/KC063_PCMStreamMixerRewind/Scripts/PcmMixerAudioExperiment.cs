@@ -335,7 +335,8 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
                 source.Info.OutputFrameCount,
                 source.Info.Channels,
                 true,
-                source.Registration.Gain));
+                source.Registration.Gain,
+                SoundEntityTimeline.BgmPriority));
             return;
         }
     }

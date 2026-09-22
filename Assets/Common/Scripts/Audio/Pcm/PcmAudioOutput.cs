@@ -79,6 +79,7 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
     private long seekCommandCount;
     private long appliedCommandCount;
     private long stolenVoiceCount;
+    private long rejectedVoiceCount;
     private long lastStartedVoiceId;
     private long lastStartedVoiceSourceFrame;
     // Advisory read-back of the audio-thread voice table so the main thread can measure drift.
@@ -122,6 +123,8 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
     public long PendingCommandCount => commandQueue.PendingCount;
     public long DroppedCommandCount => commandQueue.DroppedCount;
     public long StolenVoiceCount => Interlocked.Read(ref stolenVoiceCount);
+    /// <summary>Starts dropped because every slot already held an equal-or-higher priority voice.</summary>
+    public long RejectedVoiceCount => Interlocked.Read(ref rejectedVoiceCount);
     public ulong LastStartedVoiceId => unchecked((ulong)Interlocked.Read(ref lastStartedVoiceId));
     public long LastStartedVoiceSourceFrame => Interlocked.Read(ref lastStartedVoiceSourceFrame);
     /// <summary>Source currently wired to the capture hook (0 = none).</summary>
@@ -375,6 +378,9 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
                 case PcmVoiceCommandKind.SetRate:
                     SetVoiceRate(command);
                     break;
+                case PcmVoiceCommandKind.SetGain:
+                    SetVoiceGain(command);
+                    break;
                 default:
                     StartVoice(command);
                     break;
@@ -386,10 +392,16 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
 
     private void StartVoice(PcmVoiceCommand command)
     {
-        var slot = FindFreeSlot();
-        if (slot < 0)
+        if (!PcmVoiceMixer.TrySelectSlot(voices, MaxVoices, command.Priority, out var slot, out var stolen))
         {
-            slot = FindOldestSlot();
+            // Everything playing outranks this Start (BGM is protected this way): drop it, the
+            // scheduler's start-grace path will re-issue later if it still matters.
+            Interlocked.Increment(ref rejectedVoiceCount);
+            return;
+        }
+
+        if (stolen)
+        {
             Interlocked.Increment(ref stolenVoiceCount);
         }
 
@@ -403,6 +415,9 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
             FrameCount = command.FrameCount,
             Loop = command.Loop,
             Gain = command.Gain,
+            Priority = command.Priority,
+            GainLeft = command.GainLeft >= 0f && command.GainRight >= 0f ? command.GainLeft : 0f,
+            GainRight = command.GainLeft >= 0f && command.GainRight >= 0f ? command.GainRight : 0f,
             Active = true,
             StartSourceFrame = command.StartSourceFrame,
             StartOrder = unchecked(++nextStartOrder)
@@ -454,33 +469,26 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
         }
     }
 
-    private int FindFreeSlot()
+    /// <summary>
+    /// Retargets a live voice's per-channel gain without restarting it (plan B0 / §3.8). The
+    /// scheduler throttles these commands, so a moving source does not flood the ring.
+    /// </summary>
+    private void SetVoiceGain(PcmVoiceCommand command)
     {
+        if (command.GainLeft < 0f || command.GainRight < 0f)
+        {
+            return;
+        }
+
         for (var slot = 0; slot < voices.Length; slot++)
         {
-            if (!voices[slot].Active)
+            if (voices[slot].Active && voices[slot].VoiceId == command.VoiceId)
             {
-                return slot;
+                voices[slot].Gain = command.Gain;
+                voices[slot].SetStereoGain(command.GainLeft, command.GainRight);
+                return;
             }
         }
-
-        return -1;
-    }
-
-    private int FindOldestSlot()
-    {
-        var oldestSlot = 0;
-        var oldestOrder = voices[0].StartOrder;
-        for (var slot = 1; slot < voices.Length; slot++)
-        {
-            if (voices[slot].StartOrder < oldestOrder)
-            {
-                oldestOrder = voices[slot].StartOrder;
-                oldestSlot = slot;
-            }
-        }
-
-        return oldestSlot;
     }
 
     private void CaptureDiagnosticHistory(int frameCount, int activeVoices)

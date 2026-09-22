@@ -23,6 +23,9 @@ public sealed class PcmVoiceBinding
     public double BoundAtSeconds;
     public double SmoothedDriftFrames;
     public double SeekSettleUntilSeconds;
+    /// <summary>Last per-channel gain sent to the voice; used to throttle SetGain (plan B0).</summary>
+    public float GainLeft = -1f;
+    public float GainRight = -1f;
 }
 
 /// <summary>
@@ -228,6 +231,42 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
     }
 
     public bool TryGetBinding(ulong entityId, out PcmVoiceBinding binding) => voiceBindings.TryGetValue(entityId, out binding);
+
+    /// <summary>
+    /// Retargets a live voice's gain/pan, throttled: a command is only queued when at least one
+    /// channel moved by more than <paramref name="epsilon"/> (plan B0 / §3.8). Returns true when a
+    /// command was queued.
+    /// </summary>
+    public bool TryUpdateVoiceGain(ulong entityId, float gain, float gainLeft, float gainRight, float epsilon)
+    {
+        if (output == null || !voiceBindings.TryGetValue(entityId, out var binding))
+        {
+            return false;
+        }
+
+        var threshold = Math.Max(0f, epsilon);
+        if (binding.GainLeft >= 0f && binding.GainRight >= 0f &&
+            Math.Abs(binding.GainLeft - gainLeft) <= threshold &&
+            Math.Abs(binding.GainRight - gainRight) <= threshold)
+        {
+            return false;
+        }
+
+        if (!output.TryEnqueueVoiceCommand(new PcmVoiceCommand(
+                PcmVoiceCommandKind.SetGain,
+                binding.VoiceId,
+                gain: gain,
+                gainLeft: gainLeft,
+                gainRight: gainRight)))
+        {
+            // Ring full: keep the previous values so the next frame retries.
+            return false;
+        }
+
+        binding.GainLeft = gainLeft;
+        binding.GainRight = gainRight;
+        return true;
+    }
 
     /// <summary>
     /// Playhead of whichever live voice is playing the given source, used to decide which PCM block
@@ -464,12 +503,14 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
             return;
         }
 
-        voiceBindings[entity.Id] = new PcmVoiceBinding
-        {
-            VoiceId = voiceId,
-            Rate = 1d,
-            BoundAtSeconds = nowSeconds
-        };
+            voiceBindings[entity.Id] = new PcmVoiceBinding
+            {
+                VoiceId = voiceId,
+                Rate = 1d,
+                BoundAtSeconds = nowSeconds,
+                GainLeft = entity.Gain,
+                GainRight = entity.Gain
+            };
         StartedVoiceCount++;
     }
 
@@ -489,6 +530,8 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
         binding.BoundAtSeconds = nowSeconds;
         binding.SeekSettleUntilSeconds = nowSeconds + seekSettleSeconds;
         binding.SmoothedDriftFrames = 0d;
+        binding.GainLeft = entity.Gain;
+        binding.GainRight = entity.Gain;
         RestartedVoiceCount++;
     }
 
@@ -504,7 +547,8 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
                 (int)Math.Min(int.MaxValue, entity.SourceFrameCount),
                 entity.Loop,
                 entity.Gain,
-                (long)expectedPlayhead)))
+                (long)expectedPlayhead,
+                entity.Priority)))
         {
             // Retry next frame: the transport change and the drift are both still true.
             return;
@@ -528,6 +572,7 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
             (int)Math.Min(int.MaxValue, entity.SourceFrameCount),
             entity.Loop,
             entity.Gain,
-            (long)playhead);
+            (long)playhead,
+            entity.Priority);
     }
 }
