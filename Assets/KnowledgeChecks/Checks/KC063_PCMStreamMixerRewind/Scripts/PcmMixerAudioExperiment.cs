@@ -38,7 +38,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     // production scheduler (see PcmVoiceScheduler defaults). The panel's serialized tuning fields
     // below are forwarded to it in Awake.
 
-    [SerializeField] private PcmStreamMixerRewindController mixer;
+    [SerializeField] private PcmAudioOutput mixer;
     [SerializeField] private PcmMixerClipEntry[] clips = Array.Empty<PcmMixerClipEntry>();
     [SerializeField, Min(1f)] private float cacheWindowSeconds = 60f;
     [SerializeField, Min(1f)] private float blockSeconds = 30f;
@@ -173,7 +173,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         ? string.Empty
         : string.Join(" | ", cache.Sources.Where(source => source.IsReady).Select(source => $"{source.Registration.DisplayName}: {string.Join(", ", source.Blocks.Values.OrderBy(block => block.BlockIndex).Select(block => $"{block.StartFrame / (double)outputRate:F1}-{block.EndFrameExclusive / (double)outputRate:F1}s"))}"));
 
-    public void Configure(PcmStreamMixerRewindController outputMixer)
+    public void Configure(PcmAudioOutput outputMixer)
     {
         mixer = outputMixer;
         scheduler.Configure(outputMixer);
@@ -365,7 +365,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
 
     private void BeginStreams()
     {
-        mixer ??= FindFirstObjectByType<PcmStreamMixerRewindController>();
+        mixer ??= FindFirstObjectByType<PcmAudioOutput>();
         if (mixer == null) { Debug.LogError("[KC063] PCM Audio Experiment has no PCM Stream Mixer.", this); return; }
         outputRate = mixer.SampleRate;
         cache = new PcmSourceCache(
@@ -444,7 +444,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         cannonFrameCount = samples.Length / cannonChannels;
         cannonBlock = new PcmCacheBlock(CannonSourceId, 0, 0L, cannonChannels, samples);
         cache?.AddResidentBlock(cannonBlock);
-        mixer.SetDiagnosticSourceId(CannonSourceId);
+        mixer.SetCaptureSourceId(CannonSourceId);
         cannonFireClip.UnloadAudioData();
         cache?.AddLoadMessage($"Cannon fire: {cannonFrameCount / (double)outputRate:F3}s static PCM.");
     }

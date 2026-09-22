@@ -9,7 +9,7 @@ public sealed class KC063CannonWaveformDisplay : MonoBehaviour
     private const int DisplayFrames = 24000;
 
     [SerializeField] private PcmMixerAudioExperiment experiment;
-    [SerializeField] private PcmStreamMixerRewindController mixer;
+    [SerializeField] private PcmAudioOutput mixer;
     [SerializeField] private RawImage sourceImage;
     [SerializeField] private RawImage actualImage;
     [SerializeField] private Text statusText;
@@ -22,7 +22,7 @@ public sealed class KC063CannonWaveformDisplay : MonoBehaviour
     private Texture2D actualTexture;
     private int frameCountdown;
 
-    public void Configure(PcmMixerAudioExperiment experimentSource, PcmStreamMixerRewindController mixerSource, RawImage sourceTarget, RawImage actualTarget, Text statusTarget)
+    public void Configure(PcmMixerAudioExperiment experimentSource, PcmAudioOutput mixerSource, RawImage sourceTarget, RawImage actualTarget, Text statusTarget)
     {
         experiment = experimentSource;
         mixer = mixerSource;
@@ -32,7 +32,7 @@ public sealed class KC063CannonWaveformDisplay : MonoBehaviour
     }
 
     /// <summary>Lets an existing KC063 scene gain the diagnostic panel without requiring a manual scene migration.</summary>
-    public static void EnsureRuntimeDisplay(PcmMixerAudioExperiment experiment, PcmStreamMixerRewindController mixer)
+    public static void EnsureRuntimeDisplay(PcmMixerAudioExperiment experiment, PcmAudioOutput mixer)
     {
         if (FindFirstObjectByType<KC063CannonWaveformDisplay>() != null || experiment == null || mixer == null) return;
         var canvas = FindFirstObjectByType<Canvas>();
@@ -64,7 +64,7 @@ public sealed class KC063CannonWaveformDisplay : MonoBehaviour
         sourceTexture.SetPixels32(sourcePixels);
         sourceTexture.Apply(false, false);
 
-        var actualCount = mixer == null ? 0 : mixer.CopyDiagnosticSourceHistory(actualFrames);
+        var actualCount = mixer == null ? 0 : mixer.CopyCaptureHistory(actualFrames);
         DrawStereoWaveform(actualPixels, actualFrames, actualCount);
         actualTexture.SetPixels32(actualPixels);
         actualTexture.Apply(false, false);

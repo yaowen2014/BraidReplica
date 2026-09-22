@@ -41,8 +41,8 @@ public static class KC063PCMStreamMixerRewindBuilder
             // (the old 30 second rewind window is gone; capacity is now memory-driven).
             rewindSettings.FindProperty("rewindMemoryBudgetMiB").floatValue = 2f;
             rewindSettings.ApplyModifiedPropertiesWithoutUndo();
-            var mixerObject = new GameObject("PCM Stream Mixer", typeof(AudioSource), typeof(PcmStreamMixerRewindController));
-            var mixer = mixerObject.GetComponent<PcmStreamMixerRewindController>();
+            var mixerObject = new GameObject("PCM Stream Mixer", typeof(AudioSource), typeof(PcmAudioOutput));
+            var mixer = mixerObject.GetComponent<PcmAudioOutput>();
             var experimentObject = new GameObject("PCM Audio Experiment", typeof(PcmMixerAudioExperiment));
             var experiment = experimentObject.GetComponent<PcmMixerAudioExperiment>();
             experiment.Configure(mixer);
@@ -92,7 +92,7 @@ public static class KC063PCMStreamMixerRewindBuilder
         cameraObject.transform.position = new Vector3(0f, 0f, -10f);
     }
 
-    private static void CreateDiagnostics(PcmStreamMixerRewindController mixer, PcmMixerAudioExperiment experiment)
+    private static void CreateDiagnostics(PcmAudioOutput mixer, PcmMixerAudioExperiment experiment)
     {
         var canvasObject = new GameObject("Canvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;

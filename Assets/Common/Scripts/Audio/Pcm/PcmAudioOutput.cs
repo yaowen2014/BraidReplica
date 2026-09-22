@@ -4,17 +4,20 @@ using System.Threading;
 using UnityEngine;
 
 /// <summary>
-/// Voice-based PCM stream output for KC063.
+/// Voice-based PCM stream output.
 ///
 /// The main thread owns the timeline and the event log; it turns "what should be audible now"
 /// into <see cref="PcmVoiceCommand"/> batches and publishes them together with the PCM cache and
 /// the current transport rate. The audio thread owns the voice table: each voice advances its own
 /// playhead by exactly Rate × TransportRate per output frame, so a continuous stream is never
 /// skipped or repeated in order to chase the timeline.
+///
+/// Diagnostics that a caller needs (for example a waveform readout in a validation scene) go through
+/// the generic capture hook: <see cref="SetCaptureSourceId"/> / <see cref="CopyCaptureHistory"/>.
 /// </summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(AudioSource))]
-public sealed class PcmStreamMixerRewindController : MonoBehaviour, IPcmVoiceOutput
+public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
 {
     private const int OutputChannels = 2;
     private const int InternalChunkMilliseconds = 20;
@@ -117,8 +120,10 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour, IPcmVoiceOut
     public long StolenVoiceCount => Interlocked.Read(ref stolenVoiceCount);
     public ulong LastStartedVoiceId => unchecked((ulong)Interlocked.Read(ref lastStartedVoiceId));
     public long LastStartedVoiceSourceFrame => Interlocked.Read(ref lastStartedVoiceSourceFrame);
-    public ulong DiagnosticSourceId => unchecked((ulong)Interlocked.Read(ref diagnosticSourceId));
-    public long DiagnosticSourceActiveFrames => Interlocked.Read(ref diagnosticSourceActiveFrames);
+    /// <summary>Source currently wired to the capture hook (0 = none).</summary>
+    public ulong CaptureSourceId => unchecked((ulong)Interlocked.Read(ref diagnosticSourceId));
+    /// <summary>Frames in which the captured source was audible. Informational.</summary>
+    public long CapturedSourceActiveFrames => Interlocked.Read(ref diagnosticSourceActiveFrames);
 
     /// <summary>
     /// Reads the playhead the audio thread currently has for a voice. Returns false while the
@@ -270,8 +275,8 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour, IPcmVoiceOut
         Volatile.Write(ref transportRate, Math.Max(-MaxTransportRate, Math.Min(MaxTransportRate, rate)));
     }
 
-    /// <summary>Configures the source whose post-mix contribution is captured for the waveform readout.</summary>
-    public void SetDiagnosticSourceId(ulong sourceId) => Interlocked.Exchange(ref diagnosticSourceId, unchecked((long)sourceId));
+    /// <summary>Configures the source whose post-mix contribution is captured by the opt-in capture hook.</summary>
+    public void SetCaptureSourceId(ulong sourceId) => Interlocked.Exchange(ref diagnosticSourceId, unchecked((long)sourceId));
 
     private void OnPcmRead(float[] data)
     {
@@ -500,7 +505,11 @@ public sealed class PcmStreamMixerRewindController : MonoBehaviour, IPcmVoiceOut
     /// Copies the newest captured frames for the configured diagnostic source. Main-thread only,
     /// never allocates. Samples are the stereo PCM sent to the streaming AudioClip, after gain.
     /// </summary>
-    public int CopyDiagnosticSourceHistory(float[] destination)
+    /// <summary>
+    /// Copies the most recent second of the captured source's post-mix contribution (see
+    /// <see cref="SetCaptureSourceId"/>). Diagnostic hook; costs nothing while no source is set.
+    /// </summary>
+    public int CopyCaptureHistory(float[] destination)
     {
         if (destination == null || destination.Length == 0 || diagnosticSourceHistory == null)
         {

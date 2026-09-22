@@ -4,11 +4,11 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 public sealed class KC063PcmMixerDiagnostics : MonoBehaviour
 {
-    [SerializeField] private PcmStreamMixerRewindController mixer;
+    [SerializeField] private PcmAudioOutput mixer;
     [SerializeField] private PcmMixerAudioExperiment experiment;
     [SerializeField] private Text readout;
 
-    public void Configure(PcmStreamMixerRewindController source, PcmMixerAudioExperiment experimentSource, Text target)
+    public void Configure(PcmAudioOutput source, PcmMixerAudioExperiment experimentSource, Text target)
     {
         mixer = source;
         experiment = experimentSource;
