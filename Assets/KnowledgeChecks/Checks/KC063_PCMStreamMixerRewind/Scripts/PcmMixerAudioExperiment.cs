@@ -38,38 +38,6 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     // production scheduler (see PcmVoiceScheduler defaults). The panel's serialized tuning fields
     // below are forwarded to it in Awake.
 
-    private sealed class StreamRuntime
-    {
-        public PcmMixerClipEntry Entry;
-        public ulong SourceId;
-        public long StartTimelineSample;
-        public OggPcmStreamInfo Info;
-        public bool IsReady;
-        public string Error;
-        public readonly Dictionary<int, PcmCacheBlock> Blocks = new();
-        public readonly HashSet<int> PendingBlocks = new();
-        public int DecodeRequests, DuplicateRequests, CompletedDecodes;
-        public long DecodeTicks;
-    }
-
-    private readonly struct InfoResult
-    {
-        public InfoResult(StreamRuntime runtime, OggPcmStreamInfo info, Exception error) { Runtime = runtime; Info = info; Error = error; }
-        public StreamRuntime Runtime { get; }
-        public OggPcmStreamInfo Info { get; }
-        public Exception Error { get; }
-    }
-
-    private readonly struct BlockResult
-    {
-        public BlockResult(StreamRuntime runtime, int blockIndex, PcmCacheBlock block, long ticks, Exception error) { Runtime = runtime; BlockIndex = blockIndex; Block = block; Ticks = ticks; Error = error; }
-        public StreamRuntime Runtime { get; }
-        public int BlockIndex { get; }
-        public PcmCacheBlock Block { get; }
-        public long Ticks { get; }
-        public Exception Error { get; }
-    }
-
     [SerializeField] private PcmStreamMixerRewindController mixer;
     [SerializeField] private PcmMixerClipEntry[] clips = Array.Empty<PcmMixerClipEntry>();
     [SerializeField, Min(1f)] private float cacheWindowSeconds = 60f;
@@ -90,17 +58,15 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     [SerializeField, Min(1f), Tooltip("How far back one-shot events are kept so rewind can rebuild voices.")]
     private float eventLogRetentionSeconds = 60f;
 
-    private readonly List<string> loadMessages = new();
-    private readonly List<StreamRuntime> streams = new();
-    private readonly ConcurrentQueue<InfoResult> completedInfo = new();
-    private readonly ConcurrentQueue<BlockResult> completedBlocks = new();
     /// <summary>
     /// Event log, voice bindings and drift controller: the production scheduler
     /// (see <see cref="PcmVoiceScheduler"/>). This script only decides *which* events exist.
     /// Created in <c>Awake</c> so the panel's tuning fields feed it.
     /// </summary>
     private PcmVoiceScheduler scheduler;
-    private int outputRate, cacheBlockFrames, prefetchMarginFrames;
+    /// <summary>PCM that is resident for playback: the production cache (see <see cref="PcmSourceCache"/>).</summary>
+    private PcmSourceCache cache;
+    private int outputRate;
     private long cacheHits, cacheMisses;
     private PcmCacheBlock cannonBlock;
     private long cannonFrameCount;
@@ -117,21 +83,53 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     /// </summary>
     private readonly PcmTimelineTransport transport = new();
     public int ConfiguredClipCount => clips?.Length ?? 0;
-    public int LoadedClipCount => streams.Count(stream => stream.IsReady);
-    public int FailedClipCount => streams.Count(stream => !string.IsNullOrEmpty(stream.Error));
-    public string LoadSummary => loadMessages.Count == 0 ? "Waiting for stream metadata." : string.Join("\n", loadMessages);
-    public int CachedBlockCount => streams.Sum(stream => stream.Blocks.Count);
+    public int LoadedClipCount => cache == null ? 0 : cache.Sources.Count(source => source.IsReady);
+    public int FailedClipCount => cache == null ? 0 : cache.Sources.Count(source => source.HasError);
+    public string LoadSummary => cache == null || cache.LoadMessages.Count == 0 ? "Waiting for stream metadata." : string.Join("\n", cache.LoadMessages);
+    public int CachedBlockCount
+    {
+        get
+        {
+            var total = 0;
+            if (cache != null)
+            {
+                for (var index = 0; index < cache.Sources.Count; index++)
+                {
+                    total += cache.Sources[index].Blocks.Count;
+                }
+            }
+
+            return total;
+        }
+    }
+
     // One current block plus one direction-prefetch block are the minimum viable ring window.
     public int MaxResidentBlockCount => Mathf.Max(2, Mathf.FloorToInt(cacheWindowSeconds / blockSeconds));
-    public double CachedPcmMiB => streams.Sum(stream => stream.Blocks.Values.Sum(block => block.Samples.LongLength * sizeof(float))) / (1024d * 1024d);
+    public double CachedPcmMiB
+    {
+        get
+        {
+            var floats = 0L;
+            if (cache != null)
+            {
+                for (var index = 0; index < cache.Sources.Count; index++)
+                {
+                    foreach (var block in cache.Sources[index].Blocks.Values)
+                    {
+                        floats += block.Samples.LongLength;
+                    }
+                }
+            }
+
+            return floats * sizeof(float) / (1024d * 1024d);
+        }
+    }
+
     public long CacheHits => cacheHits;
     public long CacheMisses => cacheMisses;
-    public int DecodeRequestCount => streams.Sum(stream => stream.DecodeRequests);
-    public int DuplicateRequestCount => streams.Sum(stream => stream.DuplicateRequests);
-    public double AverageDecodeMilliseconds
-    {
-        get { var completed = streams.Sum(stream => stream.CompletedDecodes); return completed == 0 ? 0d : streams.Sum(stream => stream.DecodeTicks) * 1000d / System.Diagnostics.Stopwatch.Frequency / completed; }
-    }
+    public int DecodeRequestCount => cache == null ? 0 : cache.DecodeRequestCount;
+    public int DuplicateRequestCount => cache == null ? 0 : cache.DuplicateRequestCount;
+    public double AverageDecodeMilliseconds => cache == null ? 0d : cache.AverageDecodeMilliseconds;
     public int EventLogCount => scheduler.EventCount;
     public int BoundVoiceCount => scheduler.BindingCount;
     public int ActiveEventCount
@@ -144,7 +142,7 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     }
     public string LastCannonEntityId => firedCannonCount == 0 ? "None" : $"fired#{firedCannonCount}";
     public bool IsBgmEnabled => clips != null && clips.Any(entry => entry != null && entry.enabled);
-    public bool IsBgmReady => streams.Any(stream => stream.IsReady && string.IsNullOrEmpty(stream.Error));
+    public bool IsBgmReady => cache != null && cache.Sources.Any(source => source.IsReady && !source.HasError);
     public double BgmTimelinePositionSeconds => outputRate <= 0 || mixer == null ? 0d : mixer.PublishedTimelineSample / (double)outputRate;
     public double CannonPcmMiB => cannonBlock == null ? 0d : cannonBlock.Samples.LongLength * sizeof(float) / (1024d * 1024d);
     public string CannonLoadError => cannonError;
@@ -171,7 +169,9 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
     public PcmTimelineTransport Transport => transport;
     public int CannonFrameCount => (int)Math.Min(int.MaxValue, cannonFrameCount);
     public int CannonChannels => cannonChannels;
-    public string CacheRanges => string.Join(" | ", streams.Where(stream => stream.IsReady).Select(stream => $"{DisplayName(stream)}: {string.Join(", ", stream.Blocks.Values.OrderBy(block => block.BlockIndex).Select(block => $"{block.StartFrame / (double)outputRate:F1}-{block.EndFrameExclusive / (double)outputRate:F1}s"))}"));
+    public string CacheRanges => cache == null
+        ? string.Empty
+        : string.Join(" | ", cache.Sources.Where(source => source.IsReady).Select(source => $"{source.Registration.DisplayName}: {string.Join(", ", source.Blocks.Values.OrderBy(block => block.BlockIndex).Select(block => $"{block.StartFrame / (double)outputRate:F1}-{block.EndFrameExclusive / (double)outputRate:F1}s"))}"));
 
     public void Configure(PcmStreamMixerRewindController outputMixer)
     {
@@ -212,11 +212,11 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         scheduler.Configure(mixer);
     }
 
-    private void OnDestroy() => streams.Clear();
+    private void OnDestroy() => cache?.Clear();
 
     private void Update()
     {
-        DrainCompletedWork();
+        cache?.DrainCompletedWork();
         if (mixer == null) return;
         TryLoadCannonPcm();
         HandleOnDemandCannonInput();
@@ -246,8 +246,10 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
             mixer.TransportRate,
             Time.unscaledTimeAsDouble,
             Time.unscaledDeltaTime);
-        PublishCacheSnapshot();
-        if (streams.Count > 0) ScheduleForPlaybackCursor();
+        mixer.SetCacheSnapshot(cache.TakeSnapshot());
+        cache.SchedulePrefetch(mixer.TransportRate, scheduler, mixer.PublishedTimelineSample);
+        cacheMisses = mixer.MissingCachedFrames;
+        cacheHits = mixer.CachedSourceFrames;
         wasRewinding = rewinding;
     }
 
@@ -310,12 +312,17 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
             return;
         }
 
-        for (var index = 0; index < streams.Count; index++)
+        if (cache == null)
         {
-            var stream = streams[index];
+            return;
+        }
+
+        for (var index = 0; index < cache.Sources.Count; index++)
+        {
+            var source = cache.Sources[index];
             // Wait for the first cached block too, otherwise the voice spends its opening
             // frames reading an empty cache and the BGM starts with a silent gap.
-            if (!stream.IsReady || !string.IsNullOrEmpty(stream.Error) || stream.Info.OutputFrameCount <= 0 || stream.Blocks.Count == 0)
+            if (!source.IsReady || source.HasError || source.Info.OutputFrameCount <= 0 || source.Blocks.Count == 0)
             {
                 continue;
             }
@@ -323,12 +330,12 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
             scheduler.RegisterBgm(new SoundEntity(
                 SoundEntityTimeline.BgmEntityId,
                 SoundEntityKind.Bgm,
-                stream.SourceId,
-                Math.Max(0L, stream.StartTimelineSample),
-                stream.Info.OutputFrameCount,
-                stream.Info.Channels,
+                source.SourceId,
+                Math.Max(0L, source.Registration.StartTimelineSample),
+                source.Info.OutputFrameCount,
+                source.Info.Channels,
                 true,
-                stream.Entry.gain));
+                source.Registration.Gain));
             return;
         }
     }
@@ -356,35 +363,17 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         }
     }
 
-    private void PublishCacheSnapshot()
-    {
-        var blocks = new List<PcmCacheBlock>();
-        for (var index = 0; index < streams.Count; index++)
-        {
-            foreach (var block in streams[index].Blocks.Values)
-            {
-                blocks.Add(block);
-            }
-        }
-
-        if (cannonBlock != null)
-        {
-            blocks.Add(cannonBlock);
-        }
-
-        mixer.SetCacheSnapshot(new PcmCacheSnapshot(blocks.ToArray()));
-        cacheMisses = mixer.MissingCachedFrames;
-        cacheHits = mixer.CachedSourceFrames;
-    }
-
     private void BeginStreams()
     {
         mixer ??= FindFirstObjectByType<PcmStreamMixerRewindController>();
         if (mixer == null) { Debug.LogError("[KC063] PCM Audio Experiment has no PCM Stream Mixer.", this); return; }
-        streams.Clear(); loadMessages.Clear();
         outputRate = mixer.SampleRate;
-        cacheBlockFrames = Mathf.Max(1, Mathf.RoundToInt(blockSeconds * outputRate));
-        prefetchMarginFrames = Mathf.Max(1, Mathf.RoundToInt(prefetchMarginSeconds * outputRate));
+        cache = new PcmSourceCache(
+            new KC063OggPcmSourceDecoder(),
+            outputRate,
+            Mathf.Max(1, Mathf.RoundToInt(blockSeconds * outputRate)),
+            Mathf.Max(1, Mathf.RoundToInt(prefetchMarginSeconds * outputRate)),
+            Mathf.Max(2, Mathf.FloorToInt(cacheWindowSeconds / blockSeconds)));
         cacheHits = cacheMisses = 0;
         cannonBlock = null;
         cannonFrameCount = 0L;
@@ -402,110 +391,25 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
         {
             var entry = clips[index];
             if (entry == null || !entry.enabled) continue;
-            if (string.IsNullOrWhiteSpace(entry.streamingAssetsRelativePath)) { loadMessages.Add($"[{index}] Missing StreamingAssets OGG path."); continue; }
-            var runtime = new StreamRuntime { Entry = entry, SourceId = (ulong)(index + 1), StartTimelineSample = Math.Max(0L, (long)Math.Round(entry.startTimeSeconds * outputRate)) };
-            streams.Add(runtime);
-            StartInfoRead(runtime);
+            if (string.IsNullOrWhiteSpace(entry.streamingAssetsRelativePath))
+            {
+                cache.AddLoadMessage($"[{index}] Missing StreamingAssets OGG path.");
+                continue;
+            }
+
+            cache.Register(new PcmSourceRegistration(
+                (ulong)(index + 1),
+                SourcePath(entry),
+                entry.loop,
+                Math.Max(0L, (long)Math.Round(entry.startTimeSeconds * outputRate)),
+                entry.gain,
+                DisplayName(entry)));
         }
         // Clear anything left over from a previous run before the new voice ids start.
         mixer.TryEnqueueVoiceCommand(new PcmVoiceCommand(PcmVoiceCommandKind.StopAll, 0UL));
         mixer.SetCacheSnapshot(PcmCacheSnapshot.Empty);
     }
 
-    private void StartInfoRead(StreamRuntime runtime)
-    {
-        var path = SourcePath(runtime);
-        Task.Run(() => { try { completedInfo.Enqueue(new InfoResult(runtime, OggPcmChunkDecoder.ReadInfo(path, outputRate), null)); } catch (Exception exception) { completedInfo.Enqueue(new InfoResult(runtime, default, exception)); } });
-    }
-
-    private void DrainCompletedWork()
-    {
-        while (completedInfo.TryDequeue(out var result))
-        {
-            if (!streams.Contains(result.Runtime)) continue;
-            if (result.Error != null) { result.Runtime.Error = result.Error.Message; loadMessages.Add($"{DisplayName(result.Runtime)}: metadata failed — {result.Error.Message}"); continue; }
-            result.Runtime.Info = result.Info;
-            result.Runtime.IsReady = result.Info.OutputFrameCount > 0;
-            if (!result.Runtime.IsReady) result.Runtime.Error = "OGG has no decoded PCM frames.";
-            else { loadMessages.Add($"{DisplayName(result.Runtime)}: {result.Info.SourceSampleRate} Hz/{result.Info.Channels} ch, {result.Info.OutputFrameCount / (double)outputRate:F2}s."); }
-        }
-        while (completedBlocks.TryDequeue(out var result))
-        {
-            if (!streams.Contains(result.Runtime)) continue;
-            result.Runtime.PendingBlocks.Remove(result.BlockIndex);
-            if (result.Error != null) { result.Runtime.Error = result.Error.Message; loadMessages.Add($"{DisplayName(result.Runtime)}: block {result.BlockIndex} failed — {result.Error.Message}"); continue; }
-            result.Runtime.DecodeTicks += result.Ticks; result.Runtime.CompletedDecodes++;
-            result.Runtime.Blocks[result.BlockIndex] = result.Block;
-        }
-    }
-
-    /// <summary>
-    /// Prefetch follows the voices that are actually reading, not the timeline. A voice plays
-    /// at <c>rate × transportRate</c>, so the look-ahead window is scaled by the transport
-    /// speed: the 5 second margin is 5 seconds of audio but only 0.625 s of wall clock at 8×.
-    /// </summary>
-    private void ScheduleForPlaybackCursor()
-    {
-        var transportRate = mixer.TransportRate;
-        var direction = transportRate < 0d ? -1 : 1;
-        var marginFrames = (long)Math.Round(prefetchMarginFrames * Math.Max(1d, Math.Abs(transportRate)));
-        for (var index = 0; index < streams.Count; index++)
-        {
-            var stream = streams[index];
-            if (!stream.IsReady || !string.IsNullOrEmpty(stream.Error)) continue;
-            var frameCount = stream.Info.OutputFrameCount;
-            if (frameCount <= 0L) continue;
-            var sourceFrame = ResolveStreamPlayheadFrame(stream, frameCount);
-            if (sourceFrame < 0L || sourceFrame >= frameCount) continue;
-            var currentBlock = (int)(sourceFrame / cacheBlockFrames);
-            var blockCount = Mathf.Max(1, Mathf.CeilToInt(frameCount / (float)cacheBlockFrames));
-            var adjacentBlock = direction > 0 ? currentBlock + 1 : currentBlock - 1;
-            adjacentBlock = stream.Entry.loop ? PositiveModulo(adjacentBlock, blockCount) : Mathf.Clamp(adjacentBlock, 0, blockCount - 1);
-            RequestBlock(stream, currentBlock, currentBlock);
-            var distance = direction > 0
-                ? (currentBlock + 1L) * cacheBlockFrames - sourceFrame
-                : sourceFrame - currentBlock * (long)cacheBlockFrames;
-            if (distance <= marginFrames || !stream.Blocks.ContainsKey(adjacentBlock)) RequestBlock(stream, adjacentBlock, currentBlock);
-        }
-    }
-
-    /// <summary>The read position of a source, taken from a live voice whenever one exists.</summary>
-    private long ResolveStreamPlayheadFrame(StreamRuntime stream, long frameCount)
-    {
-        if (scheduler.TryGetSourcePlayhead(stream.SourceId, out var playhead))
-        {
-            return WrapSourceFrame((long)Math.Floor(playhead), frameCount, stream.Entry.loop);
-        }
-
-        var localFrame = mixer.PublishedTimelineSample - stream.StartTimelineSample;
-        return localFrame < 0L ? -1L : WrapSourceFrame(localFrame, frameCount, stream.Entry.loop);
-    }
-
-    private static long WrapSourceFrame(long frame, long frameCount, bool loop)
-    {
-        if (loop) return PositiveModulo(frame, frameCount);
-        return frame < 0L || frame >= frameCount ? -1L : frame;
-    }
-
-    private void RequestBlock(StreamRuntime stream, int blockIndex, int currentBlock)
-    {
-        if (stream.Blocks.ContainsKey(blockIndex)) return;
-        if (stream.PendingBlocks.Contains(blockIndex)) { stream.DuplicateRequests++; return; }
-        if (stream.Blocks.Count >= MaxResidentBlockCount)
-        {
-            var victim = stream.Blocks.Keys.Where(index => index != currentBlock).OrderByDescending(index => Math.Abs(index - currentBlock)).FirstOrDefault();
-            if (victim == currentBlock && stream.Blocks.Count > 1) return;
-            stream.Blocks.Remove(victim);
-        }
-        stream.PendingBlocks.Add(blockIndex); stream.DecodeRequests++;
-        var path = SourcePath(stream); var startFrame = blockIndex * (long)cacheBlockFrames;
-        Task.Run(() =>
-        {
-            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-            try { var block = OggPcmChunkDecoder.DecodeBlock(path, stream.SourceId, blockIndex, startFrame, cacheBlockFrames, outputRate); stopwatch.Stop(); completedBlocks.Enqueue(new BlockResult(stream, blockIndex, block, stopwatch.ElapsedTicks, null)); }
-            catch (Exception exception) { stopwatch.Stop(); completedBlocks.Enqueue(new BlockResult(stream, blockIndex, null, stopwatch.ElapsedTicks, exception)); }
-        });
-    }
 
     private void TryLoadCannonPcm()
     {
@@ -539,13 +443,14 @@ public sealed class PcmMixerAudioExperiment : MonoBehaviour
             : ResampleInterleaved(source, cannonChannels, cannonFireClip.frequency, outputRate);
         cannonFrameCount = samples.Length / cannonChannels;
         cannonBlock = new PcmCacheBlock(CannonSourceId, 0, 0L, cannonChannels, samples);
+        cache?.AddResidentBlock(cannonBlock);
         mixer.SetDiagnosticSourceId(CannonSourceId);
         cannonFireClip.UnloadAudioData();
-        loadMessages.Add($"Cannon fire: {cannonFrameCount / (double)outputRate:F3}s static PCM.");
+        cache?.AddLoadMessage($"Cannon fire: {cannonFrameCount / (double)outputRate:F3}s static PCM.");
     }
 
-    private string SourcePath(StreamRuntime runtime) => Path.Combine(Application.streamingAssetsPath, runtime.Entry.streamingAssetsRelativePath.Replace('/', Path.DirectorySeparatorChar));
-    private static string DisplayName(StreamRuntime runtime) => string.IsNullOrWhiteSpace(runtime.Entry.displayName) ? runtime.Entry.streamingAssetsRelativePath : runtime.Entry.displayName;
+    private static string SourcePath(PcmMixerClipEntry entry) => Path.Combine(Application.streamingAssetsPath, entry.streamingAssetsRelativePath.Replace('/', Path.DirectorySeparatorChar));
+    private static string DisplayName(PcmMixerClipEntry entry) => string.IsNullOrWhiteSpace(entry.displayName) ? entry.streamingAssetsRelativePath : entry.displayName;
     /// <summary>Kept public for the PCM core tests; production OGG blocks resample in OggPcmChunkDecoder.</summary>
     public static float[] ResampleInterleaved(float[] source, int channels, int sourceRate, int outputRate)
     {

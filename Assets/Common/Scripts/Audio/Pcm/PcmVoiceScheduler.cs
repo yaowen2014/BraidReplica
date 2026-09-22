@@ -37,7 +37,7 @@ public sealed class PcmVoiceBinding
 /// (imperceptible, ~1.5% ceiling) and only a transport change or a large sustained drift is
 /// answered with a seek, because a seek is audible.
 /// </summary>
-public sealed class PcmVoiceScheduler
+public sealed class PcmVoiceScheduler : IPcmPlayheadSource
 {
     /// <summary>How far back one-shot events are kept so rewind can rebuild voices.</summary>
     public const float DefaultEventLogRetentionSeconds = 60f;
