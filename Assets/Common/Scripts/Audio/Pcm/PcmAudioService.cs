@@ -41,6 +41,22 @@ public sealed class PcmAudioService : MonoBehaviour
     public double TransportRate => transport.Rate;
     public long CacheHits => cacheHits;
     public long CacheMisses => cacheMisses;
+    /// <summary>Entity id of the most recent sound effect started through this service (0 = none).</summary>
+    public ulong LastSfxEntityId { get; private set; }
+    public int ActiveVoiceCount => output != null ? output.ActiveVoiceCount : 0;
+
+    /// <summary>
+    /// Playhead of the voice bound to an event record, for verification readouts (plan B2: a rewinding
+    /// effect must show a decreasing, non-silent contribution).
+    /// </summary>
+    public bool TryGetVoicePlayhead(ulong entityId, out double playheadFrames)
+    {
+        playheadFrames = 0d;
+        return output != null
+               && scheduler != null
+               && scheduler.TryGetBinding(entityId, out var binding)
+               && output.TryGetVoicePlayhead(binding.VoiceId, out playheadFrames);
+    }
 
     /// <summary>
     /// The service of the active scene, if any. <see cref="PcmSfx"/> uses this to decide between the
@@ -249,7 +265,7 @@ public sealed class PcmAudioService : MonoBehaviour
             return false;
         }
 
-        scheduler.Add(
+        var entity = scheduler.Add(
             SoundEntityKind.Sfx,
             sourceId,
             startTimelineSample,
@@ -260,6 +276,7 @@ public sealed class PcmAudioService : MonoBehaviour
             0,
             gainLeft,
             gainRight);
+        LastSfxEntityId = entity.Id;
         return true;
     }
 

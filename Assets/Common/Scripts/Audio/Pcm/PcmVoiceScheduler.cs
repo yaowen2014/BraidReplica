@@ -451,7 +451,9 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
             return;
         }
 
-        DiscardFutureEventsOnBranch(absoluteTimelineSample, transportChanged);
+        // Rewind direction comes from the published transport (the service passes a negative rate).
+        var rewinding = transportRate < 0d;
+        DiscardFutureEventsOnBranch(absoluteTimelineSample, rewinding, transportChanged);
         lastAbsoluteTimelineSample = absoluteTimelineSample;
         hasLastAbsoluteTimelineSample = true;
         var driftSeekFrames = (long)Math.Round(driftSeekThresholdSeconds * sampleRate);
@@ -472,9 +474,12 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
     /// that pointed at the abandoned future are dropped, so the timeline never replays sounds from a
     /// branch the player did not take.
     /// </summary>
-    private void DiscardFutureEventsOnBranch(long absoluteTimelineSample, bool transportChanged)
+    private void DiscardFutureEventsOnBranch(long absoluteTimelineSample, bool rewinding, bool transportChanged)
     {
-        if (!transportChanged || !hasLastAbsoluteTimelineSample || absoluteTimelineSample >= lastAbsoluteTimelineSample)
+        // Only a branch - rewind finished, playback continues forward - abandons the records ahead of
+        // the cursor. While the cursor is still rewinding those records are exactly the ones the
+        // timeline is about to re-enter, and their voices have to play backwards (plan B2).
+        if (rewinding || !transportChanged || !hasLastAbsoluteTimelineSample || absoluteTimelineSample >= lastAbsoluteTimelineSample)
         {
             return;
         }
