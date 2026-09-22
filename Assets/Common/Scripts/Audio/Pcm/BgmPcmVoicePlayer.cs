@@ -9,13 +9,12 @@ using UnityEngine;
 /// <see cref="BackgroundMusicRewindPlayer"/>; the serialized <c>usePcmBgm</c> switch decides which
 /// one is active, so the integration can be rolled back per prefab (plan §3.7).
 ///
-/// The player owns only what is BGM specific: loading the source into PCM, registering the single
-/// looping BGM event, and driving the transport. The timeline, the voice table and the audio stream
-/// belong to <see cref="PcmAudioOutput"/>, and the scheduling rules belong to
-/// <see cref="PcmVoiceScheduler"/>, so this component stays small.
+/// The player owns only what is BGM specific: resolving "what does this level play", registering the
+/// single looping BGM event and applying the A/B switch. The stream, the voice table, the scheduler
+/// and the PCM cache all live in the per-level <see cref="PcmAudioService"/> (plan B1, scheme 1).
 /// </summary>
 [DisallowMultipleComponent]
-[RequireComponent(typeof(PcmAudioOutput))]
+[RequireComponent(typeof(PcmAudioService))]
 public sealed class BgmPcmVoicePlayer : MonoBehaviour
 {
     /// <summary>BGM starts at the beginning of the level; the timeline is the level's own clock.</summary>
@@ -24,87 +23,60 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
     [Header("Source")]
     [Tooltip("Switch to the PCM path. Off keeps the legacy BackgroundMusicRewindPlayer in charge.")]
     [SerializeField] private bool usePcmBgm;
-    [Tooltip("Short looping source (<= 30 s) decoded once at load; long sources stream instead (A5).")]
+    [Tooltip("Short looping source (<= 30 s) decoded once at load; long sources stream instead.")]
     [SerializeField] private AudioClip residentClip;
     [Tooltip("StreamingAssets-relative OGG path (e.g. Audio/BGM/downstream.ogg). Empty means 'ask the catalog'.")]
     [SerializeField] private string streamingRelativePath;
-    [Tooltip("Explicit source id (decimal or 0x-hex). Empty means 'resolve from the BGM catalog' (see plan 3.14).")]
+    [Tooltip("Explicit source id (decimal or 0x-hex). Empty means 'resolve from the BGM catalog' (plan 3.14).")]
     [SerializeField] private string sourceIdOverride;
     [SerializeField, Range(0f, 1f)] private float volume = 0.75f;
-    [Header("Fades (applied once the mixer can retarget a live voice - plan B0)")]
+    [Header("Fades (applied once the mixer can retarget a live voice - plan B0/B2)")]
     [SerializeField, Min(0f)] private float fadeInSeconds = 0.5f;
     [SerializeField, Min(0f)] private float fadeOutSeconds = 0.5f;
-    [Header("Streaming (plan A5)")]
-    [SerializeField, Min(1f)] private float streamingBlockSeconds = 30f;
-    [SerializeField, Min(0.25f)] private float streamingPrefetchSeconds = 5f;
 
-    private PcmAudioOutput output;
+    private PcmAudioService service;
     private BackgroundMusicRewindPlayer legacyPlayer;
+    private PcmSourceRuntime streamingSource;
+    private ulong activeSourceId;
+    private bool bgmRegistered;
+    private bool beginSucceeded;
     private bool lastAppliedUsePcmBgm;
     private bool switchAppliedOnce;
-    private PcmSourceCache cache;
-    private PcmVoiceScheduler scheduler;
-    private readonly PcmTimelineTransport transport = new();
-    private bool bgmRegistered;
-    private bool wasRewinding;
-    private bool realignRequested;
     private string loadError;
 
     public bool IsPcmActive => usePcmBgm;
     public bool IsBgmRegistered => bgmRegistered;
     public string LoadError => loadError;
-    public ulong ActiveSourceId { get; private set; }
-    public int CachedBlockCount
-    {
-        get
-        {
-            var total = 0;
-            if (cache != null)
-            {
-                for (var index = 0; index < cache.Sources.Count; index++)
-                {
-                    total += cache.Sources[index].Blocks.Count;
-                }
-            }
-
-            return total;
-        }
-    }
-
-    public double TransportRate => transport.Rate;
-    public long DriftSeekCount => scheduler?.DriftSeekCount ?? 0L;
-    public long TransportSeekCount => scheduler?.TransportSeekCount ?? 0L;
-    public long RestartedVoiceCount => scheduler?.RestartedVoiceCount ?? 0L;
-    public double BgmRate => scheduler?.BgmRate ?? 1d;
-
-    private void Awake()
-    {
-        output = GetComponent<PcmAudioOutput>();
-        legacyPlayer = GetComponent<BackgroundMusicRewindPlayer>();
-    }
-
-    private void OnApplicationFocus(bool hasFocus) => realignRequested = true;
-
-    private void OnApplicationPause(bool isPaused) => realignRequested = true;
-
-    private void OnAudioConfigurationChanged(bool deviceWasChanged) => realignRequested = true;
-
-    /// <summary>Forces one unconditional re-align on the next frame (pause / focus / device change).</summary>
-    public void RequestTransportRealign() => realignRequested = true;
+    public ulong ActiveSourceId => activeSourceId;
+    public double TransportRate => service != null ? service.TransportRate : 1d;
+    public long DriftSeekCount => service != null && service.Scheduler != null ? service.Scheduler.DriftSeekCount : 0L;
+    public long TransportSeekCount => service != null && service.Scheduler != null ? service.Scheduler.TransportSeekCount : 0L;
+    public long RestartedVoiceCount => service != null && service.Scheduler != null ? service.Scheduler.RestartedVoiceCount : 0L;
+    public double BgmRate => service != null && service.Scheduler != null ? service.Scheduler.BgmRate : 1d;
+    public int CachedBlockCount => streamingSource != null ? streamingSource.Blocks.Count : 0;
 
     /// <summary>Playhead of the live BGM voice, for verification readouts. False while it is unbound.</summary>
     public bool TryGetBgmPlayhead(out double playheadFrames)
     {
         playheadFrames = 0d;
-        return scheduler != null
-               && scheduler.TryGetBinding(SoundEntityTimeline.BgmEntityId, out var binding)
-               && output != null
-               && output.TryGetVoicePlayhead(binding.VoiceId, out playheadFrames);
+        return service != null
+               && service.Scheduler != null
+               && service.Output != null
+               && service.Scheduler.TryGetBinding(SoundEntityTimeline.BgmEntityId, out var binding)
+               && service.Output.TryGetVoicePlayhead(binding.VoiceId, out playheadFrames);
     }
 
     /// <summary>Voice id currently bound to the BGM event, or 0 when none is bound.</summary>
     public ulong BgmVoiceId =>
-        scheduler != null && scheduler.TryGetBinding(SoundEntityTimeline.BgmEntityId, out var binding) ? binding.VoiceId : 0UL;
+        service != null && service.Scheduler != null && service.Scheduler.TryGetBinding(SoundEntityTimeline.BgmEntityId, out var binding)
+            ? binding.VoiceId
+            : 0UL;
+
+    private void Awake()
+    {
+        service = GetComponent<PcmAudioService>();
+        legacyPlayer = GetComponent<BackgroundMusicRewindPlayer>();
+    }
 
     private void Start()
     {
@@ -116,6 +88,116 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
 
         ApplySwitchState();
         BeginPcmPlayback();
+    }
+
+    private void Update()
+    {
+        // Honour a switch flipped in the inspector while playing.
+        if (Application.isPlaying && switchAppliedOnce && usePcmBgm != lastAppliedUsePcmBgm)
+        {
+            ApplySwitchState();
+            if (usePcmBgm && !bgmRegistered)
+            {
+                BeginPcmPlayback();
+            }
+        }
+
+        if (!usePcmBgm || bgmRegistered)
+        {
+            return;
+        }
+
+        if (!beginSucceeded)
+        {
+            // Start() may have run before the service had a sample rate; keep retrying quietly.
+            BeginPcmPlayback();
+            return;
+        }
+
+        // Streaming: wait for the first cached block before creating the voice, so the opening
+        // frames never read an empty cache (plan A5).
+        TryRegisterBgm();
+    }
+
+    /// <summary>Forces one unconditional re-align on the next frame (pause / focus / device change).</summary>
+    public void RequestTransportRealign()
+    {
+        if (service != null)
+        {
+            service.RequestTransportRealign();
+        }
+    }
+
+    /// <summary>Starts (or restarts) PCM playback. Public so tooling and tests can drive it.</summary>
+    public bool BeginPcmPlayback()
+    {
+        if (service == null)
+        {
+            service = GetComponent<PcmAudioService>();
+        }
+
+        if (service == null)
+        {
+            loadError = "PcmAudioService is missing on this GameObject.";
+            Debug.LogWarning($"[BgmPcmVoicePlayer] {loadError}", this);
+            return false;
+        }
+
+        if (!service.IsReady)
+        {
+            loadError = "PcmAudioService is not ready yet (no output sample rate).";
+            return false;
+        }
+
+        var source = ResolveSource();
+        if (source.Kind == BgmSourceKind.None)
+        {
+            loadError = "no BGM source configured for this level.";
+            return false;
+        }
+
+        activeSourceId = source.SourceId;
+        streamingSource = null;
+        bgmRegistered = false;
+        beginSucceeded = false;
+
+        if (source.Kind == BgmSourceKind.ResidentAudioClip)
+        {
+            residentClip = source.ResidentClip;
+            if (service.TryEnsureResidentClip(residentClip, activeSourceId, out _, out _))
+            {
+                TryRegisterBgm();
+            }
+
+            if (!bgmRegistered)
+            {
+                loadError = $"{residentClip.name}: PCM not ready yet.";
+                return false;
+            }
+
+            loadError = null;
+            beginSucceeded = true;
+            return true;
+        }
+
+        var path = Path.Combine(Application.streamingAssetsPath, source.StreamingRelativePath.Replace('/', Path.DirectorySeparatorChar));
+        if (!File.Exists(path))
+        {
+            loadError = $"streaming source '{source.StreamingRelativePath}' is missing under StreamingAssets.";
+            Debug.LogWarning($"[BgmPcmVoicePlayer] {loadError}", this);
+            return false;
+        }
+
+        streamingSource = service.RegisterStreamingSource(new PcmSourceRegistration(
+            activeSourceId,
+            path,
+            true,
+            BgmStartTimelineSample,
+            source.Volume,
+            source.StreamingRelativePath));
+        loadError = null;
+        beginSucceeded = streamingSource != null;
+        return streamingSource != null;
     }
 
     /// <summary>
@@ -135,7 +217,7 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
 
             // The legacy player uses the AudioSource on this GameObject; the PCM stream has its own
             // (outputSourceOverride), so stopping the shared one is safe and necessary.
-            if (output != null && output.HasDedicatedSource)
+            if (service != null && service.Output != null && service.Output.HasDedicatedSource)
             {
                 var sharedSource = GetComponent<AudioSource>();
                 if (sharedSource != null)
@@ -151,128 +233,6 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
         {
             legacyPlayer.enabled = true;
         }
-    }
-
-    private void Update()
-    {
-        // Honour a switch flipped in the inspector while playing.
-        if (Application.isPlaying && switchAppliedOnce && usePcmBgm != lastAppliedUsePcmBgm)
-        {
-            ApplySwitchState();
-            if (usePcmBgm && !IsBgmRegistered)
-            {
-                BeginPcmPlayback();
-            }
-        }
-
-        if (!usePcmBgm || cache == null || scheduler == null || output == null)
-        {
-            return;
-        }
-
-        cache.DrainCompletedWork();
-        if (!bgmRegistered)
-        {
-            TryRegisterBgm();
-        }
-
-        var timelineSample = output.PublishedTimelineSample;
-        var rewinding = output.IsReverseTransport;
-        // Pause/resume, focus changes and audio device changes all invalidate the transport clock:
-        // each one forces exactly one unconditional re-align (plan §二 "传输切换").
-        var transportChanged = rewinding != wasRewinding || realignRequested;
-        realignRequested = false;
-        var motionSample = transport.Advance(
-            timelineSample,
-            rewinding,
-            transportChanged,
-            Time.unscaledTimeAsDouble,
-            output.SampleRate);
-        output.SetTransportRate(transport.Rate);
-        scheduler.Update(
-            timelineSample,
-            motionSample,
-            transportChanged,
-            output.SampleRate,
-            output.TransportRate,
-            Time.unscaledTimeAsDouble,
-            Time.unscaledDeltaTime);
-        output.SetCacheSnapshot(cache.TakeSnapshot());
-        // Prefetch follows the live voice, so it has to run after the scheduler has decided it.
-        cache.SchedulePrefetch(output.TransportRate, scheduler, timelineSample);
-        wasRewinding = rewinding;
-    }
-
-    /// <summary>Starts (or restarts) PCM playback. Public so tooling and tests can drive it.</summary>
-    public bool BeginPcmPlayback()
-    {
-        if (output == null)
-        {
-            output = GetComponent<PcmAudioOutput>();
-        }
-
-        if (output == null)
-        {
-            loadError = "PcmAudioOutput is missing on this GameObject.";
-            Debug.LogError($"[BgmPcmVoicePlayer] {loadError}", this);
-            return false;
-        }
-
-        // Source selection (plan §3.14): something configured on this instance wins (that is the
-        // "override" case), otherwise the catalog answers for the active scene.
-        var source = ResolveSource();
-        if (source.Kind == BgmSourceKind.None)
-        {
-            loadError = "no BGM source configured for this level.";
-            return false;
-        }
-
-        if (source.Kind == BgmSourceKind.ResidentAudioClip)
-        {
-            residentClip = source.ResidentClip;
-            if (!TryLoadResidentClip(out var info, out var block))
-            {
-                return false;
-            }
-
-            ActiveSourceId = source.SourceId;
-            cache = new PcmSourceCache(
-                new ResidentSourceDecoder(info, block, ActiveSourceId),
-                output.SampleRate,
-                blockFrames: (int)Math.Max(1L, info.OutputFrameCount),
-                prefetchMarginFrames: 1,
-                maxResidentBlocks: 2);
-            cache.Register(new PcmSourceRegistration(ActiveSourceId, $"resident://{residentClip.name}", true, BgmStartTimelineSample, source.Volume, residentClip.name));
-        }
-        else
-        {
-            ActiveSourceId = source.SourceId;
-            var path = Path.Combine(Application.streamingAssetsPath, source.StreamingRelativePath.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(path))
-            {
-                loadError = $"streaming source '{source.StreamingRelativePath}' is missing under StreamingAssets.";
-                Debug.LogWarning($"[BgmPcmVoicePlayer] {loadError}", this);
-                return false;
-            }
-
-            cache = new PcmSourceCache(
-                new OggPcmSourceDecoder(),
-                output.SampleRate,
-                blockFrames: Mathf.Max(1, Mathf.RoundToInt(streamingBlockSeconds * output.SampleRate)),
-                prefetchMarginFrames: Mathf.Max(1, Mathf.RoundToInt(streamingPrefetchSeconds * output.SampleRate)),
-                // 60 s resident window = two 30 s blocks (plan §3.2).
-                maxResidentBlocks: 2);
-            cache.Register(new PcmSourceRegistration(ActiveSourceId, path, true, BgmStartTimelineSample, source.Volume, source.StreamingRelativePath));
-        }
-
-        scheduler = new PcmVoiceScheduler();
-        scheduler.Configure(output);
-        // A level's BGM is a single looping event; there is nothing old to forget.
-        scheduler.EventLogRetentionSeconds = 0f;
-        transport.Reset();
-        wasRewinding = false;
-        loadError = null;
-        return true;
     }
 
     /// <summary>Resolved source for this level: instance fields first, then the catalog (plan §3.14).</summary>
@@ -304,6 +264,51 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
         var entry = resolved.Entry;
         var sourceId = entry.TryGetSourceId(out var catalogId) ? catalogId : DeriveSourceId(entry.StreamingRelativePath ?? string.Empty);
         return new ResolvedSource(entry.SourceKind, sourceId, entry.ResidentClip, entry.StreamingRelativePath, entry.Volume);
+    }
+
+    private void TryRegisterBgm()
+    {
+        if (service == null || service.Scheduler == null || service.HasBgm)
+        {
+            bgmRegistered = service != null && service.HasBgm;
+            return;
+        }
+
+        PcmSourceInfo info;
+        if (streamingSource != null)
+        {
+            // Streaming waits for the first cached block (plan A5: no silent opening gap).
+            if (!streamingSource.IsReady || streamingSource.HasError || streamingSource.Blocks.Count == 0)
+            {
+                return;
+            }
+
+            info = streamingSource.Info;
+        }
+        else
+        {
+            if (residentClip == null || !service.TryEnsureResidentClip(residentClip, activeSourceId, out info, out _))
+            {
+                return;
+            }
+        }
+
+        if (info.OutputFrameCount <= 0L)
+        {
+            return;
+        }
+
+        service.RegisterBgm(new SoundEntity(
+            SoundEntityTimeline.BgmEntityId,
+            SoundEntityKind.Bgm,
+            activeSourceId,
+            BgmStartTimelineSample,
+            info.OutputFrameCount,
+            info.Channels,
+            true,
+            volume,
+            SoundEntityTimeline.BgmPriority));
+        bgmRegistered = true;
     }
 
     private readonly struct ResolvedSource
@@ -342,11 +347,9 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
         return ulong.TryParse(text, out sourceId);
     }
 
-    private ulong DeriveSourceId() => DeriveSourceId(residentClip != null ? residentClip.name : string.Empty);
-
     private static ulong DeriveSourceId(string sourceName)
     {
-        // FNV-1a over the clip name: stable across sessions, so a rebind (level reload, A/B toggle)
+        // FNV-1a over the source name: stable across sessions, so a rebind (level reload, A/B toggle)
         // reuses the same source identity instead of looking like a new source every time.
         const ulong offset = 0xCBF29CE484222325UL;
         const ulong prime = 0x100000001B3UL;
@@ -361,68 +364,7 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
         return 0xB6000000UL | (hash & 0x00FFFFFFUL);
     }
 
-    private bool TryLoadResidentClip(out PcmSourceInfo info, out PcmCacheBlock block)
-    {
-        info = default;
-        block = null;
-        if (residentClip.loadState == AudioDataLoadState.Unloaded && !residentClip.LoadAudioData())
-        {
-            loadError = $"{residentClip.name}: LoadAudioData failed.";
-            return false;
-        }
-
-        if (residentClip.loadState != AudioDataLoadState.Loaded)
-        {
-            // Loading is asynchronous; the next frame's BeginPcmPlayback (or the caller) retries.
-            loadError = $"{residentClip.name}: audio data is still loading.";
-            return false;
-        }
-
-        var channels = Mathf.Max(1, residentClip.channels);
-        var sourceSamples = new float[residentClip.samples * channels];
-        if (!residentClip.GetData(sourceSamples, 0))
-        {
-            loadError = $"{residentClip.name}: GetData failed (load the clip as Decompress On Load).";
-            return false;
-        }
-
-        var deviceRate = output.SampleRate;
-        var samples = residentClip.frequency == deviceRate
-            ? sourceSamples
-            : ResampleInterleaved(sourceSamples, channels, residentClip.frequency, deviceRate);
-        var frameCount = samples.Length / channels;
-        info = new PcmSourceInfo(channels, residentClip.frequency, frameCount);
-        block = new PcmCacheBlock(0UL, 0, 0L, channels, samples);
-        return true;
-    }
-
-    private void TryRegisterBgm()
-    {
-        if (cache == null || scheduler == null || cache.Sources.Count == 0)
-        {
-            return;
-        }
-
-        var source = cache.Sources[0];
-        if (!source.IsReady || source.HasError || source.Info.OutputFrameCount <= 0L || source.Blocks.Count == 0)
-        {
-            return;
-        }
-
-        scheduler.RegisterBgm(new SoundEntity(
-            SoundEntityTimeline.BgmEntityId,
-            SoundEntityKind.Bgm,
-            ActiveSourceId,
-            BgmStartTimelineSample,
-            source.Info.OutputFrameCount,
-            source.Info.Channels,
-            true,
-            volume,
-            SoundEntityTimeline.BgmPriority));
-        bgmRegistered = true;
-    }
-
-    /// <summary>Linear resampler used when the clip's rate differs from the device rate (plan §3.3).</summary>
+    /// <summary>Linear resampler used when a clip's rate differs from the device rate (plan §3.3).</summary>
     public static float[] ResampleInterleaved(float[] source, int channels, int sourceRate, int outputRate)
     {
         if (source == null || source.Length == 0 || channels <= 0 || sourceRate <= 0 || outputRate <= 0)
@@ -454,43 +396,5 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
         }
 
         return result;
-    }
-
-    /// <summary>Serves the PCM that was decoded (and resampled) once at load time.</summary>
-    private sealed class ResidentSourceDecoder : IPcmSourceDecoder
-    {
-        private readonly PcmSourceInfo info;
-        private readonly PcmCacheBlock template;
-        private readonly ulong sourceId;
-
-        public ResidentSourceDecoder(PcmSourceInfo info, PcmCacheBlock template, ulong sourceId)
-        {
-            this.info = info;
-            this.template = template;
-            this.sourceId = sourceId;
-        }
-
-        public PcmSourceInfo ReadInfo(string path, int outputSampleRate) => info;
-
-        public PcmCacheBlock DecodeBlock(
-            string path,
-            ulong requestedSourceId,
-            int blockIndex,
-            long startOutputFrame,
-            int outputFrameCount,
-            int outputSampleRate)
-        {
-            var samples = template.Samples;
-            if (startOutputFrame == 0L && samples.Length <= outputFrameCount * template.Channels)
-            {
-                return new PcmCacheBlock(sourceId, blockIndex, 0L, template.Channels, samples);
-            }
-
-            var frameCount = (int)Math.Max(0L, Math.Min(outputFrameCount, info.OutputFrameCount - startOutputFrame));
-            var slice = new float[frameCount * template.Channels];
-            var offset = (int)(startOutputFrame * template.Channels);
-            Array.Copy(samples, offset, slice, 0, Math.Min(slice.Length, samples.Length - offset));
-            return new PcmCacheBlock(sourceId, blockIndex, startOutputFrame, template.Channels, slice);
-        }
     }
 }

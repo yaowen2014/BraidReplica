@@ -219,6 +219,12 @@ public static class BgmCatalogAssetUtility
             }
 
             var createdPlayer = false;
+            if (contents.GetComponent<PcmAudioService>() == null)
+            {
+                contents.AddComponent<PcmAudioService>();
+                changed = true;
+            }
+
             if (contents.GetComponent<BgmPcmVoicePlayer>() == null)
             {
                 contents.AddComponent<BgmPcmVoicePlayer>();
@@ -257,11 +263,13 @@ public static class BgmCatalogAssetUtility
                 changed = true;
             }
 
-            if (createdOutput || createdPlayer || changed)
-            {
-                PrefabUtility.SaveAsPrefabAsset(contents, PrefabPath);
-                Debug.Log($"[BgmCatalog] wired {PrefabPath}: PcmAudioOutput + BgmPcmVoicePlayer + dedicated {streamSourceName} AudioSource (usePcmBgm stays off)");
-            }
+            // Always save: Unity itself may have inserted a RequireComponent dependency while the
+            // prefab contents were loading (e.g. PcmAudioService for BgmPcmVoicePlayer), and that
+            // auto-added component only reaches the asset when we write the contents back.
+            PrefabUtility.SaveAsPrefabAsset(contents, PrefabPath);
+            Debug.Log(
+                $"[BgmCatalog] wired {PrefabPath}: output={createdOutput} player={createdPlayer} changed={changed} " +
+                $"service={contents.GetComponent<PcmAudioService>() != null} streamSource={streamSourceName} (usePcmBgm stays off)");
         }
         finally
         {

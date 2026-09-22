@@ -1,7 +1,9 @@
 public enum SoundEntityKind
 {
     Bgm,
-    CannonFire
+    CannonFire,
+    /// <summary>One-shot gameplay sound effect registered by the production audio service (plan B1).</summary>
+    Sfx
 }
 
 /// <summary>
