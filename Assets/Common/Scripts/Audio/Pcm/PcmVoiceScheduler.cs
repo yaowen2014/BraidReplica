@@ -107,6 +107,8 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
     private int memoryBudgetWarningCount;
     private long lastAbsoluteTimelineSample;
     private bool hasLastAbsoluteTimelineSample;
+    private int lastSampleRate;
+    private bool timelineAdvancing;
     private ulong nextVoiceId = 1UL;
     private bool bgmRegistered;
     private SoundEntity bgmEntity;
@@ -166,6 +168,43 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
 
     /// <summary>BGM entity, valid once <see cref="HasBgm"/> is true.</summary>
     public SoundEntity BgmEntity => bgmEntity;
+
+    /// <summary>
+    /// Longest remaining playback time of any active non-BGM event, in seconds (0 when nothing is
+    /// pending). Level transitions use it to let in-flight sounds finish before the scene is torn
+    /// down — cutting a one-shot mid-clip is an audible click.
+    /// </summary>
+    public double GetLongestActiveSfxRemainingSeconds()
+    {
+        if (!hasLastAbsoluteTimelineSample || lastSampleRate <= 0)
+        {
+            return 0d;
+        }
+
+        var longest = 0d;
+        for (var index = 0; index < eventLog.Count; index++)
+        {
+            var entity = eventLog[index];
+            if (entity.Loop || entity.Kind == SoundEntityKind.Bgm)
+            {
+                continue;
+            }
+
+            if (!SoundEntityTimeline.IsActiveAt(entity, lastAbsoluteTimelineSample))
+            {
+                continue;
+            }
+
+            var remaining = (entity.StartTimelineSample + entity.SourceFrameCount - lastAbsoluteTimelineSample) /
+                            (double)lastSampleRate;
+            if (remaining > longest)
+            {
+                longest = remaining;
+            }
+        }
+
+        return longest;
+    }
 
     public void Configure(IPcmVoiceOutput voiceOutput) => output = voiceOutput;
 
@@ -454,8 +493,12 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
         // Rewind direction comes from the published transport (the service passes a negative rate).
         var rewinding = transportRate < 0d;
         DiscardFutureEventsOnBranch(absoluteTimelineSample, rewinding, transportChanged);
+        // A stalled clock (scene load, editor hitch) must not look like a lost voice: the restart
+        // path below stays off until the timeline moves again.
+        timelineAdvancing = !hasLastAbsoluteTimelineSample || absoluteTimelineSample > lastAbsoluteTimelineSample;
         lastAbsoluteTimelineSample = absoluteTimelineSample;
         hasLastAbsoluteTimelineSample = true;
+        lastSampleRate = sampleRate;
         var driftSeekFrames = (long)Math.Round(driftSeekThresholdSeconds * sampleRate);
 
         if (bgmRegistered)
@@ -543,7 +586,10 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
             // The audio thread does not have this voice any more: its Start was rejected, or its
             // slot was stolen by a newer sound. Re-issuing after a short grace period means a dropped
             // command can delay a sound but never silence it.
-            if (nowSeconds - binding.BoundAtSeconds >= voiceStartGraceSeconds)
+            // While the clock is stalled (scene load) the event can still look active although its
+            // one-shot already played out; restarting there replays the clip's tail, so wait for the
+            // timeline to move again before re-issuing.
+            if (timelineAdvancing && nowSeconds - binding.BoundAtSeconds >= voiceStartGraceSeconds)
             {
                 RestartEventVoice(entity, binding, absoluteTimelineSample, nowSeconds);
             }
@@ -576,6 +622,8 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
         // observable. The settle window must never swallow it.
         if (transportChanged)
         {
+            // Every active voice realigns, one-shots included: this is what makes the reversal of an
+            // in-flight effect line up when the transport flips (plan B2).
             TransportSeekCount++;
             SeekVoice(binding, entity, expectedPlayhead, nowSeconds);
             return;

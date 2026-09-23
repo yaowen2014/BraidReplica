@@ -202,6 +202,13 @@ public sealed class PcmAudioService : MonoBehaviour
 
     public bool HasBgm => scheduler != null && scheduler.HasBgm;
 
+    /// <summary>
+    /// Longest remaining playback time among this level's active one-shot effects, in seconds.
+    /// Level transitions wait for it so in-flight sounds finish instead of being cut.
+    /// </summary>
+    public double GetLongestSfxRemainingSeconds() =>
+        scheduler != null ? scheduler.GetLongestActiveSfxRemainingSeconds() : 0d;
+
     /// <summary>Registers a streaming source (BGM / long sources) with the shared cache.</summary>
     public PcmSourceRuntime RegisterStreamingSource(in PcmSourceRegistration registration)
     {

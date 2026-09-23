@@ -125,3 +125,112 @@
 1. 全量 EditMode 回归（本次未跑）；
 2. 听感确认：连续切换 10 次是否还有可听爆音/残音（需要人耳，Editor 内）；
 3. 若残音（设备缓冲 85 ms 的那点尾巴）仍可感知，再启用计划 §四-B 的"全局 `AudioListener.volume` 斜坡"（本轮未启用，因为它会同时静音音效，属于需要产品确认的范围）。
+
+## 十、追加问题：进门音效尾音重复 + 爆音（2026-09-23，待确认）
+
+### 现象
+
+上一轮只处理了 BGM（淡出 + 收尾顺序）之后，用户反馈：切换场景时**进门的那个音效**（`LevelDoor.PlayRandomDoorOpenClip()` 里 `PcmSfx.Play(...)`，`LevelDoor.cs:358`）**尾音部分会出现重复**，并且**伴随爆音**。BGM 现在正常，问题只在这个一次性音效上。
+
+### 已核对的代码事实
+
+1. 进门音效只在 `LevelDoor.TryEnterDoor()`（`LevelDoor.cs:259`）里触发一次：先请求过渡（L284/L300）再 `PlayRandomDoorOpenClip()`（L312）；过渡里的 `PlayerController.PlayEnterDoorAnimation()` 只播动画、不播音效，因此**不是"一次交互播两次"**。
+2. `PcmAudioService` 会在 `OnApplicationFocus` / `OnApplicationPause` / `OnAudioConfigurationChanged` 时置 `realignRequested`（`PcmAudioService.cs:182–198`），过渡期间只要发生其中之一，`transportChanged` 就会为真。
+3. `PcmVoiceScheduler.UpdateEventVoice` 在 `transportChanged` 时对**所有**绑定执行 `SeekVoice(...)`（`PcmVoiceScheduler.cs:577–580`，`TransportSeekCount++`）——**包括一次性 SFX**；`SeekVoice` 会把播放头移动到"时间轴期望位置"，回到剪辑内部就等于重播片段。
+4. 同一函数里还有"起始宽限重发"分支（`PcmVoiceScheduler.cs:543–549`）：当事件在时间轴上仍 `isActive`、但音频线程已经查不到这个 voice 时，超过 `voiceStartGraceSeconds`（默认 0.5 s）就会 `RestartEventVoice(...)`——重新发一条 Start，playhead 由**当前时间轴**决定，所以听起来正是"**尾音**被重放"。
+5. 我们上一轮的修复只覆盖 BGM：`LevelTransitionManager` 里请求的是 `BgmPcmVoicePlayer.FadeOutActiveForTransition(...)`；SFX 在场景卸载时被 `PcmAudioService.OnDisable()` 的 `StopAll` **硬停**，非零幅度下停止就是爆音。
+
+### 三个候选机制（需要测量区分）
+
+| 机制 | 触发条件 | 会听到什么 |
+| --- | --- | --- |
+| **M1 · 过渡期 realign 导致 seek** | 过渡期间发生焦点/暂停/音频设备变化 ⇒ `transportChanged` ⇒ 一次性 SFX 也被 `SeekVoice` | 播放头被移到时间轴期望位置（可能回退）⇒ **尾音重放** |
+| **M2 · 起始宽限重发（grace restart）** | 加载期间旧场景的时间轴停滞、而 SFX 的 voice 已播完/被停 ⇒ 事件仍 `isActive` 但查不到 voice ⇒ 0.5 s 后 `RestartEventVoice` | 事件从头到尾重新建 voice，但 playhead 取当前时间轴 ⇒ **尾音重放**（最符合"尾音部分重复"的描述） |
+| **M3 · 重新播了整段** | 同一音效被触发两次 | 会听到较完整的第二次播放（已核对 L312 只调用一次，可能性最低） |
+
+爆音：无论尾音为何重复，SFX 最终都会被 `StopAll` 在非零幅度上硬停 ⇒ 一次点击声。
+
+### 第 0 步 · 测量（建议先做，约 30 分钟）
+
+在过渡前后逐帧记录（临时探针，不改生产行为）：
+
+1. 进门 SFX 的 `entityId` / `sourceId` / `voiceId`，以及 `PcmSfx.LastCallClipName` 是否被再次记录；
+2. `PcmVoiceScheduler.StartedVoiceCount` / `RestartedVoiceCount` / `TransportSeekCount` 与 `PcmAudioOutput.SeekCommandCount` / `StoppedVoiceCount` 的增量（M1 ⇒ `TransportSeekCount`/`SeekCommandCount` 增长；M2 ⇒ `RestartedVoiceCount` 增长）；
+3. `PcmAudioOutput.PublishedTimelineSample` 在加载期间的推进曲线（M2 的判据是"停滞"）；
+4. 该 SFX voice 的播放头与增益曲线（判断重复发生在哪个区间、以及硬停时的幅度）。
+
+### 第 0 步测量结果（2026-09-23）
+
+两次真实切换（`LevelDoor.PlayRandomDoorOpenClip()` + `TryBeginDoorTransition`，探针逐帧采样）：
+
+| 观测 | `World2-Hunt`（该关 `usePcmSfx = 0`，走旧原生路径） | `World2-ThreeEasyPieces`（`usePcmSfx = 1`，走 PCM 路径） |
+| --- | --- | --- |
+| 进门音效素材 | `dooropen1–4`，**0.95–1.23 s** | 同上 |
+| 音效触发 → 场景激活 | **0.46 s** | **0.44 s** |
+| 结果 | 1 s 的音效在 0.46 s 处被场景卸载**硬切**（尾音从未播完 ⇒ 点击/爆音） | 同上；PCM 侧该 voice 播放头只推进到 ~9,256 帧（≈0.19 s 音频） |
+| 过渡期间音频回调速率 | 12 次/0.46 s ≈ 26 次/秒（正常应为 ~47 次/秒）⇒ **回调被加载过程饿死**，音效实际被"拉长/卡顿" | 相同量级 |
+| 旧关时间轴 | **停滞 39 帧**（≈0.65 s） | 停滞 4 帧 |
+| `RestartedVoiceCount` / `TransportSeekCount` / `SeekCommandCount` 增量 | 0 / 0 / 0（原生路径不涉及） | 0 / 0 / 0（本次未命中） |
+
+结论：
+
+1. **确认的根因（必然发生）**：进门音效（~1 s）在过渡 0.44–0.46 s 时被场景卸载硬切 ⇒ 尾音没播完 + 非零幅度硬停 = 爆音；
+2. **M2 的前置条件成立但本次未命中**：旧关时间轴确实会停滞（4–39 帧），一旦加载更慢、停滞超过 `voiceStartGraceSeconds`（0.5 s），"事件仍 active 但 voice 已不在"就会触发 `RestartEventVoice` ⇒ **尾音被重播**（这解释了"重复"为什么是间歇的）；
+3. M1（realign 触发 seek）本次两次测量都没有发生——`TransportSeekCount`/`SeekCommandCount` 增量均为 0，不再是主要嫌疑；
+4. 过渡期间音频回调被饿死（~26 次/秒）会让音效听起来"拉长/卡顿"，属于同一次加载的资源竞争。
+
+### 用户约束（2026-09-23 确认）
+
+1. **过渡期音效要完整播放完**（不能淡出、不能被切）；2. **进门音效不要淡出**。
+
+这两条直接否掉了原方案里的 A（让 SFX 淡出），改为"**等它播完再切换**"。
+
+### 修复候选（按测量结论组合）
+
+| 编号 | 措施 | 针对 |
+| --- | --- | --- |
+| **A′（替代原 A，推荐）** | **过渡时等待在场的一次性音效播完再激活新场景**：`LevelTransitionManager` 在画面淡出完成、`allowSceneActivation` 之前，轮询"本关是否还有未播完的非 BGM 事件"，最多等 `MaxWait`（建议 1.5 s）。画面此时已是全黑，等待不可见；换来音效完整播放 + 硬切发生在静音处（无爆音） | 爆音 + "要放完"的约束 |
+| **B** | 过渡开始时把本关一次性 SFX 事件移出事件表 | M2（兜底） |
+| **C** | `transportChanged` 分支跳过一次性事件（不 seek 已起播的 SFX） | M1（本次未命中，仍建议加，成本很低） |
+| **D** | **时间轴停滞时不触发宽限重发**：`UpdateEventVoice` 的 `RestartEventVoice` 分支增加"时间轴本帧仍在推进"的前置条件 | M2（治本，针对"重复"） |
+
+推荐组合：**A′ + D（+ C）**：A′ 保证"进门音效完整播放、切换点落在静音"；D 消除"加载期间时间轴停滞导致的尾音重发"；C 顺手排除 seek 类重播。**不做任何音效淡出**（按用户约束）。
+
+补充说明：A′ 会让过渡变长最多 ~1 s（进门音效 0.95–1.23 s，而原本 0.44 s 就被切掉）。若今后做了"常驻单例音频服务"，这 1 s 的等待可以完全去掉（音频跨场景存活，音效自然播完）。
+
+### 实施与验证（2026-09-23）
+
+**落地**：
+
+| 编号 | 状态 | 说明 |
+| --- | --- | --- |
+| A′ | ✅ 已实施 | `LevelTransitionManager.TransitionRoutine` 在画面淡出完成、`allowSceneActivation = true` 之前调用新的 `WaitForLevelSoundsToFinish()`：轮询 `PcmAudioService.GetLongestSfxRemainingSeconds()`（由调度器按事件表算出"最长未播完的一次性音效剩余秒数"），直到 ≤0.05 s 或超过上限 **1.5 s** |
+| D | ✅ 已实施 | `PcmVoiceScheduler.Update` 记录"本帧时间轴是否仍在推进"（`timelineAdvancing`），`UpdateEventVoice` 的宽限重发分支要求该值为真 —— 加载期间时钟停滞时不再把已播完的一次性事件重新发出来 |
+| C | ❌ 已回退 | 原计划"transportChanged 时跳过一次性事件的 seek"会让 `PcmVoiceSchedulerTests.TransportChange_SeeksEveryActiveVoice` 失败（该测试保护的正是**回溯方向切换时一次性音效的倒放对齐**，B2 的功能）；而两次测量中 M1 都未出现（`TransportSeekCount`/`SeekCommandCount` 增量为 0）。风险大于收益，故不改这条语义 |
+
+**修复后实测**（`World2-Hunt → World2-ThreeEasyPieces`，`usePcmSfx = 1` 已全局打开）：
+
+| 读数 | 修复后 |
+| --- | --- |
+| 音效触发 → 场景激活 | **1.95 s**（修复前 0.44 s）⇒ 等待生效 |
+| 进门音效播放头 | 1,024 → **51,565 帧**（≈1.07 s，`dooropen2` 1.086 s 的整段）⇒ **完整播完** |
+| `StoppedVoiceCount` | +1（音效自然结束） |
+| `RestartedVoiceCount` / `TransportSeekCount` / `SeekCommandCount` | 0 / 0 / 0 ⇒ **无重发、无 seek** |
+| 新关卡 | service 同帧出现、`missing = 0` |
+| 全量 EditMode | **3 failed / 210 passed**（与既有基线一致，无新增失败） |
+
+**副作用**：过渡从 ~0.44 s 变为 ~1.95 s（画面全黑期多等约 1.5 s）。这是"让音效播完"的直接代价；若改为常驻单例音频服务（用户待评估的方案 2），这段等待可以去掉。
+
+### 验收标准
+
+1. 连续切换 10 次，进门音效**只听到一次**、无尾音重复；
+2. 切换瞬间无可听爆音（进门音效与 BGM 都不产生点击声）；
+3. `RestartedVoiceCount` / `TransportSeekCount` 在过渡期间不再增长（或仅出现可解释的 0 次）；
+4. 不破坏正常游玩中的 SFX 行为：连续跳跃/落地、炮台开火、回溯时音效倒放均与改动前一致；
+5. #222 的 14 关 BGM 对应关系与回溯表现不受影响。
+
+### 待确认
+
+1. 按 **A′ + D（+ C）** 实施？（A′ 已按用户约束改为"等音效播完"，不再淡出）
+2. `MaxWait` 上限取多少？建议 **1.5 s**（覆盖最长 `dooropen3` 1.23 s + 余量）；超过就照常切换，避免异常情况下卡死过渡；
+3. D 的实现口径：以"本帧时间轴是否仍在推进（`absoluteTimelineSample > lastAbsoluteTimelineSample`）"作为允许重发的前置条件，是否认可？

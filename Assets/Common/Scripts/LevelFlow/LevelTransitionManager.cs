@@ -9,6 +9,8 @@ public sealed class LevelTransitionManager : MonoBehaviour
 {
     private const string ManagerObjectName = "LevelTransitionManager";
     private const float FallbackFadeDuration = 0.25f;
+    /// <summary>Upper bound on the "wait for in-flight sounds" step of a transition.</summary>
+    private const float MaxLevelSoundWaitSeconds = 1.5f;
     private const float FallbackBootstrapReadyTimeout = 5f;
 
     private static LevelTransitionManager instance;
@@ -302,6 +304,11 @@ public sealed class LevelTransitionManager : MonoBehaviour
             yield return null;
         }
 
+        // Let the level's in-flight sounds (the door SFX, a cannon shot, ...) finish before the old
+        // scene is torn down: the screen is already black, and cutting a one-shot mid-clip is an
+        // audible click. Capped so a stuck sound can never block the transition.
+        yield return WaitForLevelSoundsToFinish();
+
         loadOperation.allowSceneActivation = true;
         while (!loadOperation.isDone)
         {
@@ -336,6 +343,24 @@ public sealed class LevelTransitionManager : MonoBehaviour
     {
         Linear,
         EaseIn,
+    }
+
+    /// <summary>
+    /// Waits (bounded) for the active level's one-shot effects to finish. This runs while the screen
+    /// is already black; without it the old scene is torn down mid-clip, which clicks.
+    /// </summary>
+    private static IEnumerator WaitForLevelSoundsToFinish()
+    {
+        if (!PcmAudioService.TryGetActive(out var service) || service == null)
+        {
+            yield break;
+        }
+
+        var deadline = Time.realtimeSinceStartup + MaxLevelSoundWaitSeconds;
+        while (service.GetLongestSfxRemainingSeconds() > 0.05d && Time.realtimeSinceStartup < deadline)
+        {
+            yield return null;
+        }
     }
 
     private IEnumerator FadeTo(
