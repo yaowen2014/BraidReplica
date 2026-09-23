@@ -10618,6 +10618,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4781588064655629270, guid: fec4c46145cd2174c9b34d5c48e39805, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 3046497992824402516, guid: 7f90aca759ad54a498f3d7f75b7bc04e, type: 3}
     - target: {fileID: 5007141895156115204, guid: fec4c46145cd2174c9b34d5c48e39805, type: 3}
       propertyPath: m_Name
       value: Collectible (1)
@@ -25239,6 +25243,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4781588064655629270, guid: fec4c46145cd2174c9b34d5c48e39805, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: -4807124106711576644, guid: 7f90aca759ad54a498f3d7f75b7bc04e, type: 3}
     - target: {fileID: 5007141895156115204, guid: fec4c46145cd2174c9b34d5c48e39805, type: 3}
       propertyPath: m_Name
       value: Collectible (2)
@@ -31353,6 +31361,14 @@ PrefabInstance:
       propertyPath: m_Name
       value: BackgroundMusic
       objectReference: {fileID: 0}
+    - target: {fileID: 783316206988792058, guid: 10b894214d713b44e97e44015ed69520, type: 3}
+      propertyPath: usePcmSfx
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 874809171615754796, guid: 10b894214d713b44e97e44015ed69520, type: 3}
+      propertyPath: usePcmBgm
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 4062068424462218643, guid: 10b894214d713b44e97e44015ed69520, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -31393,7 +31409,16 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    - target: {fileID: 6848119131296616131, guid: 10b894214d713b44e97e44015ed69520, type: 3}
+      propertyPath: m_Resource
+      value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: 7677947474986100323, guid: 10b894214d713b44e97e44015ed69520, type: 3}
+      propertyPath: bgmClip
+      value: 
+      objectReference: {fileID: 0}
+    m_RemovedComponents:
+    - {fileID: 7677947474986100323, guid: 10b894214d713b44e97e44015ed69520, type: 3}
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
@@ -43422,6 +43447,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4781588064655629270, guid: fec4c46145cd2174c9b34d5c48e39805, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: -2149896963706107299, guid: 7f90aca759ad54a498f3d7f75b7bc04e, type: 3}
     - target: {fileID: 5007141895156115204, guid: fec4c46145cd2174c9b34d5c48e39805, type: 3}
       propertyPath: m_Name
       value: Collectible

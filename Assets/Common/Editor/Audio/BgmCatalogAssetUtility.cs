@@ -1,26 +1,115 @@
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// A4 tooling for the BGM source assignment (plan §3.14, scheme C): creates the catalog asset,
-/// wires the BackgroundMusic prefab with the PCM implementation (switch off by default), places the
-/// per-level instance, and validates the catalog.
+/// Level BGM tooling (Issue #222): keeps a single source of truth for the tracks
+/// (<c>Assets/Audios/Maps/BGMs/*.ogg</c>), mirrors them into StreamingAssets for the PCM path,
+/// fills the level → track catalog, wires every level scene, and validates the result.
 ///
-/// Idempotent and non-destructive: existing assets and prefabs keep their authored values; the tool
-/// only adds what is missing.
+/// Everything is idempotent: existing assets and authored values are kept, the tools only add what
+/// is missing.
 /// </summary>
 public static class BgmCatalogAssetUtility
 {
     private const string CatalogPath = "Assets/Common/Resources/Audio/BgmCatalog.asset";
     private const string PrefabPath = "Assets/Common/Prefabs/Audio/BackgroundMusic.prefab";
-    private const string LevelScenePath = "Assets/Scenes/Main/World2/Levels/World2-ThreeEasyPieces.unity";
-    private const string StreamingRelativePath = "Audio/BGM/downstream.ogg";
-    private const string LevelMapId = "world2_three_easy_pieces";
+    private const string SourceFolder = "Assets/Audios/Maps/BGMs";
+    private const string StreamingFolder = "Assets/StreamingAssets/Audio/BGM";
+    private const string StreamingRelativeFolder = "Audio/BGM";
     private const string MenuPrefix = "Tools/Braid Replica/Audio/";
+
+    /// <summary>Level → track, keyed by the SceneFlowCatalog map id (Issue #222).</summary>
+    private static readonly string[] LevelMapIds =
+    {
+        "main_entry",
+        "world2_entry",
+        "world3_entry",
+        "world2_three_easy_pieces",
+        "world2_the_cloud_bridge",
+        "world2_hunt",
+        "world2_leap_of_faith",
+        "world3_the_pit",
+        "world3_there_and_back_again",
+        "world3_phase",
+        "world3_tight_channel",
+        "world3_ireservable",
+        "world3_tingling",
+        "world3_the_ground_beneath_her_feet"
+    };
+
+    private static readonly string[] LevelTrackFiles =
+    {
+        "maenam.ogg",
+        "maenam.ogg",
+        "maenam.ogg",
+        "downstream.ogg",
+        "downstream.ogg",
+        "lullaby_set.ogg",
+        "lullaby_set.ogg",
+        "windchime_chiming.ogg",
+        "tell_it_by_heart.ogg",
+        "romanesca.ogg",
+        "tell_it_by_heart.ogg",
+        "tell_it_by_heart.ogg",
+        "the_darkening_ground.ogg",
+        "tell_it_by_heart.ogg"
+    };
+
+    [MenuItem(MenuPrefix + "Sync BGM To StreamingAssets")]
+    public static void SyncBgmToStreamingAssets()
+    {
+        var sourceAbsolute = ToAbsolute(SourceFolder);
+        var streamingAbsolute = ToAbsolute(StreamingFolder);
+        if (!Directory.Exists(sourceAbsolute))
+        {
+            Debug.LogError($"[BgmCatalog] source folder '{SourceFolder}' is missing.");
+            return;
+        }
+
+        Directory.CreateDirectory(streamingAbsolute);
+        var copied = 0;
+        var removed = 0;
+
+        foreach (var sourcePath in Directory.GetFiles(sourceAbsolute, "*.ogg"))
+        {
+            var destination = Path.Combine(streamingAbsolute, Path.GetFileName(sourcePath));
+            if (!NeedsCopy(sourcePath, destination))
+            {
+                continue;
+            }
+
+            File.Copy(sourcePath, destination, true);
+            copied++;
+        }
+
+        // Generated copies have no other owner, so a track that disappeared from the source folder
+        // must disappear here too (otherwise a removed track keeps playing).
+        foreach (var streamingPath in Directory.GetFiles(streamingAbsolute, "*.ogg"))
+        {
+            var sourceCounterpart = Path.Combine(sourceAbsolute, Path.GetFileName(streamingPath));
+            if (File.Exists(sourceCounterpart))
+            {
+                continue;
+            }
+
+            File.Delete(streamingPath);
+            if (File.Exists(streamingPath + ".meta"))
+            {
+                File.Delete(streamingPath + ".meta");
+            }
+
+            removed++;
+        }
+
+        AssetDatabase.Refresh();
+        Debug.Log($"[BgmCatalog] synced {SourceFolder} -> {StreamingFolder} (copied {copied}, removed {removed})");
+    }
 
     [MenuItem(MenuPrefix + "Ensure Bgm Catalog")]
     public static void EnsureCatalog()
@@ -35,148 +124,155 @@ public static class BgmCatalogAssetUtility
         }
 
         var entries = new List<BgmCatalogEntry>(catalog.Entries);
-        var existing = false;
-        for (var index = 0; index < entries.Count; index++)
+        var added = 0;
+        for (var index = 0; index < LevelMapIds.Length; index++)
         {
-            if (entries[index] != null && entries[index].MapId == LevelMapId)
+            var mapId = LevelMapIds[index];
+            var relativePath = StreamingRelativeFolder + "/" + LevelTrackFiles[index];
+            var existing = entries.Find(entry => entry != null && entry.MapId == mapId);
+            if (existing != null)
             {
-                existing = true;
-                break;
+                continue;
             }
+
+            var entry = new BgmCatalogEntry();
+            entry.Configure(mapId, string.Empty, string.Empty, BgmSourceKind.StreamingOgg, null, relativePath, 0.75f, 0.5f, 0.5f);
+            entries.Add(entry);
+            added++;
         }
 
-        if (!existing)
+        if (added > 0)
         {
-            var entry = new BgmCatalogEntry();
-            entry.Configure(
-                LevelMapId,
-                string.Empty,
-                string.Empty,
-                BgmSourceKind.StreamingOgg,
-                null,
-                StreamingRelativePath,
-                0.75f,
-                0.5f,
-                0.5f);
-            entries.Add(entry);
             catalog.SetEntries(entries);
             EditorUtility.SetDirty(catalog);
-            Debug.Log($"[BgmCatalog] added entry {LevelMapId} -> {StreamingRelativePath} (streaming, plan A5)");
         }
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
+        Debug.Log($"[BgmCatalog] catalog entries: {entries.Count} (added {added})");
     }
 
     [MenuItem(MenuPrefix + "Ensure Background Music Wiring")]
     public static void EnsureWiring()
     {
         EnsurePrefabWiring();
-        EnsureLevelInstance();
+        EnsureLevelInstances();
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
     }
 
-    [MenuItem(MenuPrefix + "Validate Bgm Catalog")]
-    public static void ValidateCatalog()
+    /// <summary>
+    /// Adds the BackgroundMusic instance to every level scene that has a catalog entry, turns the PCM
+    /// path on, and removes the retired native player from the instance (the prefab keeps it for the
+    /// KC013/KC028/KC062 knowledge checks).
+    /// </summary>
+    [MenuItem(MenuPrefix + "Ensure Level BackgroundMusic Instances")]
+    public static void EnsureLevelInstances()
+    {
+        var sceneFlow = SceneFlowCatalog.LoadDefault();
+        if (sceneFlow == null)
+        {
+            Debug.LogError("[BgmCatalog] SceneFlowCatalog is missing; cannot wire level scenes.");
+            return;
+        }
+
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+        if (prefab == null)
+        {
+            Debug.LogError($"[BgmCatalog] missing '{PrefabPath}'.");
+            return;
+        }
+
+        var touched = 0;
+        for (var index = 0; index < LevelMapIds.Length; index++)
+        {
+            var mapId = LevelMapIds[index];
+            if (!sceneFlow.TryGetMap(mapId, out var map) || string.IsNullOrEmpty(map.ScenePath))
+            {
+                Debug.LogError($"[BgmCatalog] map id '{mapId}' is not in the SceneFlowCatalog.");
+                continue;
+            }
+
+            if (ApplyToScene(map.ScenePath, prefab))
+            {
+                touched++;
+            }
+        }
+
+        Debug.Log($"[BgmCatalog] level wiring: {touched} scene(s) changed (of {LevelMapIds.Length})");
+    }
+
+    [MenuItem(MenuPrefix + "Validate Level Bgm Wiring")]
+    public static void ValidateLevelBgm()
     {
         var failures = new List<string>();
         var warnings = new List<string>();
         var catalog = AssetDatabase.LoadAssetAtPath<BgmCatalog>(CatalogPath);
+        var sceneFlow = SceneFlowCatalog.LoadDefault();
+
         if (catalog == null)
         {
-            Debug.LogError($"[BgmCatalog] validate: {CatalogPath} is missing. Run 'Ensure Bgm Catalog'.");
-            return;
+            failures.Add($"catalog '{CatalogPath}' is missing (run Ensure Bgm Catalog)");
         }
 
-        var sceneFlow = SceneFlowCatalog.LoadDefault();
-        var seenKeys = new HashSet<string>();
-        var entries = catalog.Entries;
-        for (var index = 0; index < entries.Count; index++)
+        for (var index = 0; index < LevelMapIds.Length; index++)
         {
-            var entry = entries[index];
-            if (entry == null)
+            var mapId = LevelMapIds[index];
+            var trackFile = LevelTrackFiles[index];
+            if (!File.Exists(Path.Combine(ToAbsolute(SourceFolder), trackFile)))
             {
-                failures.Add($"entry {index} is null");
+                failures.Add($"'{mapId}': source track 'Assets/Audios/Maps/BGMs/{trackFile}' is missing");
+            }
+
+            if (!File.Exists(Path.Combine(ToAbsolute(StreamingFolder), trackFile)))
+            {
+                failures.Add($"'{mapId}': StreamingAssets copy '{trackFile}' is missing (run Sync BGM To StreamingAssets)");
+            }
+
+            if (catalog != null)
+            {
+                BgmCatalogEntry entry = null;
+                var allEntries = catalog.Entries;
+                for (var entryIndex = 0; entryIndex < allEntries.Count && entry == null; entryIndex++)
+                {
+                    if (allEntries[entryIndex] != null && allEntries[entryIndex].MapId == mapId)
+                    {
+                        entry = allEntries[entryIndex];
+                    }
+                }
+
+                if (entry == null)
+                {
+                    failures.Add($"'{mapId}': no catalog entry");
+                }
+                else if (entry.SourceKind != BgmSourceKind.StreamingOgg ||
+                         !entry.StreamingRelativePath.EndsWith(trackFile, System.StringComparison.Ordinal))
+                {
+                    failures.Add($"'{mapId}': catalog entry points at '{entry.StreamingRelativePath}' (expected {trackFile})");
+                }
+            }
+
+            if (sceneFlow == null || !sceneFlow.TryGetMap(mapId, out var map) || string.IsNullOrEmpty(map.ScenePath))
+            {
+                failures.Add($"'{mapId}': not registered in the SceneFlowCatalog");
                 continue;
             }
 
-            var hasMapKey = !string.IsNullOrEmpty(entry.MapId);
-            var hasSceneKey = !string.IsNullOrEmpty(entry.ScenePath);
-            if (!hasMapKey && !hasSceneKey)
+            var issues = InspectScene(map.ScenePath);
+            if (!issues.HasBackgroundMusic)
             {
-                failures.Add($"entry {index} has neither a map id nor a scene path");
+                failures.Add($"'{map.ScenePath}': no BackgroundMusic instance (run Ensure Level BackgroundMusic Instances)");
+                continue;
             }
 
-            if (hasMapKey)
+            if (!issues.PcmEnabled)
             {
-                if (!seenKeys.Add("map:" + entry.MapId))
-                {
-                    failures.Add($"duplicate map id '{entry.MapId}'");
-                }
-
-                if (sceneFlow == null || !sceneFlow.TryGetMap(entry.MapId, out _))
-                {
-                    failures.Add($"map id '{entry.MapId}' is not in {SceneFlowCatalog.DefaultResourcePath}");
-                }
+                failures.Add($"'{map.ScenePath}': BackgroundMusic has usePcmBgm off");
             }
 
-            if (hasSceneKey)
+            if (issues.HasLegacyPlayer)
             {
-                if (!seenKeys.Add("scene:" + entry.ScenePath))
-                {
-                    failures.Add($"duplicate scene path '{entry.ScenePath}'");
-                }
-
-                if (AssetDatabase.LoadAssetAtPath<SceneAsset>(entry.ScenePath) == null)
-                {
-                    failures.Add($"scene path '{entry.ScenePath}' does not exist");
-                }
-            }
-
-            switch (entry.SourceKind)
-            {
-                case BgmSourceKind.StreamingOgg:
-                    var path = entry.StreamingRelativePath;
-                    if (string.IsNullOrEmpty(path))
-                    {
-                        failures.Add($"'{entry.MapId}{entry.ScenePath}': streaming entry has no path");
-                        break;
-                    }
-
-                    var absolute = Path.Combine(Application.streamingAssetsPath, path.Replace('/', Path.DirectorySeparatorChar));
-                    if (!File.Exists(absolute))
-                    {
-                        warnings.Add($"'{entry.MapId}{entry.ScenePath}': streaming source '{path}' is not present under StreamingAssets yet");
-                    }
-                    else
-                    {
-                        warnings.Add($"'{entry.MapId}{entry.ScenePath}': streaming playback lands in A5 (source: {path})");
-                    }
-
-                    break;
-                case BgmSourceKind.ResidentAudioClip:
-                    if (entry.ResidentClip == null)
-                    {
-                        failures.Add($"'{entry.MapId}{entry.ScenePath}': resident entry has no AudioClip");
-                    }
-
-                    break;
-                case BgmSourceKind.None:
-                    warnings.Add($"'{entry.MapId}{entry.ScenePath}': entry has no source kind");
-                    break;
-            }
-
-            if (hasMapKey && sceneFlow != null && sceneFlow.TryGetMap(entry.MapId, out var map) && !string.IsNullOrEmpty(map.ScenePath))
-            {
-                if (AssetDatabase.LoadAssetAtPath<SceneAsset>(map.ScenePath) == null)
-                {
-                    failures.Add($"scene '{map.ScenePath}' for map id '{entry.MapId}' does not exist");
-                }
-                else if (!SceneHasBackgroundMusic(map.ScenePath))
-                {
-                    warnings.Add($"'{map.ScenePath}' has a catalog entry but no BackgroundMusic instance");
-                }
+                warnings.Add($"'{map.ScenePath}': still has the retired BackgroundMusicRewindPlayer");
             }
         }
 
@@ -191,8 +287,146 @@ public static class BgmCatalogAssetUtility
         }
 
         Debug.Log(failures.Count == 0
-            ? $"[BgmCatalog] validate OK ({entries.Count} entries, {warnings.Count} warnings)"
-            : $"[BgmCatalog] validate FAILED ({failures.Count} errors, {warnings.Count} warnings)");
+            ? $"[BgmCatalog] level BGM validate OK ({LevelMapIds.Length} levels, {warnings.Count} warnings)"
+            : $"[BgmCatalog] level BGM validate FAILED ({failures.Count} errors, {warnings.Count} warnings)");
+    }
+
+    private static bool ApplyToScene(string scenePath, GameObject prefab)
+    {
+        var scene = SceneManager.GetSceneByPath(scenePath);
+        var alreadyOpen = scene.IsValid() && scene.isLoaded;
+        if (!alreadyOpen)
+        {
+            scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+        }
+
+        try
+        {
+            var changed = false;
+            var player = FindInScene<BgmPcmVoicePlayer>(scene);
+            if (player == null)
+            {
+                var instance = PrefabUtility.InstantiatePrefab(prefab, scene) as GameObject;
+                if (instance == null)
+                {
+                    Debug.LogError($"[BgmCatalog] could not instantiate BackgroundMusic in '{scenePath}'.");
+                    return false;
+                }
+
+                instance.transform.position = Vector3.zero;
+                player = instance.GetComponentInChildren<BgmPcmVoicePlayer>(true);
+                changed = true;
+            }
+
+            if (player != null)
+            {
+                var serialized = new SerializedObject(player);
+                var usePcm = serialized.FindProperty("usePcmBgm");
+                if (usePcm != null && !usePcm.boolValue)
+                {
+                    usePcm.boolValue = true;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                    changed = true;
+                }
+
+                var legacy = player.GetComponent<BackgroundMusicRewindPlayer>();
+                if (legacy != null)
+                {
+                    // Records a removed-component override on the prefab instance: the game path is
+                    // PCM-only, while the prefab keeps the legacy player for the KC scenes.
+                    Object.DestroyImmediate(legacy, true);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene);
+            }
+
+            return changed;
+        }
+        finally
+        {
+            if (!alreadyOpen)
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+    }
+
+    private static SceneIssues InspectScene(string scenePath)
+    {
+        var scene = SceneManager.GetSceneByPath(scenePath);
+        var alreadyOpen = scene.IsValid() && scene.isLoaded;
+        if (!alreadyOpen)
+        {
+            scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
+        }
+
+        try
+        {
+            var player = FindInScene<BgmPcmVoicePlayer>(scene);
+            var issues = new SceneIssues
+            {
+                HasBackgroundMusic = player != null,
+                HasLegacyPlayer = player != null && player.GetComponent<BackgroundMusicRewindPlayer>() != null
+            };
+
+            if (player != null)
+            {
+                var serialized = new SerializedObject(player);
+                var usePcm = serialized.FindProperty("usePcmBgm");
+                issues.PcmEnabled = usePcm != null && usePcm.boolValue;
+            }
+
+            return issues;
+        }
+        finally
+        {
+            if (!alreadyOpen)
+            {
+                EditorSceneManager.CloseScene(scene, true);
+            }
+        }
+    }
+
+    private static T FindInScene<T>(Scene scene) where T : Component
+    {
+        var roots = scene.GetRootGameObjects();
+        for (var index = 0; index < roots.Length; index++)
+        {
+            var found = roots[index].GetComponentInChildren<T>(true);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool NeedsCopy(string sourcePath, string destinationPath)
+    {
+        if (!File.Exists(destinationPath))
+        {
+            return true;
+        }
+
+        var source = new FileInfo(sourcePath);
+        var destination = new FileInfo(destinationPath);
+        return source.Length != destination.Length || source.LastWriteTimeUtc != destination.LastWriteTimeUtc;
+    }
+
+    private static string ToAbsolute(string assetPath) =>
+        Path.Combine(Directory.GetParent(Application.dataPath)!.FullName, assetPath.Replace('/', Path.DirectorySeparatorChar));
+
+    private struct SceneIssues
+    {
+        public bool HasBackgroundMusic;
+        public bool PcmEnabled;
+        public bool HasLegacyPlayer;
     }
 
     private static void EnsurePrefabWiring()
@@ -218,13 +452,13 @@ public static class BgmCatalogAssetUtility
                 createdOutput = true;
             }
 
-            var createdPlayer = false;
             if (contents.GetComponent<PcmAudioService>() == null)
             {
                 contents.AddComponent<PcmAudioService>();
                 changed = true;
             }
 
+            var createdPlayer = false;
             if (contents.GetComponent<BgmPcmVoicePlayer>() == null)
             {
                 contents.AddComponent<BgmPcmVoicePlayer>();
@@ -263,85 +497,14 @@ public static class BgmCatalogAssetUtility
                 changed = true;
             }
 
-            // Always save: Unity itself may have inserted a RequireComponent dependency while the
-            // prefab contents were loading (e.g. PcmAudioService for BgmPcmVoicePlayer), and that
-            // auto-added component only reaches the asset when we write the contents back.
             PrefabUtility.SaveAsPrefabAsset(contents, PrefabPath);
             Debug.Log(
                 $"[BgmCatalog] wired {PrefabPath}: output={createdOutput} player={createdPlayer} changed={changed} " +
-                $"service={contents.GetComponent<PcmAudioService>() != null} streamSource={streamSourceName} (usePcmBgm stays off)");
+                $"service={contents.GetComponent<PcmAudioService>() != null} streamSource={streamSourceName}");
         }
         finally
         {
             PrefabUtility.UnloadPrefabContents(contents);
-        }
-    }
-
-    private static void EnsureLevelInstance()
-    {
-        if (SceneHasBackgroundMusic(LevelScenePath))
-        {
-            Debug.Log($"[BgmCatalog] {LevelScenePath} already has a BackgroundMusic instance");
-            return;
-        }
-
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
-        if (prefab == null)
-        {
-            throw new FileNotFoundException($"missing '{PrefabPath}'");
-        }
-
-        // Additive open/close keeps whatever the user has open untouched, and saving only this
-        // scene avoids the "save current scene?" prompt entirely.
-        var scene = EditorSceneManager.OpenScene(LevelScenePath, OpenSceneMode.Additive);
-        try
-        {
-            var instance = PrefabUtility.InstantiatePrefab(prefab, scene) as GameObject;
-            if (instance == null)
-            {
-                throw new InvalidDataException($"could not instantiate {PrefabPath} in {LevelScenePath}");
-            }
-
-            instance.transform.position = Vector3.zero;
-            EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene);
-            Debug.Log($"[BgmCatalog] added BackgroundMusic instance to {LevelScenePath}");
-        }
-        finally
-        {
-            EditorSceneManager.CloseScene(scene, true);
-        }
-    }
-
-    private static bool SceneHasBackgroundMusic(string scenePath)
-    {
-        var scene = SceneManager.GetSceneByPath(scenePath);
-        var opened = scene.IsValid();
-        if (!opened)
-        {
-            scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Additive);
-        }
-
-        try
-        {
-            var roots = scene.GetRootGameObjects();
-            for (var index = 0; index < roots.Length; index++)
-            {
-                if (roots[index].GetComponentInChildren<BgmPcmVoicePlayer>(true) != null ||
-                    roots[index].GetComponentInChildren<BackgroundMusicRewindPlayer>(true) != null)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-        finally
-        {
-            if (!opened)
-            {
-                EditorSceneManager.CloseScene(scene, true);
-            }
         }
     }
 
@@ -357,4 +520,46 @@ public static class BgmCatalogAssetUtility
         EnsureFolder(parent);
         AssetDatabase.CreateFolder(parent, leaf);
     }
+}
+
+/// <summary>Keeps the generated StreamingAssets mirror in sync on import (source folder only).</summary>
+public sealed class BgmStreamingAssetsPostprocessor : AssetPostprocessor
+{
+    private const string SourceFolder = "Assets/Audios/Maps/BGMs/";
+
+    private static void OnPostprocessAllAssets(
+        string[] importedAssets,
+        string[] deletedAssets,
+        string[] movedAssets,
+        string[] movedFromAssetPaths)
+    {
+        if (!TouchesSourceFolder(importedAssets) && !TouchesSourceFolder(deletedAssets) &&
+            !TouchesSourceFolder(movedAssets) && !TouchesSourceFolder(movedFromAssetPaths))
+        {
+            return;
+        }
+
+        EditorApplication.delayCall += BgmCatalogAssetUtility.SyncBgmToStreamingAssets;
+    }
+
+    private static bool TouchesSourceFolder(string[] paths)
+    {
+        for (var index = 0; index < paths.Length; index++)
+        {
+            if (paths[index] != null && paths[index].StartsWith(SourceFolder, System.StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+
+/// <summary>Builds always carry the generated StreamingAssets mirror of the BGM tracks.</summary>
+public sealed class BgmStreamingAssetsBuildHook : IPreprocessBuildWithReport
+{
+    public int callbackOrder => 0;
+
+    public void OnPreprocessBuild(BuildReport report) => BgmCatalogAssetUtility.SyncBgmToStreamingAssets();
 }

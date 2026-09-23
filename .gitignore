@@ -32,6 +32,11 @@ UserSettings/
 # 本地个人脚本，不入库
 /Tools/switch-codex-account.sh
 
+# BGM：源文件放 Assets/Audios/Maps/BGMs/，StreamingAssets 下的副本由
+# Tools/Braid Replica/Audio/Sync BGM To StreamingAssets 生成（构建前也会自动同步），不入库
+/Assets/StreamingAssets/Audio/BGM/*.ogg
+/Assets/StreamingAssets/Audio/BGM/*.ogg.meta
+
 # IDE / generated project files
 .vs/
 *.csproj

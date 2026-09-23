@@ -43,6 +43,8 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
     private bool lastAppliedUsePcmBgm;
     private bool switchAppliedOnce;
     private string loadError;
+    private float fadeGain = 1f;
+    private float fadeTarget = 1f;
 
     public bool IsPcmActive => usePcmBgm;
     public bool IsBgmRegistered => bgmRegistered;
@@ -102,7 +104,14 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
             }
         }
 
-        if (!usePcmBgm || bgmRegistered)
+        // A registered voice keeps ramping even while the switch is off, so a fade-out can finish.
+        if (bgmRegistered)
+        {
+            ApplyFade();
+            return;
+        }
+
+        if (!usePcmBgm)
         {
             return;
         }
@@ -117,6 +126,40 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
         // Streaming: wait for the first cached block before creating the voice, so the opening
         // frames never read an empty cache (plan A5).
         TryRegisterBgm();
+        ApplyFade();
+    }
+
+    /// <summary>
+    /// Ramps the live BGM voice between silence and its configured volume. Fades use unscaled time so
+    /// they keep running while the game is frozen or rewinding; the ramp is retargeted, not
+    /// restarted, when the desired gain changes.
+    /// </summary>
+    private void ApplyFade()
+    {
+        if (!bgmRegistered || service == null || service.Scheduler == null)
+        {
+            return;
+        }
+
+        if (Mathf.Approximately(fadeGain, fadeTarget))
+        {
+            return;
+        }
+
+        var duration = fadeTarget > fadeGain ? fadeInSeconds : fadeOutSeconds;
+        if (duration <= 0f)
+        {
+            fadeGain = fadeTarget;
+        }
+
+        else
+        {
+            // Linear ramp in normalised gain: after `duration` seconds the accumulated step reaches 1.
+            fadeGain = Mathf.MoveTowards(fadeGain, fadeTarget, Time.unscaledDeltaTime / duration);
+        }
+
+        var gain = volume * fadeGain;
+        service.TryUpdateVoiceGain(SoundEntityTimeline.BgmEntityId, gain, gain, gain, 0.005f);
     }
 
     /// <summary>Forces one unconditional re-align on the next frame (pause / focus / device change).</summary>
@@ -226,9 +269,12 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
                 }
             }
 
+            fadeTarget = 1f;
             return;
         }
 
+        // Leaving the PCM path: ramp the live voice down instead of cutting it.
+        fadeTarget = 0f;
         if (legacyPlayer != null)
         {
             legacyPlayer.enabled = true;
@@ -298,6 +344,10 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
             return;
         }
 
+        // A fade-in starts from silence, so the voice is registered at gain 0 and ramped up by
+        // ApplyFade(); without a fade it starts at its configured volume.
+        fadeGain = fadeInSeconds > 0f ? 0f : 1f;
+        fadeTarget = 1f;
         service.RegisterBgm(new SoundEntity(
             SoundEntityTimeline.BgmEntityId,
             SoundEntityKind.Bgm,
@@ -306,7 +356,7 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
             info.OutputFrameCount,
             info.Channels,
             true,
-            volume,
+            volume * fadeGain,
             SoundEntityTimeline.BgmPriority));
         bgmRegistered = true;
     }
