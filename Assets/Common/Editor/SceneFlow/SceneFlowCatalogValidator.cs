@@ -350,7 +350,7 @@ public static class SceneFlowCatalogValidator
         }
     }
 
-    private static void ValidateDoor(
+    internal static void ValidateDoor(
         SceneFlowCatalog catalog,
         MapDefinition sourceMap,
         LevelDoor door,
@@ -358,6 +358,12 @@ public static class SceneFlowCatalogValidator
         List<SceneFlowValidationMessage> messages)
     {
         ValidateGeneratedSourceDoorId(messages, catalog, sourceMap, door);
+
+        if (door.TargetMode == LevelDoorTargetMode.WorldExit)
+        {
+            ValidateWorldExitDoor(catalog, sourceMap, door, scenesByMapId, messages);
+            return;
+        }
 
         if (string.IsNullOrWhiteSpace(door.TargetMapId))
         {
@@ -378,18 +384,65 @@ public static class SceneFlowCatalogValidator
             AddError(messages, $"LevelDoor '{door.name}' in map '{sourceMap.MapId}' is invalid: {error}");
         }
 
-        if (string.IsNullOrWhiteSpace(door.TargetDoorId) || !scenesByMapId.TryGetValue(targetMap.MapId, out var targetScene))
+        ValidateTargetDoorExists(messages, door, sourceMap, targetMap, door.TargetDoorId, scenesByMapId);
+    }
+
+    /// <summary>
+    /// A WorldExit door deliberately carries no explicit target: the destination is derived at
+    /// runtime from the scene's world (see <see cref="LevelDoor.TryResolveWorldExitTarget"/>), so
+    /// validation has to resolve the destination with that same function instead of demanding a
+    /// targetMapId. Validating the explicit fields here would reject every WorldExit door.
+    /// </summary>
+    private static void ValidateWorldExitDoor(
+        SceneFlowCatalog catalog,
+        MapDefinition sourceMap,
+        LevelDoor door,
+        IReadOnlyDictionary<string, Scene> scenesByMapId,
+        List<SceneFlowValidationMessage> messages)
+    {
+        if (!LevelDoor.TryResolveWorldExitTarget(catalog, sourceMap, out var targetMapId, out var targetDoorId, out var resolveError))
+        {
+            AddError(messages,
+                $"LevelDoor '{door.name}' in map '{sourceMap?.MapId}' uses WorldExit mode but cannot resolve its destination: {resolveError}");
+            return;
+        }
+
+        if (!catalog.TryGetMap(targetMapId, out var targetMap))
+        {
+            AddError(messages,
+                $"LevelDoor '{door.name}' in map '{sourceMap.MapId}' resolves its WorldExit destination to map '{targetMapId}', " +
+                "but that map is not registered in SceneFlowCatalog.");
+            return;
+        }
+
+        if (!SceneFlowNavigation.TryValidateTransition(sourceMap, targetMap, SceneFlowEntryReason.Door, out var routeError))
+        {
+            AddError(messages, $"LevelDoor '{door.name}' in map '{sourceMap.MapId}' is invalid: {routeError}");
+        }
+
+        ValidateTargetDoorExists(messages, door, sourceMap, targetMap, targetDoorId, scenesByMapId);
+    }
+
+    private static void ValidateTargetDoorExists(
+        List<SceneFlowValidationMessage> messages,
+        LevelDoor door,
+        MapDefinition sourceMap,
+        MapDefinition targetMap,
+        string targetDoorId,
+        IReadOnlyDictionary<string, Scene> scenesByMapId)
+    {
+        if (string.IsNullOrWhiteSpace(targetDoorId) || !scenesByMapId.TryGetValue(targetMap.MapId, out var targetScene))
         {
             return;
         }
 
         var targetDoorExists = targetScene.GetRootGameObjects()
             .SelectMany(root => root.GetComponentsInChildren<LevelDoor>(true))
-            .Any(candidate => string.Equals(candidate.DoorId, door.TargetDoorId, StringComparison.Ordinal));
+            .Any(candidate => string.Equals(candidate.DoorId, targetDoorId, StringComparison.Ordinal));
         if (!targetDoorExists)
         {
             AddError(messages,
-                $"LevelDoor '{door.name}' in map '{sourceMap.MapId}' targets doorId '{door.TargetDoorId}', " +
+                $"LevelDoor '{door.name}' in map '{sourceMap.MapId}' targets doorId '{targetDoorId}', " +
                 $"but that door does not exist in target map '{targetMap.MapId}'.");
         }
     }
