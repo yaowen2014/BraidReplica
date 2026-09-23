@@ -99,7 +99,18 @@ public sealed class PcmAudioService : MonoBehaviour
         ApplySfxSwitch();
     }
 
-    private void OnDisable() => ActiveServices.Remove(this);
+    private void OnDisable()
+    {
+        ActiveServices.Remove(this);
+
+        // Level teardown: stop feeding the audio thread before the scene (and the cache blocks the
+        // mixer reads) is torn down, so it can never render a half-released level.
+        if (output != null)
+        {
+            output.SetCacheSnapshot(PcmCacheSnapshot.Empty);
+            output.TryEnqueueVoiceCommand(new PcmVoiceCommand(PcmVoiceCommandKind.StopAll, 0UL));
+        }
+    }
 
     /// <summary>
     /// A/B switch for the migrated sound effects (plan B1): the level's service owns the choice, so a

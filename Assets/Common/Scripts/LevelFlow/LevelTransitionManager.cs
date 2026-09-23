@@ -292,6 +292,9 @@ public sealed class LevelTransitionManager : MonoBehaviour
         }
 
         loadOperation.allowSceneActivation = false;
+        // Fade the BGM out during the screen fade so the AudioSource is stopped at silence (a hard cut
+        // at full volume is an audible click), and so it is already quiet when the scene unloads.
+        BgmPcmVoicePlayer.FadeOutActiveForTransition(GetFadeOutDuration(settings));
         yield return FadeTo(1f, GetFadeOutDuration(settings));
 
         while (loadOperation.progress < 0.9f)

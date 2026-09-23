@@ -45,6 +45,7 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
     private string loadError;
     private float fadeGain = 1f;
     private float fadeTarget = 1f;
+    private float fadeOutOverrideSeconds = -1f;
 
     public bool IsPcmActive => usePcmBgm;
     public bool IsBgmRegistered => bgmRegistered;
@@ -146,7 +147,9 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
             return;
         }
 
-        var duration = fadeTarget > fadeGain ? fadeInSeconds : fadeOutSeconds;
+        var duration = fadeTarget > fadeGain
+            ? fadeInSeconds
+            : fadeOutOverrideSeconds >= 0f ? fadeOutOverrideSeconds : fadeOutSeconds;
         if (duration <= 0f)
         {
             fadeGain = fadeTarget;
@@ -168,6 +171,27 @@ public sealed class BgmPcmVoicePlayer : MonoBehaviour
         if (service != null)
         {
             service.RequestTransportRealign();
+        }
+    }
+
+    /// <summary>
+    /// Starts a fade-out that must finish inside the caller's window (level transition), so the BGM
+    /// reaches silence before the scene — and its AudioSource — is destroyed. Without it the source is
+    /// stopped while the signal is still at full volume, which is an audible click.
+    /// </summary>
+    public void FadeOutForTransition(float seconds)
+    {
+        fadeOutOverrideSeconds = Mathf.Max(0f, seconds);
+        fadeTarget = 0f;
+    }
+
+    /// <summary>Fades out the active level's BGM, if there is one.</summary>
+    public static void FadeOutActiveForTransition(float seconds)
+    {
+        var player = UnityEngine.Object.FindFirstObjectByType<BgmPcmVoicePlayer>();
+        if (player != null)
+        {
+            player.FadeOutForTransition(seconds);
         }
     }
 
