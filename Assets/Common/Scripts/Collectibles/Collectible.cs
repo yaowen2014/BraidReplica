@@ -315,7 +315,7 @@ public sealed class Collectible : MonoBehaviour
             return;
         }
 
-        audioSource.PlayOneShot(pickupClip);
+        PcmSfx.Play(pickupClip, transform.position, audioSource);
     }
 
 #if UNITY_EDITOR

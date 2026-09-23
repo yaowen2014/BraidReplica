@@ -2033,7 +2033,7 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
 
             if (selectedClipIndex == 0)
             {
-                audioSource.PlayOneShot(clip);
+                PcmSfx.Play(clip, transform.position, audioSource);
                 return;
             }
 

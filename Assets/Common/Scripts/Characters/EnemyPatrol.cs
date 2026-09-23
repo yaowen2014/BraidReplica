@@ -1032,7 +1032,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindEntityStateChanne
 
             if (selectedClipIndex == 0)
             {
-                audioSource.PlayOneShot(clip);
+                PcmSfx.Play(clip, transform.position, audioSource);
                 return;
             }
 
@@ -1094,7 +1094,7 @@ public sealed class EnemyPatrol : CommonEnemyBehaviour, IRewindEntityStateChanne
 
             if (selectedClipIndex-- == 0)
             {
-                audioSource.PlayOneShot(clip);
+                PcmSfx.Play(clip, transform.position, audioSource);
                 return;
             }
         }

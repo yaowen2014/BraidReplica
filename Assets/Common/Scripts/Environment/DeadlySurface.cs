@@ -210,7 +210,7 @@ public sealed class DeadlySurface : MonoBehaviour, IRewindToImmuneCollisionSourc
 
             if (selectedClipIndex-- == 0)
             {
-                audioSource.PlayOneShot(clip);
+                PcmSfx.Play(clip, transform.position, audioSource);
                 return;
             }
         }
