@@ -27,6 +27,74 @@
 | B2 倒放语义验证 | 🟡 客观验证通过（并修掉一个真 bug）：原先分叉丢弃在**回溯开始**那一帧就执行，把"正要倒放经过"的 SFX 记录提前删掉（探针表现为 SFX 永远拿不到播放头、`started=4/stopped=3`）。按计划改为**只在回溯结束、继续播放时**执行（回溯方向由 `transportRate < 0` 判定）。修复后实测（`World2-ThreeEasyPieces`，`usePcmSfx` 临时打开、真实 clip 走 `PcmSfx.Play`）：正放 0.4 s `playhead=19200`（=0.4 s×48 kHz）→ 按住 Shift 回溯 1.8 s `playhead` 递减到 0 并在退到事件起点后自动停用（`playheadDelta=-19200`，即完整倒放了一遍）→ 松开 Shift 后重新进入事件、`playhead=36480` 再次触发；全程 `missing=0 / alloc=0 / 无 reclaim`。**待做（需人耳）**：7 个音效逐项听感确认（倒放与画面同步）与响度 A/B ≤1 dB |
 | B3 验收与文档 | ⏳ 未开始（含 A5 遗留长测：-2/-4/-8 档回溯、曲首↔曲尾跨块回绕、多分钟连续播放） |
 
+### B2 补充：PCM 音效延迟定位（2026-09-22）
+
+#### 执行计划（待确认）：起跳/落地的“触发 → 首次写进 DSP 缓冲”延迟测量
+
+目标：量出 `World2-ThreeEasyPieces` 里**起跳音**与**落地音**从触发到“`OnPcmRead` 的 `data` 首次出现非 0 采样”的毫秒值，给出每类的 min/median/max，并把延迟拆成可解释的三段。测量代码全部只留在工作区，不提交。
+
+**第 0 步 · 隔离环境（对应修正 ①）**
+
+1. 只关 BGM 的**源**，不动实例：Play 模式下用 `SerializedObject` 把 `BgmPcmVoicePlayer.usePcmBgm = false`；`PcmAudioService.usePcmSfx = true` 保持打开。**保留 `BackgroundMusic` 实例、`PcmAudioService`、`PcmAudioOutput`**，否则 `PcmSfx.Play` 会回落 `PlayOneShot`，测到的就不是 PCM 路径。
+2. 自检（不通过就停止）：`CallbackCount` 持续增长；`ActiveVoiceCount == 0`；连续 ≥3 块全 0（说明没有残留声音）。
+3. 全程保持编辑器/Game 视图在前台，并同时打印 `CallbackCount` 速率（用于识别节流）。
+
+**第 1 步 · 探针（对应修正 ②③）**
+
+在 `PcmAudioOutput` 末尾（`OnPcmRead` 收尾处）加一个**块级非零扫描器**（预分配、无 LINQ、零分配）：
+
+1. 扫描 `data`，取首个 `Mathf.Abs(x) > 1e-4f` 的采样索引；记录 `(callbackIndex, firstNonZeroSampleIndex, peakAbs)`；
+2. 记录**上一块是否全 0**（用于污染判定）；连续 2 块非零才认为“真正开始”，避免 denormal 误判；
+3. 对“按 source 判定”复用现有捕获通路：触发前 `SetCaptureSourceId(sourceId)`，用 `CopyCaptureHistory()` 判断这次非零是不是**该音效自己**的贡献（`player_jump*` 与 `lands*`/`chomp` 各自一套）；
+4. 新增只读读数：`TryGetLastBlockAudibility(out long callbackIndex, out int firstNonZeroSample, out float peakAbs, out bool previousBlockSilent)`；
+5. 自检：探针不得引入分配（`CallbackAllocatedBytes` 必须仍为 0）。
+
+**第 2 步 · 触发与记录（对应修正 ②③）**
+
+探针脚本（`.codex_tmp/`，收尾删除）：
+
+1. 固定节奏：每 1.6 s 触发一次 Space，共 8 次（不用真随机，便于统计抖动）；
+2. 每次触发前记录 `triggerCallbackCount`、`triggerTimelineSample`、并确认 `PcmSfx.LastCallUsedPcm == true`（否则本次作废）；
+3. 触发后等到该类音效的捕获贡献非零（超时 1 s）；记录
+   `延迟 = (非零块序号 − 触发回调序号) × 块时长 + 块内首个非零采样索引 / 采样率`；
+4. 有效样本条件（任一不满足即作废并重测）：`previousBlockSilent == true`、`MissingCachedFrames` 增量为 0、`PendingCommandCount` 未堆积、`DroppedCommandCount == 0`；
+5. 起跳/落地分别统计：靠 `PcmSfx.LastCallClipName` 区分（起跳 `player_jump*`，落地 `lands*`/`chomp`）；
+6. 输出：每类 min/median/max，以及三段构成（触发→命令入队帧数、入队→首次非零块的回调数、块内偏移 ms）。
+
+**第 3 步 · 端到端 ground truth（对应修正 ④）**
+
+内部测得的只是“触发 → 首次写进 DSP 缓冲”，**不含输出/设备缓冲**：
+
+1. 同一次会话里录屏 3 次起跳，量“画面起跳帧”与“音频波形起始点”的差值，和内部数字相减，得到本机“缓冲 + 设备”经验值（用于校验那条“+40 ms”假定）；
+2. 若暂时不录屏，则结论中显式标注“不含输出/设备缓冲”，并注明编辑器通常 20–40 ms、构建版 Best latency 通常 5–15 ms。
+
+**第 4 步 · 判定标准与产出**
+
+1. 预期（2048 帧块）：触发→入队 ≤1 帧；入队→首次非零块 ≤1 块；块内偏移 0~块时长 ⇒ 合计 **40–60 ms**；把 Project Settings → Audio 调到 Best latency 后预期降到 **6–10 ms** 量级；
+2. 若实测远大于块时长：立即看 `CallbackCount` 速率与 `PendingCommandCount`，按“音频回调被节流”结论处理（属环境问题，不改代码）；
+3. 产出（**均不提交**）：探针脚本、`PcmAudioOutput` 的诊断读数、本节内容与测量结果表；等用户确认修复方案后，再决定哪些读数随修复一起提交、哪些删除。
+
+用户报告"换成 PCM 的音效比动作晚 300–500 ms"。按要求先测量定位（只加探针、不改行为），在 `World2-ThreeEasyPieces` 用真实素材经 `PcmSfx.Play` 触发 3 次，记录：触发时刻的音频回调序号、Start 命令携带的播放头、该 voice 首次真正出声的回调序号与播放头、以及 BGM 漂移读数。
+
+| 场景 | 读数 |
+| --- | --- |
+| 编辑器窗口**在前台** | 每次 `startPlayhead = 0`（voice 从 clip 起点开始，调度不晚）、首次出声 `firstRenderPlayhead = 2048 帧 = 0.043 s`、`pending` 1–14、`restarted`/`rejected` 0；BGM 漂移在 −0.007~+0.105 s 之间，`bgmRate` 一度顶在 +1.5% 上限 |
+| 编辑器窗口**在后台** | 音频回调计数 339 → 349（约 **3 次/秒**，前台时同一段时间是 6299 → 6309，约 **47 次/秒**）、`pending` 涨到 17、SFX 要等几百毫秒才被排空 ⇒ **可复现用户的 300–500 ms** |
+
+**结论**：PCM 管线自身的延迟是"1 帧调度 + 最多一个回调块（实测 2048 帧 ≈ 43 ms）"，与 KC063 的既有限制一致；300–500 ms 出现在**音频回调被饿死**的场景（编辑器后台被节流时实测 3 次/秒），此时 Start 命令只能在 ring 里等，加上音频落后时间轴 0.1–0.2 s，主观上就是"音效晚半秒"。
+**补充测量（真实起跳路径，2026-09-22）**：在 `PlayerController` 第 393 行（起跳执行帧）触发的 `PcmSfx.Play` 上记录触发时刻，并在音频回调里跟踪该 voice 的播放头：
+
+| 次 | `startPlayhead` | `firstRenderPlayhead` | 音频回调是否健康 | 结论 |
+| --- | --- | --- | --- | --- |
+| #0 | 0 fr（0 ms，从 clip 开头开始） | 2048 fr = **42.7 ms** | 是（`pending=7`、回调序号与触发一致） | **端到端 ≈ 42.7 ms ≈ 2–3 帧，满足"5 帧以内"** |
+| #1/#2 | 0 fr | 未再渲染（`pending` 涨到 9、回调序号停在 139） | 否（音频回调被饿死） | 命令只能在 ring 里等 ⇒ 主观上几百毫秒 |
+
+即：**管线自身延迟 = 一个 Unity 请求的音频块（实测 2048 帧 ≈ 42.7 ms）**，voice 从 clip 开头开始、`missing=0`、无重启；而"400 ms 以上"只在音频回调被饿死时出现（编辑器非前台/被其它重负载应用抢占时实测回调从 47 次/秒掉到 3 次/秒）。要压掉那 42.7 ms 的块粒度，正确的杠杆是 Project Settings → Audio 的 DSP Buffer Size / 延迟档位（实测 Unity 对 streamed clip 按 2048 帧取块），而不是内部 20 ms 的 chunk 常数。
+
+修复方向按此分两类：① 环境/设置（试听时保持编辑器或 Game 视图在前台；真机 build 不受节流；必要时把 DSP/缓冲设成低延迟）；② 代码侧兜底（把 `InternalChunkMilliseconds` 20→10 ms 减少最坏等待；如需进一步压缩，可给新建 SFX voice 加可配"前导"，代价是吃掉 clip 开头的同等时长）。
+
+**更正（2026-09-22，以 `Docs/ImplementationPlans/PCM音效延迟排查_诊断报告.md` 为准）**：改用 `Stopwatch` 绝对时间戳 + 块内帧索引复测后确认——Unity 请求的块大小**不固定**（常态 768 帧 = 16.0 ms，音频系统追赶时 2048 帧 = 42.7 ms），故上文"固定按 2048 帧取块""前台约 47 次/秒"的表述作废（与 2048 帧对应的是 23–25 次/秒）；`pending` 涨到 9、回调序号停在 139 那两条读数的成因也已重新归因为"编辑器未在前台"，详细方法与数据见该报告。
+
 ## 一、范围
 
 | 阶段 | 范围 | 状态 |

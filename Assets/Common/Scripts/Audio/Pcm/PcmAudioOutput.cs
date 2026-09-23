@@ -34,9 +34,12 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
     [SerializeField] private AudioSource outputSourceOverride;
     [SerializeField, Tooltip("Hermite interpolation for fractional playback rates. At ±1 the playhead is integral and interpolation is exact either way.")]
     private bool useHermiteInterpolation = true;
+    [SerializeField, Tooltip("Generate audio in OnAudioFilterRead instead of streaming an AudioClip. The stream path carries Unity's ~400 ms internal pre-buffer; the filter path does not. Kept as a switch for A/B and rollback.")]
+    private bool useFilterReadOutput = true;
 
     private AudioSource outputSource;
     private AudioClip streamClip;
+    private AudioClip filterSilenceClip;
 
     // ---- published to the audio thread: immutable references and atomic scalars only ----
     private PcmCacheSnapshot cacheSnapshot = PcmCacheSnapshot.Empty;
@@ -243,6 +246,11 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
         {
             Destroy(streamClip);
         }
+
+        if (filterSilenceClip != null)
+        {
+            Destroy(filterSilenceClip);
+        }
     }
 
     private void CreateOutput()
@@ -258,12 +266,43 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
         outputSource.playOnAwake = false;
         outputSource.loop = true;
         outputSource.spatialBlend = 0f;
-        outputSource.volume = masterGain;
 
-        // The clip length only bounds Unity's virtual stream timeline. Callback data is
-        // generated per DSP request and is independent of this length.
+        if (useFilterReadOutput)
+        {
+            // The AudioSource only has to keep producing DSP blocks; the audio is generated in
+            // OnAudioFilterRead (through the bridge on this GameObject) and the master gain is applied
+            // there, so the source volume stays neutral. A resident (non-streaming) silent clip is
+            // enough to keep the source playing, and being resident it has none of the streaming
+            // path's ~400 ms pre-buffer.
+            outputSource.volume = 1f;
+            filterSilenceClip = AudioClip.Create("PCM_FilterSilence", sampleRate, OutputChannels, sampleRate, false);
+            outputSource.clip = filterSilenceClip;
+            EnsureFilterReadBridge();
+            return;
+        }
+
+        outputSource.volume = masterGain;
+        // Legacy streaming path (kept for A/B and rollback): the clip length only bounds Unity's
+        // virtual stream timeline; callback data is generated per DSP request.
         streamClip = AudioClip.Create("KC063_PCM_Stream", sampleRate, OutputChannels, sampleRate, true, OnPcmRead);
         outputSource.clip = streamClip;
+    }
+
+    /// <summary>
+    /// Unity only calls OnAudioFilterRead on components of the GameObject that owns the AudioSource,
+    /// so the bridge is attached to whichever object the output source lives on (the dedicated child
+    /// source in the prefab, or this GameObject when no override is set).
+    /// </summary>
+    private void EnsureFilterReadBridge()
+    {
+        var bridgeHost = outputSource.gameObject;
+        var bridge = bridgeHost.GetComponent<PcmFilterReadBridge>();
+        if (bridge == null)
+        {
+            bridge = bridgeHost.AddComponent<PcmFilterReadBridge>();
+        }
+
+        bridge.Bind(this);
     }
 
     /// <summary>Main-thread cache publication. The supplied snapshot must never be mutated afterwards.</summary>
@@ -292,7 +331,17 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
     /// <summary>Configures the source whose post-mix contribution is captured by the opt-in capture hook.</summary>
     public void SetCaptureSourceId(ulong sourceId) => Interlocked.Exchange(ref diagnosticSourceId, unchecked((long)sourceId));
 
-    private void OnPcmRead(float[] data)
+    /// <summary>Legacy streaming entry point (an AudioClip PCM reader). Gain stays on the source volume.</summary>
+    private void OnPcmRead(float[] data) => FillBlock(data, OutputChannels, applyMasterGain: false);
+
+    /// <summary>
+    /// Filter-read entry point: the bridge on the output AudioSource calls this every DSP block. The
+    /// source runs at unity volume, so the master gain is applied here instead.
+    /// </summary>
+    public void FillOutputBlock(float[] data, int channels) =>
+        FillBlock(data, channels > 0 ? channels : OutputChannels, applyMasterGain: true);
+
+    private void FillBlock(float[] data, int destinationChannels, bool applyMasterGain)
     {
         var callbackStartTicks = Stopwatch.GetTimestamp();
         var allocationAtStart = GC.GetAllocatedBytesForCurrentThread();
@@ -301,7 +350,7 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
             audioThreadAllocationBaseline = allocationAtStart;
         }
 
-        var frameCount = data.Length / OutputChannels;
+        var frameCount = destinationChannels > 0 ? data.Length / destinationChannels : 0;
         if (frameCount <= 0)
         {
             return;
@@ -309,12 +358,15 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
 
         DrainCommands();
 
+        // The waveform capture hook describes the stereo mix, so it only applies while the destination
+        // layout matches the mixer's output layout.
+        var stereoLayout = destinationChannels == OutputChannels;
         var rate = Volatile.Read(ref transportRate);
         var cache = Volatile.Read(ref cacheSnapshot) ?? PcmCacheSnapshot.Empty;
         var sourceId = unchecked((ulong)Interlocked.Read(ref diagnosticSourceId));
         var active = PcmVoiceMixer.Mix(
             data,
-            OutputChannels,
+            destinationChannels,
             voices,
             MaxVoices,
             rate,
@@ -341,9 +393,14 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
             Interlocked.Add(ref stoppedVoiceCount, stoppedVoices);
         }
 
-        if (sourceId != 0UL)
+        if (sourceId != 0UL && stereoLayout)
         {
             CaptureDiagnosticHistory(frameCount, active);
+        }
+
+        if (applyMasterGain)
+        {
+            ApplyMasterGain(data);
         }
 
         PublishVoicePlayheadSnapshot();
@@ -354,6 +411,20 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
         UpdateMaximumTicks(elapsed);
         var allocationDelta = GC.GetAllocatedBytesForCurrentThread() - allocationAtStart;
         Volatile.Write(ref callbackAllocatedBytes, allocationDelta > int.MaxValue ? int.MaxValue : (int)allocationDelta);
+    }
+
+    /// <summary>
+    /// Applies the output gain when the AudioSource itself runs at unity volume (filter-read path).
+    /// Done after the mixer's clamp, so the scaled result can never clip — the same net level the
+    /// legacy path produces by putting the gain on the source volume.
+    /// </summary>
+    private void ApplyMasterGain(float[] data)
+    {
+        var gain = masterGain;
+        for (var index = 0; index < data.Length; index++)
+        {
+            data[index] *= gain;
+        }
     }
 
     private void DrainCommands()
