@@ -653,13 +653,13 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         stripRenderer.SetPropertyBlock(properties);
     }
 
-#if UNITY_EDITOR
     /// <summary>
     /// Measures the opaque art edges of the two rows (alpha scan of the source atlas) and stores them
     /// as row-relative offsets, so runtime rebuilds in scenes do not need texture read access.
     /// </summary>
     private void MeasureHorizontalRowArtOffsets()
     {
+#if UNITY_EDITOR
         if (Application.isPlaying)
         {
             return;
@@ -674,8 +674,10 @@ public sealed class SolidMovingPlatform : MonoBehaviour, IMovingSupportSurface2D
         {
             horizontalBottomRowArtTopOffset = bottomArtTopOffset;
         }
+#endif
     }
 
+#if UNITY_EDITOR
     private static bool TryMeasureOpaqueArtSpan(Sprite sprite, out float artBottomOffset, out float artTopOffset)
     {
         artBottomOffset = 0f;
