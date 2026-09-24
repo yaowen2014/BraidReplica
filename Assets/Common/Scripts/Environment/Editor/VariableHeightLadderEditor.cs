@@ -18,6 +18,9 @@ public sealed class VariableHeightLadderEditor : Editor
         var climbZoneTopOverflowProperty = serializedObject.FindProperty("climbZoneTopOverflow");
         var sortingLayerNameProperty = serializedObject.FindProperty("sortingLayerName");
         var sortingOrderProperty = serializedObject.FindProperty("sortingOrder");
+        var bottomToMiddleOverlapProperty = serializedObject.FindProperty("bottomToMiddleOverlap");
+        var middleToMiddleOverlapProperty = serializedObject.FindProperty("middleToMiddleOverlap");
+        var middleToTopOverlapProperty = serializedObject.FindProperty("middleToTopOverlap");
 
         EditorGUI.BeginChangeCheck();
 
@@ -32,6 +35,15 @@ public sealed class VariableHeightLadderEditor : Editor
         EditorGUILayout.PropertyField(climbZoneTopOverflowProperty, new GUIContent("Climb Zone Top Overflow"));
         EditorGUILayout.PropertyField(sortingLayerNameProperty);
         EditorGUILayout.PropertyField(sortingOrderProperty);
+
+        EditorGUILayout.Space();
+        EditorGUILayout.LabelField("Segment Overlap (vertical, world units)", EditorStyles.boldLabel);
+        EditorGUILayout.PropertyField(bottomToMiddleOverlapProperty, new GUIContent("Bottom -> Middle"));
+        EditorGUILayout.PropertyField(middleToMiddleOverlapProperty, new GUIContent("Middle -> Middle"));
+        EditorGUILayout.PropertyField(middleToTopOverlapProperty, new GUIContent("Middle -> Top"));
+        EditorGUILayout.HelpBox(
+            "上段向下压入下段的距离，用于消除分段接缝的空隙。默认 0，保持既有外观。",
+            MessageType.None);
 
         EditorGUILayout.Space();
         EditorGUILayout.PropertyField(skinsProperty, true);

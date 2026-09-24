@@ -51,6 +51,18 @@ public sealed class VariableHeightLadder : MonoBehaviour
     [SerializeField] private string sortingLayerName = "Default";
     [SerializeField] private int sortingOrder;
 
+    [Header("Segment Overlap (vertical, world units)")]
+    [Tooltip("Bottom 与第一段 Middle 之间的垂直重叠：上段向下压入下段的距离，用于消除接缝缝隙。")]
+    [SerializeField, Min(0f)] private float bottomToMiddleOverlap;
+    [Tooltip("Middle 与 Middle 之间的垂直重叠。")]
+    [SerializeField, Min(0f)] private float middleToMiddleOverlap;
+    [Tooltip("最上一段（充当 Top）与其下一段之间的垂直重叠。")]
+    [SerializeField, Min(0f)] private float middleToTopOverlap;
+
+    public float BottomToMiddleOverlap => bottomToMiddleOverlap;
+    public float MiddleToMiddleOverlap => middleToMiddleOverlap;
+    public float MiddleToTopOverlap => middleToTopOverlap;
+
     public int Height
     {
         get => height;
@@ -78,8 +90,16 @@ public sealed class VariableHeightLadder : MonoBehaviour
     private void OnValidate()
     {
         height = Mathf.Max(2, height);
+        ClampSegmentOverlaps();
         ClampSkinIndex();
         ApplyClimbZoneHorizontalAlignment();
+    }
+
+    private void ClampSegmentOverlaps()
+    {
+        bottomToMiddleOverlap = Mathf.Max(0f, bottomToMiddleOverlap);
+        middleToMiddleOverlap = Mathf.Max(0f, middleToMiddleOverlap);
+        middleToTopOverlap = Mathf.Max(0f, middleToTopOverlap);
     }
 
     /// <summary>
@@ -171,11 +191,29 @@ public sealed class VariableHeightLadder : MonoBehaviour
         var middleCount = Mathf.Max(0, height - 1);
         for (var i = 0; i < middleCount; i++)
         {
+            // 每一段先按所属接缝向下压入下段，再堆叠；接缝重叠因此可独立配置。
+            currentTop -= ResolveSeamOverlap(i, middleCount);
             var sprite = middleChoices[random.Next(middleChoices.Length)];
             currentTop = CreateSegment($"Middle_{i + 1}", sprite, currentTop, ref visualMinY, ref visualMaxY);
         }
 
         return new VisualBounds(visualMinY, visualMaxY);
+    }
+
+    /// <summary>
+    /// 第 <paramref name="segmentIndex"/> 段（0 起，对应 Middle_1）与其下段之间的接缝重叠。
+    /// 最上一段充当 Top，因此它使用 <see cref="middleToTopOverlap"/>。
+    /// </summary>
+    private float ResolveSeamOverlap(int segmentIndex, int middleCount)
+    {
+        if (segmentIndex <= 0)
+        {
+            return Mathf.Max(0f, bottomToMiddleOverlap);
+        }
+
+        return segmentIndex == middleCount - 1
+            ? Mathf.Max(0f, middleToTopOverlap)
+            : Mathf.Max(0f, middleToMiddleOverlap);
     }
 
     private float CreateSegment(string segmentName, Sprite sprite, float bottomY, ref float visualMinY, ref float visualMaxY)
