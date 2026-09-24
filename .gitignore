@@ -37,6 +37,9 @@ UserSettings/
 /Assets/StreamingAssets/Audio/BGM/*.ogg
 /Assets/StreamingAssets/Audio/BGM/*.ogg.meta
 
+# 本地构建产物，不入库（macOS 包的 .tar.gz 由 Assets/Common/Editor/Build/MacBuildArchiver.cs 生成）
+/Builds/
+
 # IDE / generated project files
 .vs/
 *.csproj
