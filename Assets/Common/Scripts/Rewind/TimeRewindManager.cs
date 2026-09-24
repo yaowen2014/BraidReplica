@@ -1188,13 +1188,68 @@ public sealed class TimeRewindManager : MonoBehaviour
         }
 
         if (targetCollider.GetComponentInParent<IgnoreTimeRewind>() == null ||
-            Physics2D.GetIgnoreLayerCollision(sourceCollider.gameObject.layer, targetCollider.gameObject.layer) ||
+            !AllowsLayerContact(sourceCollider, targetCollider) ||
             Physics2D.GetIgnoreCollision(sourceCollider, targetCollider))
         {
             return false;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Mirrors the Physics2D contact filter for a single collider pair. The
+    /// Layer Collision Matrix is only the baseline: a collider's, or its
+    /// attached body's, includeLayers/excludeLayers add or remove pairs on top
+    /// of it. CannonProjectile relies on exactly that — Enemy vs Enemy is off
+    /// in the matrix, and the projectile's includeLayers = Enemy is what lets
+    /// it hit enemies in normal play.
+    /// </summary>
+    private static bool AllowsLayerContact(Collider2D sourceCollider, Collider2D targetCollider)
+    {
+        var includeOverride = IncludesLayer(sourceCollider, targetCollider.gameObject.layer) ||
+                              IncludesLayer(targetCollider, sourceCollider.gameObject.layer);
+        var excludeOverride = ExcludesLayer(sourceCollider, targetCollider.gameObject.layer) ||
+                              ExcludesLayer(targetCollider, sourceCollider.gameObject.layer);
+
+        if (excludeOverride)
+        {
+            // Equal layerOverridePriority resolves in favour of the exclusion.
+            return false;
+        }
+
+        if (includeOverride)
+        {
+            return true;
+        }
+
+        return !Physics2D.GetIgnoreLayerCollision(
+            sourceCollider.gameObject.layer,
+            targetCollider.gameObject.layer);
+    }
+
+    private static bool IncludesLayer(Collider2D collider, int layer)
+    {
+        var bit = 1 << layer;
+        if ((collider.includeLayers.value & bit) != 0)
+        {
+            return true;
+        }
+
+        var body = collider.attachedRigidbody;
+        return body != null && (body.includeLayers.value & bit) != 0;
+    }
+
+    private static bool ExcludesLayer(Collider2D collider, int layer)
+    {
+        var bit = 1 << layer;
+        if ((collider.excludeLayers.value & bit) != 0)
+        {
+            return true;
+        }
+
+        var body = collider.attachedRigidbody;
+        return body != null && (body.excludeLayers.value & bit) != 0;
     }
 
     private void ClearRewindPhysicsIgnorePairs()

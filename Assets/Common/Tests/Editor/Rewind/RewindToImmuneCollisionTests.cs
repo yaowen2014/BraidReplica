@@ -6,6 +6,8 @@ using UnityEngine;
 [TestFixture]
 public sealed class RewindToImmuneCollisionTests
 {
+    private const int EnemyLayer = 6;
+
     [Test]
     public void TimeControlLeavesImmuneRigidbodiesSimulatedAndFreezesRewindBodies()
     {
@@ -123,6 +125,133 @@ public sealed class RewindToImmuneCollisionTests
             Object.DestroyImmediate(targetObject);
             Object.DestroyImmediate(sourceObject);
             Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void RestoredSourceDispatchesWhenItsColliderIncludesTheTargetLayer()
+    {
+        // 本仓库的 Enemy 层之间在 Layer Collision Matrix 里是关闭的。CannonProjectile
+        // 靠碰撞体上的 includeLayers = Enemy 才能在普通游戏里命中敌人，回溯派发必须
+        // 给出同样的结论，否则免疫敌人会在回溯期“打不死”（Issue #226）。
+        Assert.That(Physics2D.GetIgnoreLayerCollision(EnemyLayer, EnemyLayer), Is.True,
+            "测试前提：Enemy 层之间在 Layer Collision Matrix 中是关闭的。");
+
+        var managerObject = new GameObject("Include Layer Manager Test");
+        var sourceObject = new GameObject("Include Layer Source Test");
+        var targetObject = new GameObject("Include Layer Target Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var sourceEntity = sourceObject.AddComponent<RewindEntity>();
+            sourceObject.AddComponent<RewindTransformStateChannel>();
+            sourceObject.layer = EnemyLayer;
+            var sourceCollider = sourceObject.AddComponent<BoxCollider2D>();
+            sourceCollider.isTrigger = true;
+            sourceCollider.includeLayers = new LayerMask { value = 1 << EnemyLayer };
+            sourceObject.AddComponent<TestCollisionSource>();
+            manager.RegisterEntity(sourceEntity);
+
+            var targetEntity = targetObject.AddComponent<RewindEntity>();
+            targetObject.AddComponent<Rigidbody2D>();
+            targetObject.layer = EnemyLayer;
+            targetObject.AddComponent<BoxCollider2D>();
+            targetObject.AddComponent<IgnoreTimeRewind>();
+            var target = targetObject.AddComponent<TestImmuneTarget>();
+            manager.RegisterEntity(targetEntity);
+
+            CaptureGlobalFrame(manager, 11);
+            Assert.That(manager.TryRestoreGlobalFrame(11), Is.True);
+
+            Assert.That(target.HitCount, Is.EqualTo(1));
+        }
+        finally
+        {
+            Object.DestroyImmediate(targetObject);
+            Object.DestroyImmediate(sourceObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void RestoredSourceSkipsLayerPairThatTheMatrixDisables()
+    {
+        Assert.That(Physics2D.GetIgnoreLayerCollision(EnemyLayer, EnemyLayer), Is.True,
+            "测试前提：Enemy 层之间在 Layer Collision Matrix 中是关闭的。");
+
+        var managerObject = new GameObject("Matrix Guard Manager Test");
+        var sourceObject = new GameObject("Matrix Guard Source Test");
+        var targetObject = new GameObject("Matrix Guard Target Test");
+        try
+        {
+            var manager = managerObject.AddComponent<TimeRewindManager>();
+            var sourceEntity = sourceObject.AddComponent<RewindEntity>();
+            sourceObject.AddComponent<RewindTransformStateChannel>();
+            sourceObject.layer = EnemyLayer;
+            var sourceCollider = sourceObject.AddComponent<BoxCollider2D>();
+            sourceCollider.isTrigger = true;
+            sourceObject.AddComponent<TestCollisionSource>();
+            manager.RegisterEntity(sourceEntity);
+
+            var targetEntity = targetObject.AddComponent<RewindEntity>();
+            targetObject.AddComponent<Rigidbody2D>();
+            targetObject.layer = EnemyLayer;
+            targetObject.AddComponent<BoxCollider2D>();
+            targetObject.AddComponent<IgnoreTimeRewind>();
+            var target = targetObject.AddComponent<TestImmuneTarget>();
+            manager.RegisterEntity(targetEntity);
+
+            CaptureGlobalFrame(manager, 12);
+            Assert.That(manager.TryRestoreGlobalFrame(12), Is.True);
+
+            Assert.That(target.HitCount, Is.EqualTo(0));
+        }
+        finally
+        {
+            Object.DestroyImmediate(targetObject);
+            Object.DestroyImmediate(sourceObject);
+            Object.DestroyImmediate(managerObject);
+        }
+    }
+
+    [Test]
+    public void RealCannonProjectileAndPatrolEnemyPairPassesTheLayerGate()
+    {
+        // 真实资产口径：炮弹与巡逻敌人同在 Enemy 层，矩阵关闭，只有炮弹碰撞体上的
+        // includeLayers 覆盖能让这一对在普通游戏里接触。EditMode 下 EnemyPatrol.Die()
+        // 因 !Application.isPlaying 直接返回，因此这里断言“准入门槛通过”，死亡结果由
+        // Play 模式探针与人工回溯验收覆盖。
+        var projectilePrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/Common/Prefabs/Projectiles/CannonProjectile.prefab");
+        var enemyPrefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/Common/Prefabs/Characters/PatrolEnemy.prefab");
+        Assert.That(projectilePrefab, Is.Not.Null);
+        Assert.That(enemyPrefab, Is.Not.Null);
+
+        var projectileObject = Object.Instantiate(projectilePrefab);
+        var enemyObject = Object.Instantiate(enemyPrefab);
+        try
+        {
+            var projectileCollider = projectileObject.GetComponent<Collider2D>();
+            var enemyCollider = enemyObject.GetComponent<Collider2D>();
+            Assert.That(projectileCollider, Is.Not.Null);
+            Assert.That(enemyCollider, Is.Not.Null);
+            Assert.That(projectileObject.layer, Is.EqualTo(enemyObject.layer),
+                "真实资产：炮弹与巡逻敌人同层。");
+            Assert.That(Physics2D.GetIgnoreLayerCollision(projectileObject.layer, enemyObject.layer), Is.True,
+                "真实资产：该层对在矩阵里是关闭的，命中只依赖 includeLayers 覆盖。");
+
+            var gate = typeof(TimeRewindManager).GetMethod(
+                "AllowsLayerContact",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(gate, Is.Not.Null);
+            Assert.That((bool)gate.Invoke(null, new object[] { projectileCollider, enemyCollider }), Is.True);
+            Assert.That((bool)gate.Invoke(null, new object[] { enemyCollider, enemyCollider }), Is.False);
+        }
+        finally
+        {
+            Object.DestroyImmediate(enemyObject);
+            Object.DestroyImmediate(projectileObject);
         }
     }
 
