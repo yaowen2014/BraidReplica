@@ -1738,20 +1738,34 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
     {
         if (bodyCollider != null)
         {
-            bodyCollider.enabled = !isDead;
+            // Only write on change: re-assigning the same value makes Unity rebuild the collider's
+            // shapes on every fixed step, which combined with Rigidbody2D interpolation costs a large
+            // share of the body's motion (KC065 measured 58% of velocity x time at 60 FPS).
+            var shouldEnableCollider = !isDead;
+            if (bodyCollider.enabled != shouldEnableCollider)
+            {
+                bodyCollider.enabled = shouldEnableCollider;
+            }
         }
 
         if (spriteRenderer != null)
         {
             // Death is a player state, not an entity-lifecycle disappearance.
             // PlayerAnimationValidationDriver owns the Dead animation parameter.
-            spriteRenderer.enabled = true;
+            if (!spriteRenderer.enabled)
+            {
+                spriteRenderer.enabled = true;
+            }
         }
 
         if (body != null)
         {
             var manager = TimeRewindManager.Instance;
-            body.simulated = manager == null || !manager.IsTimeControlActive;
+            var shouldSimulate = manager == null || !manager.IsTimeControlActive;
+            if (body.simulated != shouldSimulate)
+            {
+                body.simulated = shouldSimulate;
+            }
         }
     }
 
