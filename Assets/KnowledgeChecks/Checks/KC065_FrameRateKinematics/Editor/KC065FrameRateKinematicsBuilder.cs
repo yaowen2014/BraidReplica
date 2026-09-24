@@ -17,9 +17,74 @@ public static class KC065FrameRateKinematicsBuilder
     private const string SceneDirectory = CheckRoot + "/Scenes";
     private const string SpriteDirectory = CheckRoot + "/Sprites";
     private const string ScenePath = SceneDirectory + "/KC065_FrameRateKinematics.unity";
+    private const string SimulatedRewriteScenePath = SceneDirectory + "/KC065_SimulatedRewrite.unity";
     private const string SpritePath = SpriteDirectory + "/KC065_White.png";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
     private const string NoFrictionMaterialPath = "Assets/Common/PhysicsMaterials/NoFriction.physicsMaterial2D";
+
+    [MenuItem("Tools/KC065/Build Or Rebuild Simulated Rewrite Demo")]
+    public static void BuildOrRebuildSimulatedRewriteDemo()
+    {
+        EnsureDirectories();
+        AssetDatabase.Refresh();
+
+        var squareSprite = BuildOrRebuildSquareSprite();
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        scene.name = "KC065_SimulatedRewrite";
+
+        var camera = CreateCamera();
+        CreateGroundLane(squareSprite, "GroundA", floorTopY: 0f);
+        CreateGroundLane(squareSprite, "GroundB", floorTopY: 5f);
+
+        var naiveStart = new Vector2(-7f, 0.45f);
+        var guardedStart = new Vector2(-7f, 5.45f);
+        var naive = CreateDemoBody(squareSprite, "A_NaiveSimulatedWrite", naiveStart, new Color(0.95f, 0.35f, 0.35f));
+        var guarded = CreateDemoBody(squareSprite, "B_GuardedSimulatedWrite", guardedStart, new Color(0.4f, 0.9f, 0.45f));
+
+        CreateLabel("LabelA", "A：每个固定步都写 simulated = true（朴素写法）", new Vector2(0f, 1.6f));
+        CreateLabel("LabelB", "B：仅在值不同时写（边沿写法）", new Vector2(0f, 7.1f));
+
+        var demoObject = new GameObject("SimulatedRewriteDemo");
+        demoObject.AddComponent<KC065SimulatedRewriteDemo>().Configure(naive, guarded, camera, naiveStart, guardedStart);
+
+        EditorSceneManager.SaveScene(scene, SimulatedRewriteScenePath);
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        Debug.Log($"[KC065] 朴素两体对照场景已生成: {SimulatedRewriteScenePath}");
+    }
+
+    private static void CreateGroundLane(Sprite sprite, string objectName, float floorTopY)
+    {
+        var thickness = KC065FrameRateKinematicsLayout.GroundThickness;
+        var ground = CreateVisualBox(
+            objectName,
+            sprite,
+            new Vector2(0f, floorTopY - thickness * 0.5f),
+            new Vector2(KC065FrameRateKinematicsLayout.GroundWidth, thickness),
+            new Color(0.25f, 0.35f, 0.3f));
+        var collider = ground.AddComponent<BoxCollider2D>();
+        collider.size = Vector2.one;
+        var material = AssetDatabase.LoadAssetAtPath<PhysicsMaterial2D>(NoFrictionMaterialPath);
+        if (material != null)
+        {
+            collider.sharedMaterial = material;
+        }
+    }
+
+    private static Rigidbody2D CreateDemoBody(Sprite sprite, string objectName, Vector2 position, Color color)
+    {
+        var bodyObject = new GameObject(objectName);
+        bodyObject.transform.position = new Vector3(position.x, position.y, 0f);
+        var renderer = bodyObject.AddComponent<SpriteRenderer>();
+        renderer.sprite = sprite;
+        renderer.color = color;
+        var box = bodyObject.AddComponent<BoxCollider2D>();
+        box.size = new Vector2(0.6f, 1f);
+        var body = bodyObject.AddComponent<Rigidbody2D>();
+        body.gravityScale = 0f;
+        body.interpolation = RigidbodyInterpolation2D.Interpolate;
+        return body;
+    }
 
     [MenuItem("Tools/KC065/Build Or Rebuild Frame Rate Kinematics")]
     public static void BuildOrRebuild()
