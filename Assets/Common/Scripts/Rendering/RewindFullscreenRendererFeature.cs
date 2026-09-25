@@ -108,6 +108,11 @@ public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
         {
             renderPassEvent = injectionPoint
         };
+
+        // 声明本 pass 会读取相机颜色：URP 2D Renderer 因此为该相机创建中间颜色纹理
+        // （requiresColorTexture），活动颜色目标不会是系统 backbuffer。backbuffer 句柄没有
+        // 完整描述符，RenderGraph 的 AddBlitPass 会直接取源描述符并抛 ArgumentException。
+        pass.ConfigureInput(ScriptableRenderPassInput.Color);
     }
 
     public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
@@ -308,6 +313,14 @@ public sealed class RewindFullscreenRendererFeature : ScriptableRendererFeature
             var resources = frameData.Get<UniversalResourceData>();
             var cameraData = frameData.Get<UniversalCameraData>();
             if (cameraData.camera.cameraType != CameraType.Game || !resources.activeColorTexture.IsValid())
+            {
+                return;
+            }
+
+            // 防御：正常路径下 ConfigureInput(ScriptableRenderPassInput.Color) 已保证活动目标是
+            // 中间颜色纹理；若其它 Renderer Feature 提前把活动目标切到 backbuffer（无完整描述符），
+            // 这里跳过而不是抛出，避免整帧 render graph 被丢弃。
+            if (resources.isActiveTargetBackBuffer)
             {
                 return;
             }
