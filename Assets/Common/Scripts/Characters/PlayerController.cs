@@ -384,7 +384,7 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
         // still steer the player through the normal acceleration path.
         UpdatePlayerDrivenHorizontalVelocity(preserveMomentumWithoutInput: !grounded);
         var velocity = body.linearVelocity;
-        velocity.x = (grounded ? GetEffectiveGroundHorizontalVelocity() : playerDrivenHorizontalVelocity) +
+        velocity.x = (grounded ? GetEffectiveGroundHorizontalVelocity() : ResolveAirborneHorizontalVelocity()) +
                      GetPlatformCompensationVelocityX();
 
         if (startedJump)
@@ -815,7 +815,10 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
 
     private void UpdateClimbAlignmentAssist(ClimbableZone directAttachZone, bool hasVerticalClimbIntent)
     {
-        if (isClimbing || directAttachZone != null || !hasVerticalClimbIntent || body == null || bodyCollider == null || !isGrounded)
+        // The assist is the "climb intent before attachment" compensation, so it is not a
+        // ground-only behaviour: an airborne player that only overlaps the zone partially
+        // needs the same horizontal pull to ever reach the attachment conditions.
+        if (isClimbing || directAttachZone != null || !hasVerticalClimbIntent || body == null || bodyCollider == null)
         {
             ClearClimbAlignmentAssist();
             return;
@@ -852,9 +855,41 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
         climbAlignmentAssistTargetX = 0f;
     }
 
+    /// <summary>
+    /// Grounded movement keeps the configurable braking, so the alignment assist only takes
+    /// over once the player-driven value has decayed to a stop.
+    /// </summary>
     private float GetEffectiveGroundHorizontalVelocity()
     {
-        if (Mathf.Abs(playerDrivenHorizontalVelocity) > 0.01f || climbAlignmentAssistZone == null || body == null)
+        if (Mathf.Abs(playerDrivenHorizontalVelocity) > 0.01f)
+        {
+            return playerDrivenHorizontalVelocity;
+        }
+
+        return ResolveClimbAlignmentAssistVelocity();
+    }
+
+    /// <summary>
+    /// Airborne movement preserves the takeoff momentum while no direction is pressed, so
+    /// "no horizontal input" — not a decayed velocity — is what marks the player as not
+    /// steering. While a climb alignment assist is active the climb intent owns the airborne
+    /// horizontal velocity, and the momentum memory follows that motion instead of keeping
+    /// the superseded takeoff momentum that would spring back once the assist clears.
+    /// </summary>
+    private float ResolveAirborneHorizontalVelocity()
+    {
+        if (climbAlignmentAssistZone == null || Mathf.Abs(horizontalInput) > 0.01f)
+        {
+            return playerDrivenHorizontalVelocity;
+        }
+
+        playerDrivenHorizontalVelocity = ResolveClimbAlignmentAssistVelocity();
+        return playerDrivenHorizontalVelocity;
+    }
+
+    private float ResolveClimbAlignmentAssistVelocity()
+    {
+        if (climbAlignmentAssistZone == null || body == null)
         {
             return playerDrivenHorizontalVelocity;
         }
