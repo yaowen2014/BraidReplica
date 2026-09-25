@@ -22,7 +22,6 @@ public sealed class SystemMenuController : MonoBehaviour
 
     private readonly List<Image> fragmentCells = new();
     private readonly List<Button> actionButtons = new();
-    private readonly List<Action> actionHandlers = new();
 
     private UIDocument document;
     private VisualElement menuRoot;
@@ -107,38 +106,12 @@ public sealed class SystemMenuController : MonoBehaviour
             return;
         }
 
+        // 菜单内的导航与提交由 UI Toolkit 的 InputSystemEventSystem 消费（project-wide actions 的 UI 映射：
+        // Navigate = W/S/方向键/手柄摇杆/十字键，Submit = Enter/Space/手柄主键）。这里不再自绘，
+        // 否则同一按键会被两套逻辑各移动/提交一次。
         if (Keyboard.current.escapeKey.wasPressedThisFrame)
         {
             HandleEscapePressed();
-            return;
-        }
-
-        if (state != MenuState.Open || modalKind != ModalKind.None)
-        {
-            return;
-        }
-
-        if (currentPage == MenuPage.Fragments)
-        {
-            if (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.spaceKey.wasPressedThisFrame)
-            {
-                ShowMainPage(true);
-            }
-
-            return;
-        }
-
-        if (Keyboard.current.wKey.wasPressedThisFrame || Keyboard.current.upArrowKey.wasPressedThisFrame)
-        {
-            FocusNextAction(-1);
-        }
-        else if (Keyboard.current.sKey.wasPressedThisFrame || Keyboard.current.downArrowKey.wasPressedThisFrame)
-        {
-            FocusNextAction(1);
-        }
-        else if (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.spaceKey.wasPressedThisFrame)
-        {
-            SubmitFocusedAction();
         }
     }
 
@@ -273,7 +246,6 @@ public sealed class SystemMenuController : MonoBehaviour
     {
         var index = actionButtons.Count;
         actionButtons.Add(button);
-        actionHandlers.Add(action);
         button.clicked += action;
         button.RegisterCallback<FocusEvent>(_ => focusedActionIndex = index);
     }
@@ -305,36 +277,6 @@ public sealed class SystemMenuController : MonoBehaviour
         menuRoot.style.top = 0f;
         menuRoot.style.width = width;
         menuRoot.style.height = height;
-    }
-
-    private void FocusNextAction(int direction)
-    {
-        if (actionButtons.Count == 0)
-        {
-            return;
-        }
-
-        for (var attempts = 0; attempts < actionButtons.Count; attempts++)
-        {
-            focusedActionIndex = (focusedActionIndex + direction + actionButtons.Count) % actionButtons.Count;
-            var candidate = actionButtons[focusedActionIndex];
-            if (candidate.enabledSelf)
-            {
-                candidate.Focus();
-                return;
-            }
-        }
-    }
-
-    private void SubmitFocusedAction()
-    {
-        if (focusedActionIndex < 0 || focusedActionIndex >= actionButtons.Count ||
-            !actionButtons[focusedActionIndex].enabledSelf)
-        {
-            return;
-        }
-
-        actionHandlers[focusedActionIndex].Invoke();
     }
 
     private void TryOpenMenu()
