@@ -248,6 +248,45 @@ public sealed class PcmVoiceMixerTests
         Assert.That(resampled, Is.EqualTo(new[] { 0f, 0.5f, 1f, 1f }).Within(0.0001f));
     }
 
+    [Test]
+    public void ZeroTransportRate_FreezesThePlayheadAndEmitsSilence()
+    {
+        var source = Ramp(64);
+        var voices = new[] { Voice(1, 7, 10d, source.Length) };
+        var destination = new float[16];
+        destination[0] = 0.5f;                     // must be cleared by the frozen path
+
+        var mixed = PcmVoiceMixer.Mix(destination, 1, voices, 1, 0d, Cache((7, 0, source)), false, 0UL, null, out var missing, out var stopped);
+
+        Assert.That(mixed, Is.EqualTo(1), "a frozen voice stays active so it can resume");
+        Assert.That(missing, Is.EqualTo(0));
+        Assert.That(stopped, Is.EqualTo(0), "freezing must not stop the voice");
+        Assert.That(destination, Is.All.EqualTo(0f), "a frozen time axis emits silence, not a held sample");
+        Assert.That(voices[0].PlayheadFrames, Is.EqualTo(10d).Within(1e-9d), "the playhead must not advance");
+        Assert.That(voices[0].Active, Is.True);
+    }
+
+    [Test]
+    public void ResumingAfterAFreeze_ContinuesFromTheFrozenFrame()
+    {
+        const int frozenFrames = 8;
+        var source = Ramp(64);
+        var cache = Cache((7, 0, source));
+
+        var expected = new float[frozenFrames];
+        PcmVoiceMixer.Mix(expected, 1, new[] { Voice(1, 7, 4d, source.Length) }, 1, 1d, cache, false, 0UL, null, out _, out _);
+
+        var voices = new[] { Voice(1, 7, 4d, source.Length) };
+        var frozen = new float[32];
+        PcmVoiceMixer.Mix(frozen, 1, voices, 1, 0d, cache, false, 0UL, null, out _, out _);
+
+        var resumed = new float[frozenFrames];
+        PcmVoiceMixer.Mix(resumed, 1, voices, 1, 1d, cache, false, 0UL, null, out _, out _);
+
+        Assert.That(resumed, Is.EqualTo(expected).Within(1e-6f), "resume must continue, not skip or repeat");
+        Assert.That(voices[0].PlayheadFrames, Is.EqualTo(4d + frozenFrames).Within(1e-9d));
+    }
+
     private static PcmVoice Voice(
         ulong voiceId,
         ulong sourceId,

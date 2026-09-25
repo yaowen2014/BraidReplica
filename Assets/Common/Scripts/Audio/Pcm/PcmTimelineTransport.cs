@@ -41,6 +41,8 @@ public sealed class PcmTimelineTransport
     private double windowStartSample;
     private bool hasWindow;
     private double measuredRate = 1d;
+    private int commandedSpeed;
+    private bool hasCommandedSpeed;
 
     public PcmTimelineTransport(
         double jumpThresholdSeconds = DefaultJumpThresholdSeconds,
@@ -66,11 +68,14 @@ public sealed class PcmTimelineTransport
     /// <summary>Transport changes seen since the last <see cref="Reset"/> (rewind start, rewind end).</summary>
     public long TransportSwitchCount { get; private set; }
 
-    /// <summary>Rate to publish: +1 forward, negative while rewinding.</summary>
+    /// <summary>Rate to publish: +1 forward, negative while rewinding, 0 while the time axis is frozen.</summary>
     public double Rate { get; private set; }
 
     /// <summary>Last settled rewind speed measurement; 1 before the first measurement.</summary>
     public double MeasuredRate => measuredRate;
+
+    /// <summary>Discrete time-axis speed currently in effect: negative rewinds, 0 freezes, positive plays forward.</summary>
+    public int CommandedSpeed => commandedSpeed;
 
     /// <summary>True once the first sample has been accepted.</summary>
     public bool IsInitialised => hasLastAbsoluteSample;
@@ -85,9 +90,31 @@ public sealed class PcmTimelineTransport
         windowStartSample = 0d;
         hasWindow = false;
         measuredRate = 1d;
+        commandedSpeed = 0;
+        hasCommandedSpeed = false;
         Rate = 1d;
         TimelineJumpCount = 0L;
         TransportSwitchCount = 0L;
+    }
+
+    /// <summary>
+    /// Advances the transport when the caller has no discrete time-axis command (legacy callers and
+    /// tests): the direction comes from <paramref name="rewinding"/> and the magnitude is measured.
+    /// </summary>
+    public double Advance(
+        long absoluteTimelineSample,
+        bool rewinding,
+        bool transportChanged,
+        double nowSeconds,
+        int sampleRate)
+    {
+        return Advance(
+            absoluteTimelineSample,
+            rewinding,
+            rewinding ? -1 : 1,
+            transportChanged,
+            nowSeconds,
+            sampleRate);
     }
 
     /// <summary>
@@ -95,6 +122,11 @@ public sealed class PcmTimelineTransport
     /// </summary>
     /// <param name="absoluteTimelineSample">Timeline sample the game is currently at (the scheduling clock).</param>
     /// <param name="rewinding">True while the rewind manager reports reverse transport.</param>
+    /// <param name="commandedSpeed">
+    /// Discrete time-axis speed from the rewind manager: negative rewinds, 0 means the time axis is
+    /// frozen, positive plays forward. It decides whether the transport stops and which way it runs;
+    /// the measured speed only decides how fast a moving transport runs.
+    /// </param>
     /// <param name="transportChanged">
     /// True on the frame the direction changed (and, later, on pause/resume or sample-rate changes):
     /// the motion clock and the measurement window restart, the known rewind speed is kept.
@@ -102,8 +134,28 @@ public sealed class PcmTimelineTransport
     /// <param name="nowSeconds">Monotonic wall-clock seconds; supplied by the caller so tests can control it.</param>
     /// <param name="sampleRate">Output sample rate, used to convert seconds to samples.</param>
     /// <returns>The jump-free (motion) timeline sample to drive voice playheads with.</returns>
-    public double Advance(long absoluteTimelineSample, bool rewinding, bool transportChanged, double nowSeconds, int sampleRate)
+    public double Advance(
+        long absoluteTimelineSample,
+        bool rewinding,
+        int commandedSpeed,
+        bool transportChanged,
+        double nowSeconds,
+        int sampleRate)
     {
+        if (!hasCommandedSpeed || commandedSpeed != this.commandedSpeed)
+        {
+            // A speed change is authoritative and immediate: restart the measurement window and seed
+            // the known speed from the command, so leaving a freeze (or shifting a gear) takes effect
+            // on this frame instead of after the next settled window.
+            hasCommandedSpeed = true;
+            this.commandedSpeed = commandedSpeed;
+            hasWindow = false;
+            if (commandedSpeed != 0)
+            {
+                measuredRate = commandedSpeed;
+            }
+        }
+
         if (transportChanged)
         {
             TransportSwitchCount++;
@@ -154,13 +206,26 @@ public sealed class PcmTimelineTransport
             }
         }
 
-        Rate = ComputeRate(rewinding);
+        Rate = ComputeRate(rewinding, commandedSpeed);
         return motionSample;
     }
 
-    private double ComputeRate(bool rewinding)
+    private double ComputeRate(bool rewinding, int commandedSpeed)
     {
-        var rate = rewinding ? -Math.Max(minimumRewindRate, Math.Abs(measuredRate)) : 1d;
+        if (!rewinding)
+        {
+            return 1d;
+        }
+
+        // A frozen time axis must freeze the audio too instead of falling back to the minimum rewind
+        // rate. The floor still applies to every moving gear, where it only absorbs measurement noise.
+        if (commandedSpeed == 0)
+        {
+            return 0d;
+        }
+
+        var magnitude = Math.Max(minimumRewindRate, Math.Abs(measuredRate));
+        var rate = commandedSpeed < 0 ? -magnitude : magnitude;
         if (rate > maximumRate)
         {
             rate = maximumRate;

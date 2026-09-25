@@ -66,6 +66,28 @@ public sealed class PcmVoiceSchedulerTests
         }
     }
 
+    [Test]
+    public void FrozenTransport_HoldsEveryVoiceWithoutIssuingCommands()
+    {
+        var output = new FakeVoiceOutput();
+        var scheduler = CreateScheduler(output);
+        AddCannonEvent(scheduler, 0L, frameCount: 10L * OneSecond);
+        scheduler.Update(0L, 0d, false, SampleRate, 1d, 0d, 0.02d);
+        var voiceId = output.LastOf(PcmVoiceCommandKind.Start).VoiceId;
+        output.Playheads[voiceId] = 1234d;
+
+        var commandsBefore = output.Commands.Count;
+        for (var frame = 0; frame < 10; frame++)
+        {
+            scheduler.Update(0L, 0d, false, SampleRate, 0d, 0.02d * (frame + 1), 0.02d);
+        }
+
+        Assert.AreEqual(commandsBefore, output.Commands.Count, "a frozen time axis must not start, stop or re-seek");
+        Assert.AreEqual(1, scheduler.BindingCount, "the binding survives the freeze");
+        Assert.AreEqual(1L, scheduler.StartedVoiceCount);
+        Assert.AreEqual(0L, scheduler.StoppedVoiceCount);
+    }
+
     private static PcmVoiceScheduler CreateScheduler(FakeVoiceOutput output, long memoryBudgetBytes = PcmVoiceScheduler.DefaultEventLogMemoryBudgetBytes)
     {
         var scheduler = new PcmVoiceScheduler();

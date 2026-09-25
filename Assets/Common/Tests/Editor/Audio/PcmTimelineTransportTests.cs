@@ -148,6 +148,106 @@ public sealed class PcmTimelineTransportTests
     }
 
     [Test]
+    public void ZeroCommandedSpeed_FreezesTheTransport()
+    {
+        var transport = new PcmTimelineTransport();
+        var sample = 700000L;
+        var now = 0d;
+
+        transport.Advance(sample, true, -1, false, now, SampleRate);
+        for (var frame = 1; frame <= 40; frame++)
+        {
+            sample -= FrameSamples;
+            now += FrameSeconds;
+            transport.Advance(sample, true, -1, false, now, SampleRate);
+        }
+
+        Assert.AreEqual(-1d, transport.Rate, 0.05d);
+
+        // The player drops the time axis to 0: the frozen timeline publishes 0 even though the last
+        // measured speed is still known.
+        for (var frame = 0; frame < 20; frame++)
+        {
+            now += FrameSeconds;
+            transport.Advance(sample, true, 0, false, now, SampleRate);
+            Assert.AreEqual(0d, transport.Rate, 1e-9d, "a frozen time axis must freeze the audio");
+        }
+
+        Assert.AreEqual(-1d, transport.MeasuredRate, 0.05d, "the freeze keeps the last measured speed");
+    }
+
+    [Test]
+    public void ResumingFromFreeze_UsesTheNewCommandImmediately()
+    {
+        var transport = new PcmTimelineTransport();
+        var sample = 1300000L;
+        var now = 0d;
+        transport.Advance(sample, true, -1, false, now, SampleRate);
+        for (var frame = 1; frame <= 40; frame++)
+        {
+            sample -= FrameSamples;
+            now += FrameSeconds;
+            transport.Advance(sample, true, -1, false, now, SampleRate);
+        }
+
+        for (var frame = 0; frame < 10; frame++)
+        {
+            now += FrameSeconds;
+            transport.Advance(sample, true, 0, false, now, SampleRate);
+        }
+
+        Assert.AreEqual(0d, transport.Rate, 1e-9d);
+
+        sample -= 2 * FrameSamples;
+        now += FrameSeconds;
+        transport.Advance(sample, true, -2, false, now, SampleRate);
+
+        Assert.AreEqual(-2d, transport.Rate, 1e-9d, "resume must follow the new gear, not the pre-freeze speed");
+    }
+
+    [Test]
+    public void CommandedSpeedChange_SeedsTheRateBeforeTheWindowSettles()
+    {
+        var transport = new PcmTimelineTransport();
+        var sample = 900000L;
+        var now = 0d;
+        transport.Advance(sample, true, -1, false, now, SampleRate);
+        for (var frame = 1; frame <= 40; frame++)
+        {
+            sample -= FrameSamples;
+            now += FrameSeconds;
+            transport.Advance(sample, true, -1, false, now, SampleRate);
+        }
+
+        // Shifting to 4x must not keep playing 1x until the next settled window.
+        sample -= 4 * FrameSamples;
+        now += FrameSeconds;
+        transport.Advance(sample, true, -4, false, now, SampleRate);
+
+        Assert.AreEqual(-4d, transport.Rate, 1e-9d);
+    }
+
+    [Test]
+    public void ForwardCommand_PublishesForwardRateInsideARewindSession()
+    {
+        var transport = new PcmTimelineTransport();
+        var sample = 1100000L;
+        var now = 0d;
+
+        // Time-control session with a forward gear (fast-forward through recorded history): the
+        // session flag still reads "rewinding", the discrete command decides the direction.
+        transport.Advance(sample, true, 2, false, now, SampleRate);
+        for (var frame = 1; frame <= 40; frame++)
+        {
+            sample += 2 * FrameSamples;
+            now += FrameSeconds;
+            transport.Advance(sample, true, 2, false, now, SampleRate);
+        }
+
+        Assert.AreEqual(2d, transport.Rate, 0.05d);
+    }
+
+    [Test]
     public void Reset_ForgetsHistory()
     {
         var transport = new PcmTimelineTransport();

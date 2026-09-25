@@ -473,7 +473,10 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
     /// <param name="continuousTimelineSample">Jump-free clock: drift is measured against this.</param>
     /// <param name="transportChanged">True on the frame the direction changed (unconditional re-align).</param>
     /// <param name="sampleRate">Output sample rate.</param>
-    /// <param name="transportRate">Rate currently published to the audio thread.</param>
+    /// <param name="transportRate">
+    /// Rate currently published to the audio thread. Zero means the time axis is frozen: nothing
+    /// advances, so the scheduler holds every binding instead of starting, stopping or re-seeking.
+    /// </param>
     /// <param name="nowSeconds">Monotonic wall clock; injected so tests control grace/settle windows.</param>
     /// <param name="deltaSeconds">Wall-clock delta of this frame (drift smoothing).</param>
     public void Update(
@@ -487,6 +490,18 @@ public sealed class PcmVoiceScheduler : IPcmPlayheadSource
     {
         if (output == null || sampleRate <= 0)
         {
+            return;
+        }
+
+        // A frozen time axis (speed 0) publishes a zero transport rate. Nothing in the world moves, so
+        // no event may start, stop, seek or chase drift; only the bookkeeping that keeps the resume
+        // path from reading the freeze as a stall is refreshed.
+        if (transportRate == 0d)
+        {
+            timelineAdvancing = false;
+            lastAbsoluteTimelineSample = absoluteTimelineSample;
+            hasLastAbsoluteTimelineSample = true;
+            lastSampleRate = sampleRate;
             return;
         }
 

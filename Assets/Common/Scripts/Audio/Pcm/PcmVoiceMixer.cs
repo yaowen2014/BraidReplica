@@ -286,6 +286,24 @@ public static class PcmVoiceMixer
 
         var activeVoiceCount = 0;
         var limit = Math.Min(voiceCapacity, voices.Length);
+
+        // A zero transport rate means the time axis is frozen: every playhead must hold where it is.
+        // Writing the same frame into the whole buffer would be a DC hold (a thump, not silence), so
+        // the frozen state emits silence while keeping every voice alive for the resume.
+        if (transportRate == 0d)
+        {
+            for (var index = 0; index < limit; index++)
+            {
+                var frozenVoice = voices[index];
+                if (frozenVoice.Active && frozenVoice.FrameCount > 0 && frozenVoice.Channels > 0)
+                {
+                    activeVoiceCount++;
+                }
+            }
+
+            return activeVoiceCount;
+        }
+
         for (var index = 0; index < limit; index++)
         {
             var voice = voices[index];

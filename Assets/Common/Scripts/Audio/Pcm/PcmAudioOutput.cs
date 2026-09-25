@@ -44,6 +44,7 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
     // ---- published to the audio thread: immutable references and atomic scalars only ----
     private PcmCacheSnapshot cacheSnapshot = PcmCacheSnapshot.Empty;
     private double transportRate = 1d;
+    private int publishedTimeSpeed;
     private long publishedTimelineSample;
     private bool publishedReverseTransport;
 
@@ -108,6 +109,12 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
     public long PublishedTimelineSample => Interlocked.Read(ref publishedTimelineSample);
     /// <summary>True while the game is rewinding; audio plays backwards at the transport rate.</summary>
     public bool IsReverseTransport => Volatile.Read(ref publishedReverseTransport);
+    /// <summary>
+    /// Discrete time-axis speed published with the timeline: negative rewinds, 0 freezes the time
+    /// axis (and therefore the audio), positive plays forward. It is 0 outside a time-control session
+    /// as well, where <see cref="IsReverseTransport"/> is false and the transport runs at +1.
+    /// </summary>
+    public int PublishedTimeSpeed => Volatile.Read(ref publishedTimeSpeed);
     public double TransportRate => Volatile.Read(ref transportRate);
     public long MissingCachedFrames => Interlocked.Read(ref missingCachedFrames);
     public long CachedSourceFrames => Interlocked.Read(ref cachedSourceFrames);
@@ -233,6 +240,7 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
         var timelineSample = frameId * Mathf.Max(1, Mathf.RoundToInt(Time.fixedDeltaTime * sampleRate));
         Interlocked.Exchange(ref publishedTimelineSample, timelineSample);
         Volatile.Write(ref publishedReverseTransport, manager != null && manager.IsRewindingFor(this));
+        Volatile.Write(ref publishedTimeSpeed, manager != null ? manager.CurrentTimeSpeed : 0);
     }
 
     private void OnDestroy()

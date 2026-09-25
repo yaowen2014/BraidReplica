@@ -154,12 +154,14 @@ public sealed class PcmAudioService : MonoBehaviour
 
         var timelineSample = output.PublishedTimelineSample;
         var rewinding = output.IsReverseTransport;
+        var commandedSpeed = output.PublishedTimeSpeed;
         var transportChanged = rewinding != wasRewinding || realignRequested;
         realignRequested = false;
 
         var motionSample = transport.Advance(
             timelineSample,
             rewinding,
+            commandedSpeed,
             transportChanged,
             Time.unscaledTimeAsDouble,
             output.SampleRate);
