@@ -15,6 +15,7 @@ GameObject:
   - component: {fileID: 5581592223128957155}
   - component: {fileID: 7464346978112922450}
   - component: {fileID: 7238722515982660895}
+  - component: {fileID: 7018968084238018610}
   m_Layer: 6
   m_Name: AmbushRabbitEnemy
   m_TagString: Untagged
@@ -164,6 +165,24 @@ MonoBehaviour:
   bodyCollider: {fileID: 4284900370052304576}
   spriteRenderer: {fileID: 925084330769187618}
   detectionZone: {fileID: 6423539010695546201}
+  audioSource: {fileID: 7018968084238018610}
+  attackClips:
+  - {fileID: 8300000, guid: 3bfcc9967bd1a8d47abb50a2c0fbe008, type: 3}
+  - {fileID: 8300000, guid: 4b8f85f1213b9a040adfd2708f04d9db, type: 3}
+  - {fileID: 8300000, guid: 024aac2a51bab9e4ab845e1f99538be1, type: 3}
+  - {fileID: 8300000, guid: c0c8c6edff2cea943a0e06bb7aa6850f, type: 3}
+  deathClips:
+  - {fileID: 8300000, guid: d455e192d436c394591c8f2583f44713, type: 3}
+  - {fileID: 8300000, guid: 839c58298d39e654cb48fa4bf5af4a57, type: 3}
+  - {fileID: 8300000, guid: b26f0fac6de16c948af0e79797a02ca3, type: 3}
+  - {fileID: 8300000, guid: f3179db9bd701d34dbe5a963f71aa62a, type: 3}
+  - {fileID: 8300000, guid: a77990d0b8d5bcd4a804d7a3d6216408, type: 3}
+  - {fileID: 8300000, guid: 64182592221af9e448b28e8d76f1a9b7, type: 3}
+  jumpClips:
+  - {fileID: 8300000, guid: 6a22a7ffb6f96bf43a1601311b595182, type: 3}
+  - {fileID: 8300000, guid: 8ea910467733ddd4ea2716e1c7d8bd96, type: 3}
+  smallHopClips:
+  - {fileID: 8300000, guid: 4aedc6f259c29094680dfa40e00611f3, type: 3}
 --- !u!114 &7464346978112922450
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -191,6 +210,130 @@ SortingGroup:
   m_SortingOrder: 0
   m_SortAtRoot: 0
   m_Sort3DAs2D: 0
+--- !u!82 &7018968084238018610
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1597311024321719804}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: 0}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 1
+  MinDistance: 10
+  MaxDistance: 25
+  Pan2D: 0
+  rolloffMode: 2
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: -0.0076078475
+      value: 1.0025464
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.8006804
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.8986367
+      value: 0.599392
+      inSlope: -5.808089
+      outSlope: -5.808089
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0.09713261
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
 --- !u!1 &4457681473408981726
 GameObject:
   m_ObjectHideFlags: 0

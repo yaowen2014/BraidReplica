@@ -17,6 +17,7 @@ public static class KC038AmbushRabbitEnemyBuilder
     private const string ClipDirectory = GeneratedRoot + "/Clips";
     private const string ControllerPath = GeneratedRoot + "/AmbushRabbit.controller";
     private const string SpriteAssetPath = "Assets/Images/Character/AmbushRabbit/AmbushRabbitSprite.png";
+    private const string ActionSfxDirectory = "Assets/Audios/Characters/AmbushRabbit";
 
     private const string HideClipPath = ClipDirectory + "/AmbushRabbit_Hide.anim";
     private const string ActivateClipPath = ClipDirectory + "/AmbushRabbit_Activate.anim";
@@ -163,6 +164,11 @@ public static class KC038AmbushRabbitEnemyBuilder
         var ambushRabbitEnemy = root.AddComponent<AmbushRabbitEnemy>();
         var animationDriver = root.AddComponent<AmbushRabbitAnimationDriver>();
 
+        var audioSource = root.AddComponent<AudioSource>();
+        audioSource.playOnAwake = false;
+        audioSource.loop = false;
+        SpatialSfxAudio.Apply(audioSource);
+
         var visual = new GameObject("Visual");
         visual.layer = root.layer;
         visual.transform.SetParent(rootTransform, false);
@@ -208,6 +214,11 @@ public static class KC038AmbushRabbitEnemyBuilder
         rabbitSerialized.FindProperty("bodyCollider").objectReferenceValue = bodyCollider;
         rabbitSerialized.FindProperty("spriteRenderer").objectReferenceValue = visualRenderer;
         rabbitSerialized.FindProperty("detectionZone").objectReferenceValue = detectionCollider;
+        rabbitSerialized.FindProperty("audioSource").objectReferenceValue = audioSource;
+        AssignActionClips(rabbitSerialized.FindProperty("attackClips"), "mimic_attack");
+        AssignActionClips(rabbitSerialized.FindProperty("deathClips"), "mimic_dying");
+        AssignActionClips(rabbitSerialized.FindProperty("jumpClips"), "mimic_leap");
+        AssignActionClips(rabbitSerialized.FindProperty("smallHopClips"), "mimic_small_hop");
         rabbitSerialized.ApplyModifiedPropertiesWithoutUndo();
 
         var driverSerialized = new SerializedObject(animationDriver);
@@ -588,9 +599,49 @@ public static class KC038AmbushRabbitEnemyBuilder
         serializedFollow.ApplyModifiedPropertiesWithoutUndo();
     }
 
+    /// <summary>
+    /// Assigns every action clip under <see cref="ActionSfxDirectory"/> whose file name starts with
+    /// <paramref name="fileNamePrefix"/> (sorted by name), so the rebuilt prefab always carries the
+    /// current ambush rabbit action audio.
+    /// </summary>
+    private static void AssignActionClips(SerializedProperty property, string fileNamePrefix)
+    {
+        if (property == null)
+        {
+            throw new System.InvalidOperationException(
+                $"AmbushRabbitEnemy has no serialized property for prefix '{fileNamePrefix}'.");
+        }
+
+        var clipPaths = AssetDatabase.FindAssets("t:AudioClip", new[] { ActionSfxDirectory })
+            .Select(AssetDatabase.GUIDToAssetPath)
+            .Where(path => System.IO.Path.GetFileName(path)
+                .StartsWith(fileNamePrefix, System.StringComparison.OrdinalIgnoreCase))
+            .OrderBy(path => path, System.StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (clipPaths.Length == 0)
+        {
+            throw new System.InvalidOperationException(
+                $"No ambush rabbit action clip starting with '{fileNamePrefix}' was found under {ActionSfxDirectory}.");
+        }
+
+        property.arraySize = clipPaths.Length;
+        for (var i = 0; i < clipPaths.Length; i++)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(clipPaths[i]);
+            if (clip == null)
+            {
+                throw new System.InvalidOperationException($"Failed to load ambush rabbit action clip at {clipPaths[i]}.");
+            }
+
+            property.GetArrayElementAtIndex(i).objectReferenceValue = clip;
+        }
+    }
+
     private static void EnsureSceneInBuildSettings()
     {
         var existingScenes = EditorBuildSettings.scenes.ToList();
+
         for (var i = 0; i < existingScenes.Count; i++)
         {
             if (existingScenes[i].path != ScenePath)

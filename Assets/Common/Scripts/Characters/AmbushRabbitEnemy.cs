@@ -66,6 +66,11 @@ public sealed partial class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindEnt
     [SerializeField] private Collider2D bodyCollider;
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private CircleCollider2D detectionZone;
+    [SerializeField] private AudioSource audioSource;
+    [SerializeField] private AudioClip[] attackClips;
+    [SerializeField] private AudioClip[] deathClips;
+    [SerializeField] private AudioClip[] jumpClips;
+    [SerializeField] private AudioClip[] smallHopClips;
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
     private readonly ContactPoint2D[] groundContacts = new ContactPoint2D[8];
@@ -257,6 +262,7 @@ public sealed partial class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindEnt
             return;
         }
 
+        PlayRandomClip(deathClips);
         currentState = State.Dead;
         stateElapsed = 0f;
         attackCooldownRemaining = 0f;
@@ -306,6 +312,18 @@ public sealed partial class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindEnt
             }
         }
 
+        if (audioSource == null)
+        {
+            audioSource = GetComponent<AudioSource>();
+        }
+
+        if (audioSource != null)
+        {
+            audioSource.playOnAwake = false;
+            audioSource.loop = false;
+            SpatialSfxAudio.Apply(audioSource);
+        }
+
         if (bodyCollider != null)
         {
             bodyCollider.isTrigger = false;
@@ -315,6 +333,55 @@ public sealed partial class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindEnt
                                 bodyCollider != null &&
                                 spriteRenderer != null &&
                                 detectionZone != null;
+    }
+
+    /// <summary>
+    /// Plays one clip picked uniformly at random among the non-null entries.
+    /// Sound is suppressed while time control (rewind) owns the simulation, so restored states never
+    /// replay action audio.
+    /// </summary>
+    private void PlayRandomClip(AudioClip[] clips)
+    {
+        if (clips == null || clips.Length == 0)
+        {
+            return;
+        }
+
+        var manager = TimeRewindManager.Instance;
+        if (manager != null && !manager.ShouldAdvanceWorldSimulation(this))
+        {
+            return;
+        }
+
+        var availableClipCount = 0;
+        for (var i = 0; i < clips.Length; i++)
+        {
+            if (clips[i] != null)
+            {
+                availableClipCount++;
+            }
+        }
+
+        if (availableClipCount == 0)
+        {
+            return;
+        }
+
+        var selectedClipIndex = Random.Range(0, availableClipCount);
+        for (var i = 0; i < clips.Length; i++)
+        {
+            var clip = clips[i];
+            if (clip == null)
+            {
+                continue;
+            }
+
+            if (selectedClipIndex-- == 0)
+            {
+                PcmSfx.Play(clip, transform.position, audioSource);
+                return;
+            }
+        }
     }
 
     private void EnsureDebugDisplay()
@@ -369,6 +436,7 @@ public sealed partial class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindEnt
             absoluteVertical < attackVerticalThreshold)
         {
             FaceHorizontalDelta(delta.x);
+            PlayRandomClip(attackClips);
             EnterState(State.AttackWindup, resetVelocity: true);
             return;
         }
@@ -408,6 +476,7 @@ public sealed partial class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindEnt
 
     private void LaunchGroundJump(State jumpState, float velocityX, float velocityY)
     {
+        PlayRandomClip(jumpState == State.SmallHorizontalJump ? smallHopClips : jumpClips);
         EnterState(jumpState, resetVelocity: false);
         groundJumpAnimationReplayVersion++;
         body.linearVelocity = new Vector2(GetFacingSign() * velocityX, velocityY);
