@@ -47,6 +47,13 @@ public sealed class ProjectileCannonSpawner : MonoBehaviour, IRewindEntityStateC
     public string ChannelId => "game.projectile-cannon-spawner/v1";
     public int Version => 1;
     private string RuntimeFactoryKey => $"projectile-cannon:{GetInstanceID()}";
+
+    /// <summary>
+    /// Persistent AudioSource handed to spawned projectiles as the legacy (non-PCM) fallback for
+    /// their hit sounds. Projectiles are destroyed on impact, so they must not own the source.
+    /// </summary>
+    public AudioSource SfxFallbackSource => fireAudioSource;
+
     public int LogicalProjectileCount => projectileLedger.Count;
     public int LiveProjectileInstanceCount
     {

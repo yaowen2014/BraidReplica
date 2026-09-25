@@ -9,6 +9,10 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindEntityStateChannel,
     [SerializeField] private SpriteRenderer spriteRenderer;
     [SerializeField] private Collider2D bodyCollider;
     [SerializeField] private Rigidbody2D body;
+    [SerializeField] private AudioClip[] hitProjectileClips;
+    [SerializeField] private AudioClip[] hitPlayerClips;
+    [SerializeField] private AudioClip[] hitWallClips;
+    [SerializeField] private AudioClip[] hitOtherClips;
     private RewindEntity rewindEntity;
 
     private SpriteRenderer[] visualRenderers;
@@ -40,6 +44,15 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindEntityStateChannel,
     public Vector2 CurrentVelocity => IsActiveInTimeline ? moveDirection * moveSpeed : Vector2.zero;
     public string ChannelId => "game.cannon-projectile/v1";
     public int Version => 2;
+
+    /// <summary>Which kind of target this projectile just hit; used to pick the hit sound.</summary>
+    private enum HitKind
+    {
+        Projectile,
+        Player,
+        Wall,
+        Other
+    }
 
     private void Awake()
     {
@@ -127,11 +140,19 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindEntityStateChannel,
                 return;
             }
 
-            if (otherProjectile == this || !otherProjectile.IsActiveInTimeline)
+            if (otherProjectile == this)
             {
                 return;
             }
 
+            if (!otherProjectile.IsActiveInTimeline)
+            {
+                return;
+            }
+
+            // Only the projectile that reaches this point plays the clip: the first handler flips
+            // isLifecyclePresent on both projectiles, so the second one returns right above.
+            PlayHitSound(HitKind.Projectile, other.ClosestPoint(transform.position));
             DeactivateLifecycle();
             otherProjectile.DeactivateLifecycle();
             return;
@@ -144,6 +165,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindEntityStateChannel,
                 return;
             }
 
+            PlayHitSound(HitKind.Wall, other.ClosestPoint(transform.position));
             DeactivateLifecycle();
             return;
         }
@@ -616,6 +638,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindEntityStateChannel,
                 return false;
             }
 
+            PlayHitSound(HitKind.Other, other.ClosestPoint(transform.position));
             enemy.Die();
             return true;
         }
@@ -627,6 +650,7 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindEntityStateChannel,
                 return false;
             }
 
+            PlayHitSound(HitKind.Player, other.ClosestPoint(transform.position));
             player.Die();
             return true;
         }
@@ -654,6 +678,79 @@ public sealed class CannonProjectile : MonoBehaviour, IRewindEntityStateChannel,
     private static bool IsSolidObstacle(Collider2D other)
     {
         return other.GetComponentInParent<SolidObstacleMarker>() != null;
+    }
+
+    /// <summary>
+    /// Plays the hit clip bound to this projectile. The clip goes through <see cref="PcmSfx.Play"/>:
+    /// with the PCM path enabled the sound becomes a timeline <c>SoundEntity</c> (independent of this
+    /// GameObject, which is destroyed on impact), otherwise it falls back to the owning cannon's
+    /// persistent AudioSource.
+    /// </summary>
+    private void PlayHitSound(HitKind kind, Vector2 hitPosition)
+    {
+        AudioClip[] clips;
+        switch (kind)
+        {
+            case HitKind.Projectile:
+                clips = hitProjectileClips;
+                break;
+            case HitKind.Player:
+                clips = hitPlayerClips;
+                break;
+            case HitKind.Wall:
+                clips = hitWallClips;
+                break;
+            default:
+                clips = hitOtherClips;
+                break;
+        }
+
+        if (clips == null || clips.Length == 0)
+        {
+            return;
+        }
+
+        var availableClipCount = 0;
+        for (var i = 0; i < clips.Length; i++)
+        {
+            if (clips[i] != null)
+            {
+                availableClipCount++;
+            }
+        }
+
+        if (availableClipCount == 0)
+        {
+            return;
+        }
+
+        var selectedClipIndex = Random.Range(0, availableClipCount);
+        for (var i = 0; i < clips.Length; i++)
+        {
+            var clip = clips[i];
+            if (clip == null)
+            {
+                continue;
+            }
+
+            if (selectedClipIndex-- == 0)
+            {
+                PcmSfx.Play(clip, hitPosition, ResolveSfxFallbackSource());
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Resolves the persistent source used by the legacy (non-PCM) fallback: the owning cannon's
+    /// AudioSource. The PCM path ignores it.
+    /// </summary>
+    private AudioSource ResolveSfxFallbackSource()
+    {
+        return ownerRoot != null &&
+               ownerRoot.TryGetComponent<ProjectileCannonSpawner>(out var spawner)
+            ? spawner.SfxFallbackSource
+            : null;
     }
 
     private static Quaternion GetRotationForDirection(Vector2 direction)

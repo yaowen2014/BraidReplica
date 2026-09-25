@@ -391,6 +391,16 @@ MonoBehaviour:
   spriteRenderer: {fileID: 3759597854997329700}
   bodyCollider: {fileID: 4976115530063922851}
   body: {fileID: 7966466612971951627}
+  hitProjectileClips:
+  - {fileID: 8300000, guid: af8a0c6e755570d4a90740b34ad7563b, type: 3}
+  hitPlayerClips:
+  - {fileID: 8300000, guid: 5790ddf5c32e10349bd337a9acc1fc8b, type: 3}
+  hitWallClips:
+  - {fileID: 8300000, guid: 9b35b4e147c127f4aa181a2137d8f59e, type: 3}
+  - {fileID: 8300000, guid: a8afd7b8cc31273478ac213e1b9e620b, type: 3}
+  - {fileID: 8300000, guid: 121bce2879baa8b44828938e5ae8ce19, type: 3}
+  hitOtherClips:
+  - {fileID: 8300000, guid: ba9de1e251c8765498cabbb0c0aeea46, type: 3}
 --- !u!210 &7066027822050818270
 SortingGroup:
   m_ObjectHideFlags: 0
