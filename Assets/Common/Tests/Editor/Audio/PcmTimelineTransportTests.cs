@@ -248,6 +248,68 @@ public sealed class PcmTimelineTransportTests
     }
 
     [Test]
+    public void DeathFreeze_PublishesZeroRateUntilTheWorldResumes()
+    {
+        var transport = new PcmTimelineTransport();
+        var sample = 1500000L;
+        var now = 0d;
+
+        transport.Advance(sample, false, 0, false, now, SampleRate);
+        Assert.AreEqual(1d, transport.Rate, 1e-9d, "normal time flows at +1");
+
+        // The death freeze holds the timeline: the transport must hold as well.
+        for (var frame = 0; frame < 25; frame++)
+        {
+            now += FrameSeconds;
+            transport.Advance(sample, false, 0, false, now, SampleRate, timelineFrozen: true);
+            Assert.AreEqual(0d, transport.Rate, 1e-9d, "a held world simulation freezes the audio");
+        }
+
+        // World simulation resumes: playback continues forward from the held position.
+        sample += FrameSamples;
+        now += FrameSeconds;
+        transport.Advance(sample, false, 0, false, now, SampleRate);
+        Assert.AreEqual(1d, transport.Rate, 1e-9d);
+    }
+
+    [Test]
+    public void DeathFreezeThenResume_DoesNotFoldTheHoldIntoTheMeasuredRate()
+    {
+        var transport = new PcmTimelineTransport();
+        var sample = 2000000L;
+        var now = 0d;
+
+        transport.Advance(sample, false, 1, false, now, SampleRate);
+        for (var frame = 1; frame <= 40; frame++)
+        {
+            sample += FrameSamples;
+            now += FrameSeconds;
+            transport.Advance(sample, false, 1, false, now, SampleRate);
+        }
+
+        Assert.AreEqual(1d, transport.MeasuredRate, 0.05d);
+
+        // Five seconds of wall clock with the timeline held.
+        for (var frame = 0; frame < 250; frame++)
+        {
+            now += FrameSeconds;
+            transport.Advance(sample, false, 0, false, now, SampleRate, timelineFrozen: true);
+        }
+
+        Assert.AreEqual(0d, transport.Rate, 1e-9d);
+
+        for (var frame = 0; frame < 40; frame++)
+        {
+            sample += FrameSamples;
+            now += FrameSeconds;
+            transport.Advance(sample, false, 1, false, now, SampleRate);
+        }
+
+        Assert.AreEqual(1d, transport.Rate, 1e-9d);
+        Assert.AreEqual(1d, transport.MeasuredRate, 0.05d, "the hold must not be averaged into the measured rate");
+    }
+
+    [Test]
     public void Reset_ForgetsHistory()
     {
         var transport = new PcmTimelineTransport();

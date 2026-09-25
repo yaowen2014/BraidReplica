@@ -43,6 +43,7 @@ public sealed class PcmTimelineTransport
     private double measuredRate = 1d;
     private int commandedSpeed;
     private bool hasCommandedSpeed;
+    private bool isTimelineFrozen;
 
     public PcmTimelineTransport(
         double jumpThresholdSeconds = DefaultJumpThresholdSeconds,
@@ -92,6 +93,7 @@ public sealed class PcmTimelineTransport
         measuredRate = 1d;
         commandedSpeed = 0;
         hasCommandedSpeed = false;
+        isTimelineFrozen = false;
         Rate = 1d;
         TimelineJumpCount = 0L;
         TransportSwitchCount = 0L;
@@ -133,6 +135,10 @@ public sealed class PcmTimelineTransport
     /// </param>
     /// <param name="nowSeconds">Monotonic wall-clock seconds; supplied by the caller so tests can control it.</param>
     /// <param name="sampleRate">Output sample rate, used to convert seconds to samples.</param>
+    /// <param name="timelineFrozen">
+    /// True while the world simulation is held outside a rewind session (the death freeze). The
+    /// timeline stops advancing, so the transport must hold every playhead instead of running at +1.
+    /// </param>
     /// <returns>The jump-free (motion) timeline sample to drive voice playheads with.</returns>
     public double Advance(
         long absoluteTimelineSample,
@@ -140,8 +146,22 @@ public sealed class PcmTimelineTransport
         int commandedSpeed,
         bool transportChanged,
         double nowSeconds,
-        int sampleRate)
+        int sampleRate,
+        bool timelineFrozen = false)
     {
+        if (timelineFrozen != isTimelineFrozen)
+        {
+            // Freeze start/end: the motion clock stops, so the measurement window must not span the
+            // hold. Restarting it here keeps the rate honest instead of averaging the frozen seconds
+            // into the next measurement, and normal time resumes from the nominal +1.
+            isTimelineFrozen = timelineFrozen;
+            hasWindow = false;
+            if (!timelineFrozen)
+            {
+                measuredRate = 1d;
+            }
+        }
+
         if (!hasCommandedSpeed || commandedSpeed != this.commandedSpeed)
         {
             // A speed change is authoritative and immediate: restart the measurement window and seed
@@ -212,6 +232,12 @@ public sealed class PcmTimelineTransport
 
     private double ComputeRate(bool rewinding, int commandedSpeed)
     {
+        // A held world simulation freezes the audio even though it is not a rewind session.
+        if (isTimelineFrozen)
+        {
+            return 0d;
+        }
+
         if (!rewinding)
         {
             return 1d;

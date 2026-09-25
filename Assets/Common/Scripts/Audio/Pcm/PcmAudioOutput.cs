@@ -45,6 +45,7 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
     private PcmCacheSnapshot cacheSnapshot = PcmCacheSnapshot.Empty;
     private double transportRate = 1d;
     private int publishedTimeSpeed;
+    private bool publishedTimelineFrozen;
     private long publishedTimelineSample;
     private bool publishedReverseTransport;
 
@@ -115,6 +116,12 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
     /// as well, where <see cref="IsReverseTransport"/> is false and the transport runs at +1.
     /// </summary>
     public int PublishedTimeSpeed => Volatile.Read(ref publishedTimeSpeed);
+    /// <summary>
+    /// True while the world simulation is held outside a rewind session (the death freeze). It is
+    /// false during a rewind session, so undoing a death by rewinding hands the transport straight
+    /// back to the rewind path instead of staying muted.
+    /// </summary>
+    public bool PublishedTimelineFrozen => Volatile.Read(ref publishedTimelineFrozen);
     public double TransportRate => Volatile.Read(ref transportRate);
     public long MissingCachedFrames => Interlocked.Read(ref missingCachedFrames);
     public long CachedSourceFrames => Interlocked.Read(ref cachedSourceFrames);
@@ -241,6 +248,9 @@ public sealed class PcmAudioOutput : MonoBehaviour, IPcmVoiceOutput
         Interlocked.Exchange(ref publishedTimelineSample, timelineSample);
         Volatile.Write(ref publishedReverseTransport, manager != null && manager.IsRewindingFor(this));
         Volatile.Write(ref publishedTimeSpeed, manager != null ? manager.CurrentTimeSpeed : 0);
+        Volatile.Write(
+            ref publishedTimelineFrozen,
+            manager != null && manager.IsDeathFreezeActive && !manager.IsRewindingFor(this));
     }
 
     private void OnDestroy()

@@ -155,6 +155,7 @@ public sealed class PcmAudioService : MonoBehaviour
         var timelineSample = output.PublishedTimelineSample;
         var rewinding = output.IsReverseTransport;
         var commandedSpeed = output.PublishedTimeSpeed;
+        var timelineFrozen = output.PublishedTimelineFrozen;
         var transportChanged = rewinding != wasRewinding || realignRequested;
         realignRequested = false;
 
@@ -164,7 +165,8 @@ public sealed class PcmAudioService : MonoBehaviour
             commandedSpeed,
             transportChanged,
             Time.unscaledTimeAsDouble,
-            output.SampleRate);
+            output.SampleRate,
+            timelineFrozen);
         output.SetTransportRate(transport.Rate);
         scheduler.Update(
             timelineSample,
