@@ -22,6 +22,9 @@ public static class InteractHintPrefabBuilder
     private const string BasePrefabPath = PrefabFolder + "/InteractHint.prefab";
     private const string TimeRewindPrefabPath = PrefabFolder + "/TimeRewindInteractHint.prefab";
     private const string DoorPrefabPath = PrefabFolder + "/DoorInteractHint.prefab";
+    // Lever hints get their own asset so the styling can diverge later; it starts out identical to
+    // the door hint (same up-key icon, no label).
+    private const string LeverPrefabPath = PrefabFolder + "/LeverInteractHint.prefab";
     private const string CatalogFolder = "Assets/Common/Resources/UI";
     private const string CatalogPath = CatalogFolder + "/InteractHintCatalog.asset";
     private const string PlayerPrefabPath = "Assets/Common/Prefabs/Characters/Player.prefab";
@@ -54,7 +57,8 @@ public static class InteractHintPrefabBuilder
 
         var timeRewindPrefab = BuildVariant(TimeRewindPrefabPath, basePrefabObject, backgroundSprite, TimeRewindText, hideLabel: false);
         var doorPrefab = BuildVariant(DoorPrefabPath, basePrefabObject, doorKeySprite, string.Empty, hideLabel: true);
-        UpdateCatalog(timeRewindPrefab, doorPrefab);
+        var leverPrefab = BuildVariant(LeverPrefabPath, basePrefabObject, doorKeySprite, string.Empty, hideLabel: true);
+        UpdateCatalog(timeRewindPrefab, doorPrefab, leverPrefab);
         EnsurePlayerHintSocket();
 
         AssetDatabase.SaveAssets();
@@ -228,7 +232,7 @@ public static class InteractHintPrefabBuilder
             0f);
     }
 
-    private static void UpdateCatalog(InteractHint timeRewindPrefab, InteractHint doorPrefab)
+    private static void UpdateCatalog(InteractHint timeRewindPrefab, InteractHint doorPrefab, InteractHint leverPrefab)
     {
         var catalog = AssetDatabase.LoadAssetAtPath<InteractHintCatalog>(CatalogPath);
         if (catalog == null)
@@ -240,6 +244,7 @@ public static class InteractHintPrefabBuilder
         var serialized = new SerializedObject(catalog);
         serialized.FindProperty("timeRewindHintPrefab").objectReferenceValue = timeRewindPrefab;
         serialized.FindProperty("doorHintPrefab").objectReferenceValue = doorPrefab;
+        serialized.FindProperty("leverHintPrefab").objectReferenceValue = leverPrefab;
         serialized.ApplyModifiedPropertiesWithoutUndo();
     }
 

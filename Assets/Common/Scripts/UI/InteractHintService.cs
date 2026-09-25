@@ -3,8 +3,9 @@ using UnityEngine;
 /// <summary>
 /// Owns one instance of each interaction hint and decides when they are visible:
 /// the time-rewind hint after the player dies and the timeline freezes, the door hint
-/// while a living, grounded player is inside a door trigger. The two are mutually
-/// exclusive — the rewind hint wins.
+/// while a living, grounded player is inside a door trigger, and the lever hint while a
+/// living, grounded player is inside an interactable lever's trigger. They are mutually
+/// exclusive, in the order rewind &gt; door &gt; lever.
 /// </summary>
 [DefaultExecutionOrder(-880)]
 [DisallowMultipleComponent]
@@ -17,6 +18,7 @@ public sealed class InteractHintService : MonoBehaviour
     private InteractHintCatalog catalog;
     private InteractHint timeRewindHint;
     private InteractHint doorHint;
+    private InteractHint leverHint;
     private PlayerController cachedPlayer;
 
     public static InteractHintService Instance => instance;
@@ -26,6 +28,9 @@ public sealed class InteractHintService : MonoBehaviour
 
     /// <summary>Exposed for diagnostics and validation probes.</summary>
     public InteractHint DoorHint => doorHint;
+
+    /// <summary>Exposed for diagnostics and validation probes.</summary>
+    public InteractHint LeverHint => leverHint;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void CreateGlobalInstance()
@@ -70,8 +75,17 @@ public sealed class InteractHintService : MonoBehaviour
             showDoorHint = IsPlayerInsideAnyDoor();
         }
 
+        // A door always wins over a lever: entering a door changes the level, and two hints anchored
+        // above the player's head would overlap anyway.
+        var showLeverHint = false;
+        if (!showTimeRewindHint && !showDoorHint && PlayerGroundInteraction.IsAllowed(player))
+        {
+            showLeverHint = IsPlayerInsideAnyInteractableLever();
+        }
+
         SetHintVisible(ref timeRewindHint, catalog != null ? catalog.TimeRewindHintPrefab : null, showTimeRewindHint);
         SetHintVisible(ref doorHint, catalog != null ? catalog.DoorHintPrefab : null, showDoorHint);
+        SetHintVisible(ref leverHint, catalog != null ? catalog.LeverHintPrefab : null, showLeverHint);
     }
 
     private PlayerController ResolvePlayer()
@@ -91,6 +105,25 @@ public sealed class InteractHintService : MonoBehaviour
         {
             var door = doors[i];
             if (door != null && door.HasOverlappingPlayer)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// True while the player overlaps a lever that can actually be used right now: a one-shot lever
+    /// that has already been used drops out of the hint the moment it stops being interactable.
+    /// </summary>
+    private static bool IsPlayerInsideAnyInteractableLever()
+    {
+        var levers = LeverSwitch2D.ActiveLevers;
+        for (var i = 0; i < levers.Count; i++)
+        {
+            var lever = levers[i];
+            if (lever != null && lever.HasOverlappingPlayer && lever.IsInteractable)
             {
                 return true;
             }

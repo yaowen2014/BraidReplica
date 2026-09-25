@@ -10,7 +10,13 @@ public sealed class InteractHintCatalog : ScriptableObject
 {
     [SerializeField] private InteractHint timeRewindHintPrefab;
     [SerializeField] private InteractHint doorHintPrefab;
+    [SerializeField] private InteractHint leverHintPrefab;
 
     public InteractHint TimeRewindHintPrefab => timeRewindHintPrefab;
     public InteractHint DoorHintPrefab => doorHintPrefab;
+    /// <summary>
+    /// Lever hints use their own prefab (initially built to look like the door hint) so the lever
+    /// styling can diverge later without touching the door hint.
+    /// </summary>
+    public InteractHint LeverHintPrefab => leverHintPrefab;
 }

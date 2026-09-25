@@ -42,10 +42,28 @@ public sealed partial class LeverSwitch2D : MonoBehaviour, IRewindPostRestore
     [RewindField] private bool hasBeenUsed;
     private bool missingPlatformLogged;
 
+    private static readonly System.Collections.Generic.List<LeverSwitch2D> activeLevers = new();
+
+    /// <summary>Levers currently enabled in the loaded scenes; used by interaction hints.</summary>
+    public static System.Collections.Generic.IReadOnlyList<LeverSwitch2D> ActiveLevers => activeLevers;
+
     public LeverDirection CurrentDirection => currentDirection;
     public InteractionMode Mode => interactionMode;
     public bool HasBeenUsed => hasBeenUsed;
     public SolidMovingPlatform BoundPlatform => boundPlatform;
+    public bool HasOverlappingPlayer => overlappingPlayer != null;
+
+    /// <summary>
+    /// Pure form of "can this lever be used right now": a toggle lever always can, a one-shot lever
+    /// only until it has been used. The interaction hint and the interaction itself share this rule.
+    /// </summary>
+    public static bool IsInteractableFor(InteractionMode mode, bool hasBeenUsed)
+    {
+        return mode != InteractionMode.OneShot || !hasBeenUsed;
+    }
+
+    /// <summary>Lever-local availability, ignoring the player's own state (see PlayerGroundInteraction).</summary>
+    public bool IsInteractable => IsInteractableFor(interactionMode, hasBeenUsed);
 
     private void Awake()
     {
@@ -66,6 +84,11 @@ public sealed partial class LeverSwitch2D : MonoBehaviour, IRewindPostRestore
 
     private void OnEnable()
     {
+        if (!activeLevers.Contains(this))
+        {
+            activeLevers.Add(this);
+        }
+
         EnsureCentralizedRewindEntity();
         ResolveVisualReferences();
         ResolveAudioSource();
@@ -77,6 +100,8 @@ public sealed partial class LeverSwitch2D : MonoBehaviour, IRewindPostRestore
 
     private void OnDisable()
     {
+        overlappingPlayer = null;
+        activeLevers.Remove(this);
     }
 
     private void Update()
