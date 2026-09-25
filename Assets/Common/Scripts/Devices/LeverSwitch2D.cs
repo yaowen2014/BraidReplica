@@ -90,8 +90,7 @@ public sealed partial class LeverSwitch2D : MonoBehaviour, IRewindPostRestore
             return;
         }
 
-        var manager = TimeRewindManager.Instance;
-        if (manager != null && manager.IsTimeControlActive)
+        if (!PlayerGroundInteraction.IsAllowed(overlappingPlayer))
         {
             return;
         }
@@ -163,8 +162,9 @@ public sealed partial class LeverSwitch2D : MonoBehaviour, IRewindPostRestore
             return false;
         }
 
-        var manager = TimeRewindManager.Instance;
-        if (manager != null && manager.IsTimeControlActive)
+        // Same rule as the input path: a caller that bypasses Update must not flip the lever while
+        // the player is airborne, dead, or under time control.
+        if (!PlayerGroundInteraction.IsAllowed(player))
         {
             return false;
         }

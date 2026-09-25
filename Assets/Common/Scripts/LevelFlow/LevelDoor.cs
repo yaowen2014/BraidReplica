@@ -69,23 +69,20 @@ public sealed class LevelDoor : MonoBehaviour
         bool isTransitioning,
         bool isTimeControlActive)
     {
-        return !isDead && isGrounded && !isTransitioning && !isTimeControlActive;
+        // The ground-interaction rule is shared with every other interactable; "a transition is
+        // already running" is door specific.
+        return PlayerGroundInteraction.IsAllowed(isDead, isGrounded, isTimeControlActive) && !isTransitioning;
     }
 
     /// <summary>Convenience overload that gathers the current state from the player and the managers.</summary>
     public static bool CanPlayerEnterDoor(PlayerController player)
     {
-        if (player == null)
+        if (player == null || LevelTransitionManager.IsTransitioning)
         {
             return false;
         }
 
-        var manager = TimeRewindManager.Instance;
-        return CanPlayerEnterDoor(
-            player.IsDead,
-            player.IsGrounded,
-            LevelTransitionManager.IsTransitioning,
-            manager != null && manager.IsTimeControlActive);
+        return PlayerGroundInteraction.IsAllowed(player);
     }
 
     /// <summary>
