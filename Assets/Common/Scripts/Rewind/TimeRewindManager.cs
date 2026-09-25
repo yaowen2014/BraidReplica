@@ -1018,6 +1018,31 @@ public sealed class TimeRewindManager : MonoBehaviour
                 }
             }
         }
+
+        RefreshPlayerConditionalRewindImmunity();
+    }
+
+    /// <summary>
+    /// 条件免疫（玩家站在 <see cref="RewindImmunitySupportSurface"/> 顶部）是实时条件，必须在每一帧
+    /// 还原之后按还原出的位置重新判定：否则玩家一旦离开表面，回溯期间该标志就再也不会刷新，
+    /// 回溯会一路跨过"当时站在免疫表面上"的历史帧把玩家写回更早的位置（#247）。
+    /// 时间控制期间 Rigidbody2D 不参与模拟，而框架通道可能直接还原 Transform，因此判定前同步一次。
+    /// </summary>
+    private void RefreshPlayerConditionalRewindImmunity()
+    {
+        if (!isRewinding)
+        {
+            return;
+        }
+
+        EnsurePlayerReference();
+        if (player == null)
+        {
+            return;
+        }
+
+        Physics2D.SyncTransforms();
+        player.RefreshRewindImmunitySupportSurface();
     }
 
     private void ResolveGlobalEntityReferences()

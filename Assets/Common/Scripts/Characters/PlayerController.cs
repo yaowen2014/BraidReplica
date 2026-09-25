@@ -1294,7 +1294,39 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
         var manager = TimeRewindManager.Instance;
         if (manager != null && manager.IsRewinding)
         {
-            isStandingOnRewindImmunitySupportSurface = IsStillStandingOnCachedRewindImmunitySupportSurface();
+            // 回溯期间玩家位移由回溯系统写入，玩家自身不会重新走落地判定；但"站在免疫表面上"
+            // 是实时条件，回溯跨过"当时站在免疫表面上"的历史帧时必须能重新获得免疫，因此这里
+            // 除了校验缓存表面，还要按当前（还原后的）位置重新搜索一次（见 #247）。
+            if (IsCachedRewindImmunitySupportSurfaceStillValid())
+            {
+                isStandingOnRewindImmunitySupportSurface = true;
+                return;
+            }
+
+            if (TryFindRewindImmunitySupportSurfaceBelow(out var rewindSupportSurface, out var rewindSupportCollider))
+            {
+                rewindImmunitySupportSurface = rewindSupportSurface;
+                rewindImmunitySupportCollider = rewindSupportCollider;
+                isStandingOnRewindImmunitySupportSurface = true;
+                return;
+            }
+
+            // 回溯期间被回溯的物体 Rigidbody2D 处于 simulated = false，物理查询看不到它们的
+            // 碰撞体（KC044 的受保护移动平台正属此类），因此再按包围盒扫一遍启用中的免疫表面。
+            if (TryFindRewindImmunitySupportSurfaceBelowIgnoringPhysics(
+                    out var boundsRewindSupportSurface,
+                    out var boundsRewindSupportCollider))
+            {
+                rewindImmunitySupportSurface = boundsRewindSupportSurface;
+                rewindImmunitySupportCollider = boundsRewindSupportCollider;
+                isStandingOnRewindImmunitySupportSurface = true;
+                return;
+            }
+
+            // 回溯期间不主动解除免疫：回溯本身会把支撑平台按其自身历史位置抽走，这不是玩家
+            // 自己离开表面；此处若解除免疫，玩家会立刻被写回更早的历史位置（#247）。
+            // 免疫在回溯期间只获得、不失去，回溯结束后的正常时间路径会按当时的真实落地情况
+            // 重新判定，因此"离开全部受保护表面后立即恢复回溯"（KC044 用例 5）不受影响。
             return;
         }
 
@@ -1312,7 +1344,8 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
     private bool UpdateRewindImmunitySupportRider()
     {
         RefreshRewindImmunitySupportSurface();
-        if (!isStandingOnRewindImmunitySupportSurface || body == null || bodyCollider == null)
+        if (!isStandingOnRewindImmunitySupportSurface || body == null || bodyCollider == null ||
+            rewindImmunitySupportCollider == null)
         {
             return false;
         }
@@ -1504,7 +1537,52 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
         return false;
     }
 
-    private bool IsStillStandingOnCachedRewindImmunitySupportSurface()
+    /// <summary>
+    /// 不依赖物理查询的兜底搜索：回溯期间被回溯物体的 Rigidbody2D 处于 simulated = false，
+    /// 它们的碰撞体不在物理世界里，<see cref="Collider2D.Cast"/> 之类的查询无法命中；
+    /// 这里遍历启用中的免疫表面，用包围盒判断玩家是否站在其顶面上（见 #247）。
+    /// </summary>
+    private bool TryFindRewindImmunitySupportSurfaceBelowIgnoringPhysics(
+        out RewindImmunitySupportSurface supportSurface,
+        out Collider2D supportCollider)
+    {
+        supportSurface = null;
+        supportCollider = null;
+        if (bodyCollider == null || !bodyCollider.enabled)
+        {
+            return false;
+        }
+
+        var surfaces = RewindImmunitySupportSurface.ActiveSurfaces;
+        for (var i = 0; i < surfaces.Count; i++)
+        {
+            var surface = surfaces[i];
+            if (surface == null)
+            {
+                continue;
+            }
+
+            if (surface.TryGetTopSupportColliderBelow(
+                    bodyCollider,
+                    RewindImmunitySupportVerticalTolerance,
+                    groundCheckDistance,
+                    out var collider))
+            {
+                supportSurface = surface;
+                supportCollider = collider;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 判定缓存的支撑表面在当前位置是否仍然成立。刻意不在这里清空免疫：回溯期间支撑平台会
+    /// 按自身历史回退，短暂/持续离开它并不等于玩家主动离开表面，清空会让玩家立刻被写回更早的
+    /// 历史位置（#247）。解除免疫只发生在正常时间路径与骑乘逻辑的显式分支里。
+    /// </summary>
+    private bool IsCachedRewindImmunitySupportSurfaceStillValid()
     {
         if (bodyCollider == null ||
             !bodyCollider.enabled ||
@@ -1513,7 +1591,6 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
             rewindImmunitySupportCollider == null ||
             !rewindImmunitySupportCollider.enabled)
         {
-            ClearRewindImmunitySupportSurface();
             return false;
         }
 
@@ -1529,7 +1606,6 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
             return true;
         }
 
-        ClearRewindImmunitySupportSurface();
         return false;
     }
 

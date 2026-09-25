@@ -27,6 +27,15 @@ public sealed class RewindImmunitySupportSurface : MonoBehaviour
     private float whiteParticleEmissionAccumulator;
     private bool particleAppearanceDirty = true;
 
+    private static readonly List<RewindImmunitySupportSurface> ActiveInstances = new();
+
+    /// <summary>
+    /// 当前启用中的免疫表面。回溯期间被回溯物体的 <c>Rigidbody2D</c> 处于
+    /// <c>simulated = false</c>，物理查询看不到它们的碰撞体，因此需要一份实例表来做
+    /// 不依赖物理查询的包围盒判定（见 #247）。
+    /// </summary>
+    public static IReadOnlyList<RewindImmunitySupportSurface> ActiveSurfaces => ActiveInstances;
+
     private void Awake()
     {
         CacheSurfaceColliders();
@@ -36,6 +45,11 @@ public sealed class RewindImmunitySupportSurface : MonoBehaviour
 
     private void OnEnable()
     {
+        if (!ActiveInstances.Contains(this))
+        {
+            ActiveInstances.Add(this);
+        }
+
         CacheSurfaceColliders();
         ResetWhiteParticleEmissionTiming();
         RefreshWhiteSurfaceParticles();
@@ -48,7 +62,55 @@ public sealed class RewindImmunitySupportSurface : MonoBehaviour
 
     private void OnDisable()
     {
+        ActiveInstances.Remove(this);
         StopWhiteSurfaceParticles();
+    }
+
+    /// <summary>
+    /// 按包围盒判断给定碰撞体是否站在本表面的顶面上，不发起任何物理查询。
+    /// 用于回溯期间：此时被回溯的支撑平台不在物理世界里，<c>Collider2D.Cast</c> 之类
+    /// 的查询无法命中它们，但碰撞体的包围盒仍然随变换更新。
+    /// </summary>
+    public bool TryGetTopSupportColliderBelow(
+        Collider2D playerCollider,
+        float verticalTolerance,
+        float maxVerticalDistance,
+        out Collider2D supportCollider)
+    {
+        supportCollider = null;
+        if (playerCollider == null || !isActiveAndEnabled)
+        {
+            return false;
+        }
+
+        var playerBounds = playerCollider.bounds;
+        for (var i = 0; i < surfaceColliders.Count; i++)
+        {
+            var collider = surfaceColliders[i];
+            if (collider == null || !collider.enabled || !collider.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+
+            var bounds = collider.bounds;
+            var hasHorizontalOverlap = playerBounds.max.x > bounds.min.x && playerBounds.min.x < bounds.max.x;
+            if (!hasHorizontalOverlap)
+            {
+                continue;
+            }
+
+            var verticalOffsetFromTop = playerBounds.min.y - bounds.max.y;
+            if (verticalOffsetFromTop < -verticalTolerance ||
+                verticalOffsetFromTop > maxVerticalDistance + verticalTolerance)
+            {
+                continue;
+            }
+
+            supportCollider = collider;
+            return true;
+        }
+
+        return false;
     }
 
     private void OnTransformChildrenChanged()
