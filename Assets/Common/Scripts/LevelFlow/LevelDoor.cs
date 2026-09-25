@@ -59,6 +59,36 @@ public sealed class LevelDoor : MonoBehaviour
     public Vector3 EntryPosition => transform.position;
 
     /// <summary>
+    /// Shared eligibility rule for entering a door: the W trigger in <see cref="Update"/> and the
+    /// interaction hint in <c>InteractHintService</c> must not drift apart. A pure function so the
+    /// truth table can be unit tested.
+    /// </summary>
+    public static bool CanPlayerEnterDoor(
+        bool isDead,
+        bool isGrounded,
+        bool isTransitioning,
+        bool isTimeControlActive)
+    {
+        return !isDead && isGrounded && !isTransitioning && !isTimeControlActive;
+    }
+
+    /// <summary>Convenience overload that gathers the current state from the player and the managers.</summary>
+    public static bool CanPlayerEnterDoor(PlayerController player)
+    {
+        if (player == null)
+        {
+            return false;
+        }
+
+        var manager = TimeRewindManager.Instance;
+        return CanPlayerEnterDoor(
+            player.IsDead,
+            player.IsGrounded,
+            LevelTransitionManager.IsTransitioning,
+            manager != null && manager.IsTimeControlActive);
+    }
+
+    /// <summary>
     /// Resolves the destination of a WorldExit door: leave the current world and land
     /// on the Main scene door of that world (world{N}_entry). Pure function so the
     /// runtime path and edit-mode tests share one implementation.
@@ -154,13 +184,12 @@ public sealed class LevelDoor : MonoBehaviour
 
     private void Update()
     {
-        if (isLoadingScene || LevelTransitionManager.IsTransitioning || overlappingPlayer == null)
+        if (isLoadingScene || overlappingPlayer == null)
         {
             return;
         }
 
-        var manager = TimeRewindManager.Instance;
-        if (manager != null && manager.IsTimeControlActive)
+        if (!CanPlayerEnterDoor(overlappingPlayer))
         {
             return;
         }
@@ -259,6 +288,13 @@ public sealed class LevelDoor : MonoBehaviour
     private void TryEnterDoor()
     {
         if (overlappingPlayer == null)
+        {
+            return;
+        }
+
+        // Guard the entry point too: a caller that bypasses Update must not be able to walk through
+        // a door while airborne, dead, or with time control active.
+        if (!CanPlayerEnterDoor(overlappingPlayer))
         {
             return;
         }

@@ -65,8 +65,7 @@ public sealed class InteractHintService : MonoBehaviour
                                  manager != null && manager.IsDeathFreezeActive;
 
         var showDoorHint = false;
-        if (!showTimeRewindHint && player != null && !player.IsDead && player.IsGrounded &&
-            !LevelTransitionManager.IsTransitioning)
+        if (!showTimeRewindHint && LevelDoor.CanPlayerEnterDoor(player))
         {
             showDoorHint = IsPlayerInsideAnyDoor();
         }
