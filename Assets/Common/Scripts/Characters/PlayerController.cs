@@ -179,16 +179,10 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
 
     private void Update()
     {
-        if (isEnterDoorLocked)
-        {
-            horizontalInput = 0f;
-            verticalInput = 0f;
-            jumpQueued = false;
-            return;
-        }
-
+        // #248：回溯期间（无论是否免疫）一律不接受操作输入。免疫会让 IsRewindingFor(this) 返回 false，
+        // 以前用它判断会漏掉"免疫 + 回溯"这一组合，方向键/空格会照旧生效。
         var manager = TimeRewindManager.Instance;
-        if ((manager != null && manager.IsRewindingFor(this)) || isDead)
+        if (ShouldClearGameplayInput(isEnterDoorLocked, isDead, manager != null && manager.IsRewinding))
         {
             horizontalInput = 0f;
             verticalInput = 0f;
@@ -232,6 +226,15 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
 
         UpdateClimbState();
         RememberCurrentClimbBoundsCenterX();
+    }
+
+    /// <summary>
+    /// #248：是否应忽略本帧的操作输入（左右、跳跃、爬升）。
+    /// 抽成纯函数便于单测覆盖——EditMode 里 Unity 消息不会执行，无法直接测 <c>Update()</c>。
+    /// </summary>
+    public static bool ShouldClearGameplayInput(bool isEnterDoorLocked, bool isDead, bool isRewinding)
+    {
+        return isEnterDoorLocked || isDead || isRewinding;
     }
 
     private void FixedUpdate()
@@ -1354,7 +1357,9 @@ public sealed partial class PlayerController : MonoBehaviour, IRewindEntityRefer
         var bodyBottomY = bodyCollider.bounds.min.y;
         body.position += Vector2.up * (supportTopY - bodyBottomY);
 
-        UpdatePlayerDrivenHorizontalVelocity();
+        // #248：回溯期间不接受操作输入，驱动速度直接归零（不做按减速度的渐变），
+        // 避免松手后仍有残余速度继续生效。
+        playerDrivenHorizontalVelocity = 0f;
         var velocity = body.linearVelocity;
         velocity.x = playerDrivenHorizontalVelocity;
         if (jumpQueued)
