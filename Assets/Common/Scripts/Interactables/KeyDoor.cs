@@ -172,9 +172,27 @@ public sealed partial class KeyDoor : MonoBehaviour, IRewindEntityFactory, IRewi
     {
         usedKeyDropIgnoresTimeRewind = shouldIgnoreTimeRewind;
         var usedKeyDrop = CreateUsedKeyDrop(shouldIgnoreTimeRewind);
-        if (usedKeyDrop == null || usedKeyDrop.IsDropped)
+        if (usedKeyDrop == null)
         {
             return;
+        }
+
+        var action = ResolveUsedKeyDropAction(
+            usedKeyDrop != null,
+            usedKeyDrop != null && usedKeyDrop.gameObject.activeSelf,
+            usedKeyDrop != null && usedKeyDrop.IsDropped);
+        if (action == UsedKeyDropAction.Skip)
+        {
+            // 当前分支已经投放过了，不重复投放。
+            return;
+        }
+
+        if (action == UsedKeyDropAction.ReactivateThenDrop)
+        {
+            // 缓存里这颗属于被回溯掉的旧分支（被 KeyDoor.Release 停用）：复位投放状态并重新激活后，
+            // 再按当前位置投放一次；不能直接跳过，否则回溯后的再次开门不会出现用过的钥匙（#250）。
+            usedKeyDrop.HideImmediate();
+            usedKeyDrop.gameObject.SetActive(true);
         }
 
         if (shouldIgnoreTimeRewind)
@@ -329,8 +347,61 @@ public sealed partial class KeyDoor : MonoBehaviour, IRewindEntityFactory, IRewi
     {
         if (entity != null)
         {
+            // 被回溯掉的未来分支不再属于当前时间线：清掉缓存引用，下一次开门会生成属于当前分支的
+            // 新实例，而不是复用这颗已经停用的旧钥匙；若之后沿原未来分支继续前进，factory 会重建
+            // 并把 usedKeyDropInstance 指回重建实例（#250）。
+            if (ShouldReleaseCachedUsedKey(
+                    usedKeyDropInstance != null,
+                    usedKeyDropInstance != null && usedKeyDropInstance.RewindEntity == entity))
+            {
+                usedKeyDropInstance = null;
+            }
+
             entity.gameObject.SetActive(false);
         }
+    }
+
+    /// <summary>#250：复用缓存 UsedKey 时要采取的动作。</summary>
+    public enum UsedKeyDropAction
+    {
+        /// <summary>当前分支已经投放过了，跳过。</summary>
+        Skip = 0,
+
+        /// <summary>缓存实例属于被回溯掉的旧分支（仍被停用），复位后重新激活再投放。</summary>
+        ReactivateThenDrop = 1,
+
+        /// <summary>没有可用实例，按当前位置投放。</summary>
+        Drop = 2
+    }
+
+    /// <summary>
+    /// #250：决定"复用缓存实例时该怎么处理"。抽成纯函数便于单测覆盖（真实投放路径只在播放态执行）。
+    /// </summary>
+    public static UsedKeyDropAction ResolveUsedKeyDropAction(
+        bool instanceExists,
+        bool instanceActive,
+        bool isDropped)
+    {
+        if (!instanceExists)
+        {
+            return UsedKeyDropAction.Drop;
+        }
+
+        if (!instanceActive)
+        {
+            return UsedKeyDropAction.ReactivateThenDrop;
+        }
+
+        return isDropped ? UsedKeyDropAction.Skip : UsedKeyDropAction.Drop;
+    }
+
+    /// <summary>
+    /// #250：回溯释放（factory.Release）时，若释放的就是门缓存的这颗 UsedKey，则应清掉缓存引用，
+    /// 让下一次开门生成属于当前分支的新实例。
+    /// </summary>
+    public static bool ShouldReleaseCachedUsedKey(bool hasCachedInstance, bool cachedEntityMatchesReleasedEntity)
+    {
+        return hasCachedInstance && cachedEntityMatchesReleasedEntity;
     }
 
     private void PlayDoorClip(AudioClip clip)
