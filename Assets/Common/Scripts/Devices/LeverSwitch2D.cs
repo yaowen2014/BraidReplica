@@ -121,7 +121,8 @@ public sealed partial class LeverSwitch2D : MonoBehaviour, IRewindPostRestore
         }
 
         var keyboard = Keyboard.current;
-        if (keyboard?[InteractionKey]?.wasPressedThisFrame ?? false)
+        // #251：交互提示画的是方向键，所以主键 W 与 ↑ 等价（映射见 KeyBindings）。
+        if (KeyBindings.WasPressedThisFrame(keyboard, InteractionKey))
         {
             TryInteract(overlappingPlayer);
         }

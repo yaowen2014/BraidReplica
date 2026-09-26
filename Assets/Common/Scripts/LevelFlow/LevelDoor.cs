@@ -192,7 +192,8 @@ public sealed class LevelDoor : MonoBehaviour
         }
 
         var keyboard = Keyboard.current;
-        if (keyboard?[EnterDoorKey]?.wasPressedThisFrame ?? false)
+        // #251：交互提示画的是方向键，所以主键 W 与 ↑ 等价（映射见 KeyBindings）。
+        if (KeyBindings.WasPressedThisFrame(keyboard, EnterDoorKey))
         {
             TryEnterDoor();
         }

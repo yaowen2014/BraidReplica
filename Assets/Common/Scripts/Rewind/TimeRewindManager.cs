@@ -545,12 +545,13 @@ public sealed class TimeRewindManager : MonoBehaviour
 
     private void HandleTimeSpeedInput(Keyboard keyboard)
     {
-        if (keyboard[IncreaseTimeSpeedKey]?.wasPressedThisFrame ?? false)
+        // #251：回溯倍速同样接受方向键，W/↑ 加速、S/↓ 减速（映射见 KeyBindings）。
+        if (KeyBindings.WasPressedThisFrame(keyboard, IncreaseTimeSpeedKey))
         {
             SetTimeSpeed(GetAdjacentTimeSpeed(currentTimeSpeed, 1));
         }
 
-        if (keyboard[DecreaseTimeSpeedKey]?.wasPressedThisFrame ?? false)
+        if (KeyBindings.WasPressedThisFrame(keyboard, DecreaseTimeSpeedKey))
         {
             SetTimeSpeed(GetAdjacentTimeSpeed(currentTimeSpeed, -1));
         }
