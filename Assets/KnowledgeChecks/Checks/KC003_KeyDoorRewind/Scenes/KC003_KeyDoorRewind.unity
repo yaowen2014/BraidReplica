@@ -231,29 +231,8 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 7794869654554752067, guid: 28ad975765402ec469569e492161621b, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 51361951}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 28ad975765402ec469569e492161621b, type: 3}
---- !u!1 &51361950 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 7794869654554752067, guid: 28ad975765402ec469569e492161621b, type: 3}
-  m_PrefabInstance: {fileID: 51361949}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &51361951
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 51361950}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b20f6c8cd2ee3f649b5fb6210570d39f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerKeyState
-  heldKeyVisual: {fileID: 0}
 --- !u!4 &51361952 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5678950122071229125, guid: 28ad975765402ec469569e492161621b, type: 3}
@@ -505,6 +484,7 @@ MonoBehaviour:
   target: {fileID: 51361952}
   leftBoundaryX: -8
   rightBoundaryX: 8
+  verticalBoundaryKeyframes: []
 --- !u!1001 &1172005817
 PrefabInstance:
   m_ObjectHideFlags: 0
