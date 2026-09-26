@@ -8,8 +8,10 @@
 | --- | --- | --- |
 | 攻击 | `mimic_attack1..4.wav` | 4 |
 | 死亡 | `mimic_dying1..6.wav` | 6 |
-| 正常跳 | `mimic_leap1..2.wav` | 2 |
+| 攻击大跳 | `mimic_leap1..2.wav` | 2 |
 | 小跳 | `mimic_small_hop.wav` | 1 |
+
+> **后续变更（#252，2026-09-26）**：`mimic_leap*` 原本接在"地面普通跳"上，现已改到"攻击大跳"（`LaunchAttackJump()`）触发，地面普通跳不再出声；字段 `jumpClips` 同时改名为 `attackJumpClips`。下面"触发点/字段"两张表已按新语义更新，本文档末尾的历史执行记录保持当时的实测原样。
 
 片段目录：`Assets/Audios/Characters/AmbushRabbit/`（共 13 个 wav，已加入工作区）。
 
@@ -84,8 +86,10 @@ private void PlayRandomClip(AudioClip[] clips)
 | --- | --- | --- |
 | 死亡 | `Die()`（`:252`）在 `IsDead` 早退之后 | 死亡瞬间播一次；与 EnemyPatrol 一致 |
 | 攻击 | 进入 `State.AttackWindup` 的调用点（`:372`） | 前摇开始播一次；`AttackJump`（`:420`）不再播，避免一击两声 |
-| 正常跳 | `LaunchGroundJump()`（`:409`）内按 `jumpState` 分支 | 传参为 `State.HorizontalJump`（`:385`）时播 `jumpClips` |
+| 攻击大跳 | `LaunchAttackJump()`（`:487`，前摇结束进入 `State.AttackJump` 时调用） | 播 `attackJumpClips`（#252 由 `jumpClips` 改名而来） |
 | 小跳 | 同上 | 传参为 `State.SmallHorizontalJump`（`:389`）时播 `smallHopClips` |
+
+> 地面普通跳（`State.HorizontalJump`）自 #252 起不再触发任何音效。
 
 放在 `LaunchGroundJump` 内部而不是两个调用点，保证以后新增调用点也自动带上音效，且不会重复播放。
 
@@ -101,7 +105,7 @@ private void PlayRandomClip(AudioClip[] clips)
 | --- | --- |
 | `attackClips` | `mimic_attack1..4.wav` |
 | `deathClips` | `mimic_dying1..6.wav` |
-| `jumpClips` | `mimic_leap1..2.wav` |
+| `attackJumpClips` | `mimic_leap1..2.wav` |
 | `smallHopClips` | `mimic_small_hop.wav` |
 
 ### 3. `KC038AmbushRabbitEnemyBuilder.cs`（保证重建不丢配置）
@@ -187,6 +191,8 @@ private void PlayRandomClip(AudioClip[] clips)
 | 正常跳 | 5 | `mimic_leap1`×2、`mimic_leap2`×3（2/2 覆盖） |
 | 小跳 | 2 | `mimic_small_hop`×2 |
 | 死亡 | 7（1 次实际击杀 + 6 次采样） | `mimic_dying4`×4、`mimic_dying6`×3 |
+
+> 上表是 #245 落地当时的实测记录（当时 `mimic_leap*` 确实挂在正常跳上）；#252 已把该归属改到攻击大跳，这里的数字按历史原样保留，不再代表当前行为。
 
 其它核对结果：
 

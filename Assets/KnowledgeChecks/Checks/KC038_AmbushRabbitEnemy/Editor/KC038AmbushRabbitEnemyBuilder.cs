@@ -217,7 +217,8 @@ public static class KC038AmbushRabbitEnemyBuilder
         rabbitSerialized.FindProperty("audioSource").objectReferenceValue = audioSource;
         AssignActionClips(rabbitSerialized.FindProperty("attackClips"), "mimic_attack");
         AssignActionClips(rabbitSerialized.FindProperty("deathClips"), "mimic_dying");
-        AssignActionClips(rabbitSerialized.FindProperty("jumpClips"), "mimic_leap");
+        // #252: the leap clips belong to the attack lunge, so the field is named attackJumpClips.
+        AssignActionClips(rabbitSerialized.FindProperty("attackJumpClips"), "mimic_leap");
         AssignActionClips(rabbitSerialized.FindProperty("smallHopClips"), "mimic_small_hop");
         rabbitSerialized.ApplyModifiedPropertiesWithoutUndo();
 

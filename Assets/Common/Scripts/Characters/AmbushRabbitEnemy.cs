@@ -69,7 +69,9 @@ public sealed partial class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindEnt
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private AudioClip[] attackClips;
     [SerializeField] private AudioClip[] deathClips;
-    [SerializeField] private AudioClip[] jumpClips;
+    // #252: renamed from jumpClips — these clips belong to the attack lunge (AttackJump), not to the
+    // ordinary ground jump, which is intentionally silent.
+    [SerializeField] private AudioClip[] attackJumpClips;
     [SerializeField] private AudioClip[] smallHopClips;
 
     private readonly RaycastHit2D[] groundHits = new RaycastHit2D[4];
@@ -476,7 +478,13 @@ public sealed partial class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindEnt
 
     private void LaunchGroundJump(State jumpState, float velocityX, float velocityY)
     {
-        PlayRandomClip(jumpState == State.SmallHorizontalJump ? smallHopClips : jumpClips);
+        // Only the small hop keeps a ground-jump sound; the ordinary ground jump is silent and the
+        // leap clips now belong to the attack lunge (see LaunchAttackJump).
+        if (jumpState == State.SmallHorizontalJump)
+        {
+            PlayRandomClip(smallHopClips);
+        }
+
         EnterState(jumpState, resetVelocity: false);
         groundJumpAnimationReplayVersion++;
         body.linearVelocity = new Vector2(GetFacingSign() * velocityX, velocityY);
@@ -486,6 +494,7 @@ public sealed partial class AmbushRabbitEnemy : CommonEnemyBehaviour, IRewindEnt
 
     private void LaunchAttackJump()
     {
+        PlayRandomClip(attackJumpClips);
         EnterState(State.AttackJump, resetVelocity: false);
         body.linearVelocity = new Vector2(GetFacingSign() * attackJumpVelocityX, attackJumpVelocityY);
         body.angularVelocity = 0f;
